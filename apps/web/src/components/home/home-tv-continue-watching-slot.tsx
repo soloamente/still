@@ -5,8 +5,9 @@ import { HomeContinueWatchingRail } from "@/components/home/home-continue-watchi
 import type { TvWatchBundle } from "@/lib/tv-watch-types";
 
 /**
- * TV lobby rail — sits under **Your week** / **From your circle**, not under the
- * Popular · Latest sort row (optimistic browse pill must hide it on Movies).
+ * Continue-watching rail — the middle card on the combined Movies page.
+ * Films and Shows show it when the patron has rows. Community and any other
+ * surface leave the card out.
  */
 export function HomeTvContinueWatchingSlot({
 	items,
@@ -14,10 +15,15 @@ export function HomeTvContinueWatchingSlot({
 	items: TvWatchBundle[];
 }) {
 	const { activeBrowse } = useHomeBrowseSurface();
-	if (activeBrowse !== "tv" || items.length === 0) return null;
+	if (
+		(activeBrowse !== "movies" && activeBrowse !== "tv") ||
+		items.length === 0
+	) {
+		return null;
+	}
 
 	return (
-		<div className="relative z-10 shrink-0">
+		<div className="relative z-10 shrink-0" data-continue-watching-rail="">
 			<HomeContinueWatchingRail items={items} titleLines={1} />
 		</div>
 	);

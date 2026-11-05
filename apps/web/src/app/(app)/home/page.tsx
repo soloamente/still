@@ -24,7 +24,6 @@ import { HomeLobbyCatalogueSection } from "@/components/home/home-lobby-catalogu
 import { HomeLobbyFilterRow } from "@/components/home/home-lobby-filter-row";
 import { HomeLobbyNavigationRoot } from "@/components/home/home-lobby-navigation-root";
 import { HomeLobbySessionRestore } from "@/components/home/home-lobby-session-restore";
-import { HomeNewReleasesRail } from "@/components/home/home-new-releases-rail";
 import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
 import {
 	HomeTmdbCatalogueGrid,
@@ -72,6 +71,7 @@ import {
 	HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
 	HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME,
 	HOME_MOVIE_LOBBY_STACK_CLASSNAME,
+	HOME_MOVIE_NEW_RELEASES_SHELL_CLASSNAME,
 	movieHomeUsesSplitContainers,
 } from "@/lib/home-lobby-catalogue-layout";
 import {
@@ -526,198 +526,188 @@ async function HomeLobbyBody({
 		catalogueSearchActive,
 	);
 
-	const [
-		continueWatching,
-		committedSearchPayload,
-		lobbyResult,
-		newReleasesResult,
-	] = await traceTiming("home", "wave2 rails+catalogue", () =>
-		Promise.all([
-			// Personal TV progress rail — skip while committed search replaces the grid.
-			session && browse === "tv" && !catalogueSearchActive
-				? fetchTvWatchMeServer(api, {
-						status: "watching,rewatching",
-						limit: 12,
-					})
-				: Promise.resolve([]),
-			catalogueSearchActive && committedSearchRaw
-				? loadCommittedCatalogueSearchSeeds({
-						searchRaw: committedSearchRaw,
-						browse: browse === "tv" ? "tv" : "movies",
-						sort: catalogueSearchSort ?? "popular",
-						cookieHeader,
-						catalogLanguage,
-					})
-				: Promise.resolve(null),
-			// Lobby catalogue fetch — runs concurrently with the personal rails above.
-			traceTiming(
-				"home",
-				"catalogue seed fetch",
-				async (): Promise<{
-					data: unknown;
-					error: { status: number; nonJson?: boolean } | null;
-				}> => {
-					if (catalogueSearchActive) return { data: null, error: null };
-					try {
-						return browse === "community"
-							? { data: null, error: null }
-							: browse === "tv"
-								? animeSeasonActive
-									? await fetchTvDiscover(SEED_PAGE, {
-											cookieHeader,
-											...animeSeasonTvDiscoverParams(tvLobbySort),
-										})
-									: catalogRun === "ongoing"
+	const [continueWatching, committedSearchPayload, lobbyResult] =
+		await traceTiming("home", "wave2 rails+catalogue", () =>
+			Promise.all([
+				// Series in progress for the middle card on Films and Shows.
+				// Skip guests, Community, and committed search. A failed fetch stays [].
+				session && movieHomeSplit
+					? fetchTvWatchMeServer(api, {
+							status: "watching,rewatching",
+							limit: 12,
+						}).catch((error) => {
+							console.error("[home] continue watching fetch failed", error);
+							return [];
+						})
+					: Promise.resolve([]),
+				catalogueSearchActive && committedSearchRaw
+					? loadCommittedCatalogueSearchSeeds({
+							searchRaw: committedSearchRaw,
+							browse: browse === "tv" ? "tv" : "movies",
+							sort: catalogueSearchSort ?? "popular",
+							cookieHeader,
+							catalogLanguage,
+						})
+					: Promise.resolve(null),
+				// Lobby catalogue fetch — runs concurrently with the personal rails above.
+				traceTiming(
+					"home",
+					"catalogue seed fetch",
+					async (): Promise<{
+						data: unknown;
+						error: { status: number; nonJson?: boolean } | null;
+					}> => {
+						if (catalogueSearchActive) return { data: null, error: null };
+						try {
+							return browse === "community"
+								? { data: null, error: null }
+								: browse === "tv"
+									? animeSeasonActive
 										? await fetchTvDiscover(SEED_PAGE, {
 												cookieHeader,
-												sortBy: tvDiscoverSortByForLobbySort(tvLobbySort),
-												status: TV_ONGOING_DISCOVER_STATUS,
-												genreId: tvFilterGenreId,
+												...animeSeasonTvDiscoverParams(tvLobbySort),
 											})
-										: catalogRun === "completed"
+										: catalogRun === "ongoing"
 											? await fetchTvDiscover(SEED_PAGE, {
 													cookieHeader,
 													sortBy: tvDiscoverSortByForLobbySort(tvLobbySort),
-													status: TV_COMPLETED_DISCOVER_STATUS,
+													status: TV_ONGOING_DISCOVER_STATUS,
 													genreId: tvFilterGenreId,
 												})
-											: catalogRun === "upcoming"
-												? tvLobbyStreamingUpcoming
-													? await fetchTvDiscover(SEED_PAGE, {
-															cookieHeader,
-															sortBy: TV_UPCOMING_DISCOVER_SORT,
-															airDateGte: catalogReleaseFloorUtc,
-															monetization: tvFilterMonetization,
-															watchRegion: streamingWatchRegionApi,
-															genreId: tvFilterGenreId,
-														})
-													: await fetchTvDiscover(SEED_PAGE, {
-															cookieHeader,
-															sortBy: TV_UPCOMING_DISCOVER_SORT,
-															airDateGte: catalogReleaseFloorUtc,
-															genreId: tvFilterGenreId,
-														})
-												: tvPopularNeedsDiscover
-													? await fetchTvDiscover(SEED_PAGE, {
-															cookieHeader,
-															sortBy: "popularity.desc",
-															genreId: tvFilterGenreId,
-															monetization:
-																tvVenue === "streaming"
-																	? tvFilterMonetization
-																	: undefined,
-															watchRegion:
-																tvVenue === "streaming"
-																	? streamingWatchRegionApi
-																	: undefined,
-														})
-													: sort === "popular"
-														? await fetchTvPopular(SEED_PAGE, {
+											: catalogRun === "completed"
+												? await fetchTvDiscover(SEED_PAGE, {
+														cookieHeader,
+														sortBy: tvDiscoverSortByForLobbySort(tvLobbySort),
+														status: TV_COMPLETED_DISCOVER_STATUS,
+														genreId: tvFilterGenreId,
+													})
+												: catalogRun === "upcoming"
+													? tvLobbyStreamingUpcoming
+														? await fetchTvDiscover(SEED_PAGE, {
 																cookieHeader,
+																sortBy: TV_UPCOMING_DISCOVER_SORT,
+																airDateGte: catalogReleaseFloorUtc,
+																monetization: tvFilterMonetization,
+																watchRegion: streamingWatchRegionApi,
+																genreId: tvFilterGenreId,
 															})
 														: await fetchTvDiscover(SEED_PAGE, {
 																cookieHeader,
-																sortBy: LATEST_TV_DISCOVER_SORT,
+																sortBy: TV_UPCOMING_DISCOVER_SORT,
+																airDateGte: catalogReleaseFloorUtc,
 																genreId: tvFilterGenreId,
 															})
-								: movieLobbyStreamingUpcoming
-									? await fetchMoviesDiscover(SEED_PAGE, {
-											cookieHeader,
-											sortBy: "primary_release_date.asc",
-											venue: "streaming",
-											monetization: movieFilterMonetization,
-											releaseGte: catalogReleaseFloorUtc,
-											watchRegion: streamingWatchRegionApi,
-											genreId: movieFilterGenreId,
-										})
-									: movieLobbyTheatersUpcoming
-										? movieFilterGenreId
-											? await fetchMoviesDiscover(SEED_PAGE, {
-													cookieHeader,
-													sortBy: "primary_release_date.asc",
-													venue: "theaters",
-													region: patronCatalogTheatricalRegion,
-													genreId: movieFilterGenreId,
-												})
-											: await fetchMoviesUpcoming(SEED_PAGE, {
-													cookieHeader,
-													region: patronCatalogTheatricalRegion,
-												})
-										: movieLobbyStreamingCatalog
-											? await fetchMoviesDiscover(SEED_PAGE, {
-													cookieHeader,
-													sortBy:
-														sort === "popular"
-															? "popularity.desc"
-															: LATEST_DISCOVER_SORT,
-													venue: "streaming",
-													monetization: movieFilterMonetization,
-													watchRegion: streamingWatchRegionApi,
-													genreId: movieFilterGenreId,
-												})
-											: movieLobbyUsesNowPlayingWithGenre
+													: tvPopularNeedsDiscover
+														? await fetchTvDiscover(SEED_PAGE, {
+																cookieHeader,
+																sortBy: "popularity.desc",
+																genreId: tvFilterGenreId,
+																monetization:
+																	tvVenue === "streaming"
+																		? tvFilterMonetization
+																		: undefined,
+																watchRegion:
+																	tvVenue === "streaming"
+																		? streamingWatchRegionApi
+																		: undefined,
+															})
+														: sort === "popular"
+															? await fetchTvPopular(SEED_PAGE, {
+																	cookieHeader,
+																})
+															: await fetchTvDiscover(SEED_PAGE, {
+																	cookieHeader,
+																	sortBy: LATEST_TV_DISCOVER_SORT,
+																	genreId: tvFilterGenreId,
+																})
+									: movieLobbyStreamingUpcoming
+										? await fetchMoviesDiscover(SEED_PAGE, {
+												cookieHeader,
+												sortBy: "primary_release_date.asc",
+												venue: "streaming",
+												monetization: movieFilterMonetization,
+												releaseGte: catalogReleaseFloorUtc,
+												watchRegion: streamingWatchRegionApi,
+												genreId: movieFilterGenreId,
+											})
+										: movieLobbyTheatersUpcoming
+											? movieFilterGenreId
 												? await fetchMoviesDiscover(SEED_PAGE, {
 														cookieHeader,
-														sortBy: "popularity.desc",
+														sortBy: "primary_release_date.asc",
 														venue: "theaters",
 														region: patronCatalogTheatricalRegion,
 														genreId: movieFilterGenreId,
 													})
-												: movieLobbyUsesNowPlaying
-													? await fetchMoviesNowPlaying(SEED_PAGE, {
+												: await fetchMoviesUpcoming(SEED_PAGE, {
+														cookieHeader,
+														region: patronCatalogTheatricalRegion,
+													})
+											: movieLobbyStreamingCatalog
+												? await fetchMoviesDiscover(SEED_PAGE, {
+														cookieHeader,
+														sortBy:
+															sort === "popular"
+																? "popularity.desc"
+																: LATEST_DISCOVER_SORT,
+														venue: "streaming",
+														monetization: movieFilterMonetization,
+														watchRegion: streamingWatchRegionApi,
+														genreId: movieFilterGenreId,
+													})
+												: movieLobbyUsesNowPlayingWithGenre
+													? await fetchMoviesDiscover(SEED_PAGE, {
 															cookieHeader,
+															sortBy: "popularity.desc",
+															venue: "theaters",
+															region: patronCatalogTheatricalRegion,
+															genreId: movieFilterGenreId,
 														})
-													: movieLobbyTheatersLatestDiscover
-														? await fetchMoviesDiscover(SEED_PAGE, {
+													: movieLobbyUsesNowPlaying
+														? await fetchMoviesNowPlaying(SEED_PAGE, {
 																cookieHeader,
-																sortBy: LATEST_DISCOVER_SORT,
-																venue: "theaters",
-																region: patronCatalogTheatricalRegion,
-																genreId: movieFilterGenreId,
 															})
-														: sort === "latest"
+														: movieLobbyTheatersLatestDiscover
 															? await fetchMoviesDiscover(SEED_PAGE, {
 																	cookieHeader,
 																	sortBy: LATEST_DISCOVER_SORT,
-																	venue:
-																		movieVenue === "streaming"
-																			? "streaming"
-																			: "theaters",
-																	monetization:
-																		movieVenue === "streaming"
-																			? movieFilterMonetization
-																			: undefined,
-																	watchRegion:
-																		movieVenue === "streaming"
-																			? streamingWatchRegionApi
-																			: undefined,
-																	region:
-																		movieVenue === "theaters"
-																			? patronCatalogTheatricalRegion
-																			: undefined,
+																	venue: "theaters",
+																	region: patronCatalogTheatricalRegion,
 																	genreId: movieFilterGenreId,
 																})
-															: await fetchMoviesNowPlaying(SEED_PAGE, {
-																	cookieHeader,
-																});
-					} catch (err) {
-						console.error("[home] catalogue fetch failed", err);
-						return { data: null, error: { status: 0 } };
-					}
-				},
-			),
-			// Now playing fills the new-releases card. Raw “latest” discover is mostly
-			// posterless uploads, which does not read as a release row.
-			movieHomeSplit
-				? fetchMoviesNowPlaying(SEED_PAGE, {
-						cookieHeader,
-					}).catch((err) => {
-						console.error("[home] new releases fetch failed", err);
-						return null;
-					})
-				: Promise.resolve(null),
-		]),
-	);
+															: sort === "latest"
+																? await fetchMoviesDiscover(SEED_PAGE, {
+																		cookieHeader,
+																		sortBy: LATEST_DISCOVER_SORT,
+																		venue:
+																			movieVenue === "streaming"
+																				? "streaming"
+																				: "theaters",
+																		monetization:
+																			movieVenue === "streaming"
+																				? movieFilterMonetization
+																				: undefined,
+																		watchRegion:
+																			movieVenue === "streaming"
+																				? streamingWatchRegionApi
+																				: undefined,
+																		region:
+																			movieVenue === "theaters"
+																				? patronCatalogTheatricalRegion
+																				: undefined,
+																		genreId: movieFilterGenreId,
+																	})
+																: await fetchMoviesNowPlaying(SEED_PAGE, {
+																		cookieHeader,
+																	});
+						} catch (err) {
+							console.error("[home] catalogue fetch failed", err);
+							return { data: null, error: { status: 0 } };
+						}
+					},
+				),
+			]),
+		);
 
 	const { data, error } = lobbyResult;
 
@@ -727,14 +717,6 @@ async function HomeLobbyBody({
 
 	const payload = (data ?? null) as MovieSheetPayload | null;
 	const seedMovies = payload?.results ?? [];
-	const newReleasesPayload = (
-		newReleasesResult && "data" in newReleasesResult
-			? newReleasesResult.data
-			: null
-	) as MovieSheetPayload | null;
-	const newReleaseMovies = (newReleasesPayload?.results ?? [])
-		.filter((movie) => movie.poster_url)
-		.slice(0, 14);
 	const totalPages = payload?.total_pages ?? 0;
 	const totalResults = payload?.total_results ?? 0;
 
@@ -908,8 +890,7 @@ async function HomeLobbyBody({
 				}
 			>
 				{/*
-					Movies: the pick sits in its own card above new releases.
-					TV keeps Today inside the catalogue card so the media can still bleed.
+					Films and Shows: the pick sits in its own card above continue watching.
 				*/}
 				{movieHomeSplit && session && todayReads ? (
 					<HomeTodayBrowseGate
@@ -924,11 +905,16 @@ async function HomeLobbyBody({
 						tv={<HomeTodayPrefetch key="tv" media="tv" />}
 					/>
 				) : null}
-				{movieHomeSplit ? (
-					<HomeNewReleasesRail
-						movies={newReleaseMovies}
-						monochromePeersOnHover={monochromePeersOnHover}
-					/>
+				{movieHomeSplit && session && continueWatching.length > 0 ? (
+					<section
+						className={cn(
+							HOME_MOVIE_NEW_RELEASES_SHELL_CLASSNAME,
+							// The slot returns null on Community before this RSC shell unmounts.
+							"px-4 [&:not(:has([data-continue-watching-rail]))]:hidden",
+						)}
+					>
+						<HomeTvContinueWatchingSlot items={continueWatching} />
+					</section>
 				) : null}
 				<HomeLobbyCatalogueSection
 					className={
@@ -958,12 +944,6 @@ async function HomeLobbyBody({
 								)
 							}
 						/>
-					) : null}
-					{!catalogueSearchActive &&
-					session &&
-					browse === "tv" &&
-					continueWatching.length > 0 ? (
-						<HomeTvContinueWatchingSlot items={continueWatching} />
 					) : null}
 					{/*
 					`useSearchParams` — keep inside Suspense so the home RSC shell can still

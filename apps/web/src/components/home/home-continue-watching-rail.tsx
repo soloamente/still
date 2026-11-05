@@ -26,7 +26,7 @@ function formatTvEpisodeCode(next: TvWatchNextEpisode | null): string | null {
 
 /**
  * Signed-in **TV** lobby rail — active `tv_watch` rows with next-episode caption (Mobbin-style horizontal strip).
- * Rendered only when `browse=tv` on `/home` (hidden on Movies / Community).
+ * Shows on Films and Shows on `/home`.
  * One `<Link>` per tile (`MoviePoster` is not linkable here) to avoid nested anchors.
  */
 export function HomeContinueWatchingRail({
