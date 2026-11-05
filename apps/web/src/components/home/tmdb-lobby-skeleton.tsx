@@ -29,8 +29,13 @@ const TMDB_LOBBY_POSTER_SKELETON_KEYS = [
 
 /**
  * Placeholder while the Movies/TV catalogue RSC payload loads after leaving Community.
+ * `postersOnly` skips the chip row — Films ↔ Shows keeps the real filter row mounted.
  */
-export function TmdbLobbySkeleton() {
+export function TmdbLobbySkeleton({
+	postersOnly = false,
+}: {
+	postersOnly?: boolean;
+}) {
 	return (
 		<div
 			className="flex min-h-0 flex-1 flex-col gap-2.5"
@@ -38,10 +43,12 @@ export function TmdbLobbySkeleton() {
 			aria-live="polite"
 		>
 			<p className="sr-only">Loading catalogue…</p>
-			<HomeLobbyFilterRow
-				leading={<LobbyCatalogChipFallback />}
-				trailing={<LobbyVenueChipFallback />}
-			/>
+			{postersOnly ? null : (
+				<HomeLobbyFilterRow
+					leading={<LobbyCatalogChipFallback />}
+					trailing={<LobbyVenueChipFallback />}
+				/>
+			)}
 			<div className={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}>
 				{TMDB_LOBBY_POSTER_SKELETON_KEYS.map((posterKey) => (
 					<ShimmerBone

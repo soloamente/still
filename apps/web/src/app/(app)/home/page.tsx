@@ -1038,132 +1038,135 @@ async function HomeLobbyBody({
 									/>
 								</div>
 
-								{catalogueSearchActive && committedSearchRaw ? (
-									<HomeCatalogueSearchInfinite
-										browse={browse === "tv" ? "tv" : "movies"}
-										signedIn={Boolean(session)}
-										monochromePeersOnHover={monochromePeersOnHover}
-										searchRaw={committedSearchRaw}
-										searchSort={catalogueSearchSort ?? "popular"}
-										searchWaveKey={
-											committedSearchPayload?.searchWaveKey ??
-											`${browse}:${catalogueSearchSort ?? "popular"}:${committedSearchRaw}`
-										}
-										seedMovies={committedSearchPayload?.seeds ?? []}
-										totalPages={committedSearchPayload?.totalPages ?? 0}
-										initialError={committedSearchPayload?.error ?? false}
-									/>
-								) : blockedReason ? (
-									<div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-12">
-										<p
-											className="max-w-md text-center text-muted-foreground text-sm"
-											role="status"
-										>
-											{blockedReason}
-										</p>
-									</div>
-								) : (
-									<HomeTmdbCatalogueGrid>
-										<PopularMoviesInfinite
-											key={lobbyCatalogueResetKey}
-											catalogueRadialSurface="home"
+								<HomeLobbyBodyGate serverBrowse={browse} catalogueRegion="grid">
+									{catalogueSearchActive && committedSearchRaw ? (
+										<HomeCatalogueSearchInfinite
+											browse={browse === "tv" ? "tv" : "movies"}
 											signedIn={Boolean(session)}
-											blockedReason={blockedReason}
-											catalogKind={catalogKindForInfinite}
-											catalogLabel={catalogLabelForLobby}
-											catalogMedia={browse === "tv" ? "tv" : "movie"}
-											discoverWatchRegion={discoverWatchRegionForInfinite}
-											discoverAirDateGte={discoverAirDateGteForInfinite}
-											discoverGenreId={discoverGenreIdForInfinite}
-											discoverMonetization={discoverMonetizationForInfinite}
-											discoverReleaseGte={discoverReleaseGteForInfinite}
-											discoverReleaseRegion={discoverReleaseRegionForInfinite}
-											discoverSortBy={discoverSortForLobby}
-											discoverTvStatus={discoverTvStatusForInfinite}
-											discoverVenue={discoverVenueForInfinite}
-											upcomingReleaseRegion={
-												movieLobbyTheatersUpcoming
-													? (patronCatalogTheatricalRegion ?? null)
-													: null
-											}
-											gridClassName={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}
-											posterFrameClassName={
-												HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME
-											}
-											posterHoverEffect="elevation"
-											posterLinkClassName={
-												HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME
-											}
 											monochromePeersOnHover={monochromePeersOnHover}
-											seedMovies={seedMovies}
-											seedPage={SEED_PAGE}
-											showTitle={false}
-											staggerPosterEntrance
-											totalPages={totalPages}
-											totalResults={totalResults}
+											searchRaw={committedSearchRaw}
+											searchSort={catalogueSearchSort ?? "popular"}
+											searchWaveKey={
+												committedSearchPayload?.searchWaveKey ??
+												`${browse}:${catalogueSearchSort ?? "popular"}:${committedSearchRaw}`
+											}
+											seedMovies={committedSearchPayload?.seeds ?? []}
+											totalPages={committedSearchPayload?.totalPages ?? 0}
+											initialError={committedSearchPayload?.error ?? false}
 										/>
-										{browse === "movies" &&
-										(movieLobbyUsesNowPlaying ||
-											movieLobbyTheatersLatestDiscover ||
-											movieLobbyTheatersUpcoming) ? (
-											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-												In theaters — from TMDb’s theatrical lists. Many titles
-												also stream at home the same week; use At home for
-												subscription availability in your region.
+									) : blockedReason ? (
+										<div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-12">
+											<p
+												className="max-w-md text-center text-muted-foreground text-sm"
+												role="status"
+											>
+												{blockedReason}
 											</p>
-										) : null}
-										{browse === "movies" &&
-										(movieLobbyStreamingCatalog ||
-											movieLobbyStreamingUpcoming) ? (
-											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-												At home — titles TMDb lists with subscription streaming
-												in the catalogue region. You can set your streaming
-												region (or all countries) in{" "}
-												<Link
-													href="/me/settings/catalogue"
-													className="underline underline-offset-2 hover:text-foreground"
-												>
-													Settings
-												</Link>
-												.
-											</p>
-										) : null}
-										{browse === "tv" &&
-										catalogRun === "upcoming" &&
-										tvLobbyStreamingUpcoming ? (
-											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-												At home — shows TMDb lists with subscription streaming
-												in the catalogue region from today’s first-air dates
-												onward. Set your streaming region (or all countries) in{" "}
-												<Link
-													href="/me/settings/catalogue"
-													className="underline underline-offset-2 hover:text-foreground"
-												>
-													Settings
-												</Link>
-												.
-											</p>
-										) : null}
-										{browse === "tv" && catalogRun === "ongoing" ? (
-											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-												Ongoing — TMDb Returning Series (still in production or
-												awaiting new episodes). Ended shows sit under Completed
-												only. Open{" "}
-												<Link
-													href={buildHomeLobbyHref({
-														browse: "tv",
-														sort: "popular",
-														run: "ongoing",
-													})}
-													className="underline underline-offset-2 hover:text-foreground"
-												>
-													the full returning catalogue
-												</Link>{" "}
-												to scroll beyond this grid.
-											</p>
-										) : null}
-									</HomeTmdbCatalogueGrid>
-								)}
+										</div>
+									) : (
+										<HomeTmdbCatalogueGrid>
+											<PopularMoviesInfinite
+												key={lobbyCatalogueResetKey}
+												catalogueRadialSurface="home"
+												signedIn={Boolean(session)}
+												blockedReason={blockedReason}
+												catalogKind={catalogKindForInfinite}
+												catalogLabel={catalogLabelForLobby}
+												catalogMedia={browse === "tv" ? "tv" : "movie"}
+												discoverWatchRegion={discoverWatchRegionForInfinite}
+												discoverAirDateGte={discoverAirDateGteForInfinite}
+												discoverGenreId={discoverGenreIdForInfinite}
+												discoverMonetization={discoverMonetizationForInfinite}
+												discoverReleaseGte={discoverReleaseGteForInfinite}
+												discoverReleaseRegion={discoverReleaseRegionForInfinite}
+												discoverSortBy={discoverSortForLobby}
+												discoverTvStatus={discoverTvStatusForInfinite}
+												discoverVenue={discoverVenueForInfinite}
+												upcomingReleaseRegion={
+													movieLobbyTheatersUpcoming
+														? (patronCatalogTheatricalRegion ?? null)
+														: null
+												}
+												gridClassName={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}
+												posterFrameClassName={
+													HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME
+												}
+												posterHoverEffect="elevation"
+												posterLinkClassName={
+													HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME
+												}
+												monochromePeersOnHover={monochromePeersOnHover}
+												seedMovies={seedMovies}
+												seedPage={SEED_PAGE}
+												showTitle={false}
+												staggerPosterEntrance
+												totalPages={totalPages}
+												totalResults={totalResults}
+											/>
+											{browse === "movies" &&
+											(movieLobbyUsesNowPlaying ||
+												movieLobbyTheatersLatestDiscover ||
+												movieLobbyTheatersUpcoming) ? (
+												<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+													In theaters — from TMDb’s theatrical lists. Many
+													titles also stream at home the same week; use At home
+													for subscription availability in your region.
+												</p>
+											) : null}
+											{browse === "movies" &&
+											(movieLobbyStreamingCatalog ||
+												movieLobbyStreamingUpcoming) ? (
+												<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+													At home — titles TMDb lists with subscription
+													streaming in the catalogue region. You can set your
+													streaming region (or all countries) in{" "}
+													<Link
+														href="/me/settings/catalogue"
+														className="underline underline-offset-2 hover:text-foreground"
+													>
+														Settings
+													</Link>
+													.
+												</p>
+											) : null}
+											{browse === "tv" &&
+											catalogRun === "upcoming" &&
+											tvLobbyStreamingUpcoming ? (
+												<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+													At home — shows TMDb lists with subscription streaming
+													in the catalogue region from today’s first-air dates
+													onward. Set your streaming region (or all countries)
+													in{" "}
+													<Link
+														href="/me/settings/catalogue"
+														className="underline underline-offset-2 hover:text-foreground"
+													>
+														Settings
+													</Link>
+													.
+												</p>
+											) : null}
+											{browse === "tv" && catalogRun === "ongoing" ? (
+												<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+													Ongoing — TMDb Returning Series (still in production
+													or awaiting new episodes). Ended shows sit under
+													Completed only. Open{" "}
+													<Link
+														href={buildHomeLobbyHref({
+															browse: "tv",
+															sort: "popular",
+															run: "ongoing",
+														})}
+														className="underline underline-offset-2 hover:text-foreground"
+													>
+														the full returning catalogue
+													</Link>{" "}
+													to scroll beyond this grid.
+												</p>
+											) : null}
+										</HomeTmdbCatalogueGrid>
+									)}
+								</HomeLobbyBodyGate>
 							</HomeTmdbLobbyChrome>
 						)}
 					</HomeLobbyBodyGate>

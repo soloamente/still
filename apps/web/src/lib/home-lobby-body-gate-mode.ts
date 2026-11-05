@@ -34,3 +34,34 @@ export function resolveLobbyBodyGateMode(input: {
 
 	return "settled";
 }
+
+function isCatalogueBrowse(surface: HomeBrowseSurface): boolean {
+	switch (surface) {
+		case "movies":
+		case "tv":
+			return true;
+		case "community":
+			return false;
+		default: {
+			const exhaustive: never = surface;
+			return exhaustive;
+		}
+	}
+}
+
+/**
+ * Films ↔ Shows stays on the catalogue. The filter row (including the media pill)
+ * stays mounted; only the poster grid should wait. Community swaps the whole body.
+ */
+export function keepsCatalogueFilterRowMounted(input: {
+	activeBrowse: HomeBrowseSurface;
+	clientUrlBrowse: HomeBrowseSurface;
+	serverBrowse: HomeBrowseSurface;
+}): boolean {
+	if (resolveLobbyBodyGateMode(input) !== "tmdb-pending") return false;
+	return (
+		isCatalogueBrowse(input.activeBrowse) &&
+		isCatalogueBrowse(input.clientUrlBrowse) &&
+		isCatalogueBrowse(input.serverBrowse)
+	);
+}
