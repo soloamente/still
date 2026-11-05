@@ -103,9 +103,9 @@ import {
 } from "@/lib/still-api-fetch";
 import { tmdbSetupHint } from "@/lib/tmdb-config";
 import {
-	startTodayOnSenseReads,
+	startTodayPickReads,
 	type TodayMedia,
-	type TodayOnSenseReads,
+	type TodayPickReads,
 } from "@/lib/today-on-sense-reads";
 import { traceTiming } from "@/lib/trace-timing";
 export const dynamic = "force-dynamic";
@@ -413,10 +413,10 @@ export default async function HomePage({
 	// Movies and TV Shows each start their own three reads. Community does not.
 	const todayMedia =
 		browse === "tv" ? "tv" : browse === "movies" ? "movie" : null;
-	const todayReads =
+	const todayPickReads =
 		params.catalogueSearchActive || todayMedia == null
 			? null
-			: startTodayOnSenseReads(todayMedia);
+			: startTodayPickReads();
 
 	return (
 		// Fills `<main>` from `AppShell` (`flex-1 min-h-0` + bottom reserve) — do not use `min-h-svh` here or the card ignores shell padding above the nav inset.
@@ -432,7 +432,7 @@ export default async function HomePage({
 					<HomeLobbyBody
 						params={params}
 						todayMedia={todayMedia}
-						todayReads={todayReads}
+						todayPickReads={todayPickReads}
 					/>
 				</Suspense>
 			</HomeLobbyNavigationRoot>
@@ -443,11 +443,11 @@ export default async function HomePage({
 async function HomeLobbyBody({
 	params,
 	todayMedia,
-	todayReads,
+	todayPickReads,
 }: {
 	params: HomeLobbyParams;
 	todayMedia: TodayMedia | null;
-	todayReads: TodayOnSenseReads | null;
+	todayPickReads: TodayPickReads | null;
 }) {
 	const {
 		browse,
@@ -892,17 +892,24 @@ async function HomeLobbyBody({
 				{/*
 					Films and Shows: the pick sits in its own card above continue watching.
 				*/}
-				{movieHomeSplit && session && todayReads ? (
+				{movieHomeSplit && session && todayPickReads ? (
 					<HomeTodayBrowseGate
 						movie={
 							<TodayOnSense
 								key="movie"
 								media="movie"
-								reads={todayReads}
+								reads={todayPickReads.movie}
 								shell="card"
 							/>
 						}
-						tv={<HomeTodayPrefetch key="tv" media="tv" />}
+						tv={
+							<TodayOnSense
+								key="tv"
+								media="tv"
+								reads={todayPickReads.tv}
+								shell="card"
+							/>
+						}
 					/>
 				) : null}
 				{movieHomeSplit && session && continueWatching.length > 0 ? (
@@ -927,18 +934,22 @@ async function HomeLobbyBody({
 					lands. Catalogue search passes no reads, so this stays unmounted.
 					Movies render this block above the catalogue card instead.
 				*/}
-					{!movieHomeSplit && session && todayReads && todayMedia ? (
+					{!movieHomeSplit && session && todayPickReads && todayMedia ? (
 						<HomeTodayBrowseGate
 							movie={
 								todayMedia === "movie" ? (
-									<TodayOnSense key="movie" media="movie" reads={todayReads} />
+									<TodayOnSense
+										key="movie"
+										media="movie"
+										reads={todayPickReads.movie}
+									/>
 								) : (
 									<HomeTodayPrefetch key="movie" media="movie" />
 								)
 							}
 							tv={
 								todayMedia === "tv" ? (
-									<TodayOnSense key="tv" media="tv" reads={todayReads} />
+									<TodayOnSense key="tv" media="tv" reads={todayPickReads.tv} />
 								) : (
 									<HomeTodayPrefetch key="tv" media="tv" />
 								)
@@ -990,7 +1001,7 @@ async function HomeLobbyBody({
 									className={cn(
 										!movieHomeSplit &&
 											session &&
-											todayReads &&
+											todayPickReads &&
 											HOME_TASTE_HERO_FILTER_ROW_STACK_CLASSNAME,
 									)}
 								>

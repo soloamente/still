@@ -95,6 +95,27 @@ export async function fetchTodayCircle(
 	);
 }
 
+export type TodayPickReads = {
+	movie: TodayOnSenseReads;
+	tv: TodayOnSenseReads;
+};
+
+function settledTodayShell(media: TodayMedia): TodayOnSenseReads {
+	return {
+		pick: fetchTodayPick(media),
+		week: Promise.resolve({ pulse: null, timeZone: "UTC" }),
+		circle: Promise.resolve(null),
+	};
+}
+
+/** Hero only. Week and circle are not requested on the combined Movies page. */
+export function startTodayPickReads(): TodayPickReads {
+	return {
+		movie: settledTodayShell("movie"),
+		tv: settledTodayShell("tv"),
+	};
+}
+
 export function startTodayOnSenseReads(
 	media: TodayMedia = "movie",
 ): TodayOnSenseReads {
