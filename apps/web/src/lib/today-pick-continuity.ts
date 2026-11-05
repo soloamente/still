@@ -15,6 +15,13 @@ export const TODAY_PICK_CONTINUITY_TTL_MS = 2 * 60 * 60 * 1000;
 
 export type TodayPickCompletedVia = "diary" | "watchlist";
 
+/**
+ * Which stored Today pin to read or write.
+ * `both` is its own session key so a combined pick cannot replace Films or Shows.
+ * The stored pin still records `movie` or `tv` — that is the title, not the slot.
+ */
+export type TodayPickSlot = "movie" | "tv" | "both";
+
 export type TodayPickContinuity = {
 	tmdbId: number;
 	mediaKind: "movie" | "tv";
@@ -41,17 +48,49 @@ type StorageOpts = {
 	/** `null` = no storage (SSR, blocked); omitted = `window.sessionStorage`. */
 	storage?: TodayPickContinuityStorage | null;
 	now?: number;
-	/** Which Today tab's pick to read/write — movie uses legacy `still:today-pick:v1`. */
-	media?: "movie" | "tv";
+	/** Which Today pin to read/write. `movie` keeps the legacy key; `both` is its own key. */
+	media?: TodayPickSlot;
 	/** When set, continuity is pinned to this calendar day instead of the two-hour TTL. */
 	dayKey?: string;
 };
 
-/** Session storage key per catalogue (movies and TV do not share one slot). */
-export function todayPickContinuityKey(
-	media: "movie" | "tv" = "movie",
-): string {
-	return media === "tv" ? "still:today-pick:v1:tv" : TODAY_PICK_CONTINUITY_KEY;
+/** Session storage key per catalogue. Movies, TV, and Both do not share a slot. */
+export function todayPickContinuityKey(media: TodayPickSlot = "movie"): string {
+	switch (media) {
+		case "tv":
+			return "still:today-pick:v1:tv";
+		case "both":
+			return "still:today-pick:v1:both";
+		case "movie":
+			return TODAY_PICK_CONTINUITY_KEY;
+		default: {
+			const unreachable: never = media;
+			return unreachable;
+		}
+	}
+}
+
+/**
+ * Movie and TV slots are that catalogue. Both still names the title's own kind
+ * so a film skip does not also skip a show that reused the TMDb id.
+ * Movie payloads omit `mediaKind`, so an unset kind stays a film.
+ */
+function pinMediaKind(
+	slot: TodayPickSlot,
+	film: TasteMatchMovie,
+): "movie" | "tv" {
+	switch (slot) {
+		case "movie":
+			return "movie";
+		case "tv":
+			return "tv";
+		case "both":
+			return film.mediaKind === "tv" ? "tv" : "movie";
+		default: {
+			const unreachable: never = slot;
+			return unreachable;
+		}
+	}
 }
 
 function resolveStorage(opts?: StorageOpts): TodayPickContinuityStorage | null {
@@ -81,7 +120,7 @@ function isFilmSnapshot(value: unknown): value is TasteMatchMovie {
 
 function parseEntry(
 	raw: string | null,
-	expectedMediaKind: "movie" | "tv",
+	slot: TodayPickSlot,
 ): TodayPickContinuity | null {
 	if (!raw) return null;
 	let data: unknown;
@@ -92,9 +131,16 @@ function parseEntry(
 	}
 	if (data == null || typeof data !== "object") return null;
 	const entry = data as Partial<TodayPickContinuity>;
+	const mediaKind =
+		entry.mediaKind === "movie" || entry.mediaKind === "tv"
+			? entry.mediaKind
+			: null;
+	// Films and Shows reject the other catalogue. Both accepts either title.
+	const slotMismatch = slot !== "both" && mediaKind !== slot;
 	if (
 		typeof entry.tmdbId !== "number" ||
-		entry.mediaKind !== expectedMediaKind ||
+		mediaKind == null ||
+		slotMismatch ||
 		typeof entry.reason !== "string" ||
 		typeof entry.setAt !== "number" ||
 		!isFilmSnapshot(entry.film) ||
@@ -121,7 +167,7 @@ function parseEntry(
 		: [];
 	return {
 		tmdbId: entry.tmdbId,
-		mediaKind: expectedMediaKind,
+		mediaKind,
 		reason: entry.reason,
 		film: entry.film,
 		setAt: entry.setAt,
@@ -149,7 +195,7 @@ export function writeTodayPickContinuity(
 	input: {
 		film: TasteMatchMovie;
 		reason: string;
-		media?: "movie" | "tv";
+		media?: TodayPickSlot;
 		dayKey?: string;
 		skippedIds?: number[];
 		/** Pass `null` to clear; omit to keep the previous value when the film matches. */
@@ -164,10 +210,11 @@ export function writeTodayPickContinuity(
 	const media = input.media ?? "movie";
 	const key = todayPickContinuityKey(media);
 	const previous = parseEntry(readRaw(storage, key), media);
+	const mediaKind = pinMediaKind(media, input.film);
 	const sameFilm = previous?.tmdbId === input.film.tmdbId;
 	writeEntry(storage, key, {
 		tmdbId: input.film.tmdbId,
-		mediaKind: media,
+		mediaKind,
 		reason: input.reason,
 		film: input.film,
 		setAt: opts?.now ?? Date.now(),
@@ -244,6 +291,26 @@ export function skipTodayPickContinuity(
 		...entry,
 		skippedIds: [...entry.skippedIds, tmdbId],
 	});
+}
+
+/**
+ * Skip this title on every pin that is actually showing it.
+ * A film pin and a Both pin holding that film both record the id.
+ * A series pin with the same TMDb number does not, because its kind differs.
+ */
+export function skipTodayPickOnMatchingPins(
+	tmdbId: number,
+	mediaKind: "movie" | "tv",
+	opts?: Omit<StorageOpts, "media">,
+): void {
+	const slots: readonly TodayPickSlot[] = ["movie", "tv", "both"];
+	for (const media of slots) {
+		const entry = readTodayPickContinuity({ ...opts, media });
+		if (!entry || entry.tmdbId !== tmdbId || entry.mediaKind !== mediaKind) {
+			continue;
+		}
+		skipTodayPickContinuity(tmdbId, { ...opts, media });
+	}
 }
 
 export function clearTodayPickContinuity(opts?: StorageOpts): void {

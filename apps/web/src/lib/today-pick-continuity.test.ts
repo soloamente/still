@@ -5,6 +5,7 @@ import {
 	clearTodayPickContinuity,
 	markTodayPickContinuityCompleted,
 	readTodayPickContinuity,
+	skipTodayPickOnMatchingPins,
 	TODAY_PICK_CONTINUITY_KEY,
 	TODAY_PICK_CONTINUITY_TTL_MS,
 	type TodayPickContinuityStorage,
@@ -375,6 +376,106 @@ describe("today pick continuity", () => {
 		expect(
 			readTodayPickContinuity({ storage, now: 0, media: "tv" })?.completedVia,
 		).toBe("diary");
+	});
+
+	test("writing both does not replace the film or series pin", () => {
+		const storage = memoryStorage();
+		const show = {
+			tmdbId: 1399,
+			title: "Game of Thrones",
+			posterPath: null,
+			year: 2011,
+		};
+		writeTodayPickContinuity(
+			{ film, reason: "films", dayKey: "2026-10-04" },
+			{ storage, now: 0 },
+		);
+		writeTodayPickContinuity(
+			{
+				film: show,
+				reason: "shows",
+				media: "tv",
+				dayKey: "2026-10-04",
+			},
+			{ storage, now: 0 },
+		);
+		const filmsPin = storage.map.get("still:today-pick:v1");
+		const seriesPin = storage.map.get("still:today-pick:v1:tv");
+
+		writeTodayPickContinuity(
+			{ film, reason: "both", media: "both", dayKey: "2026-10-04" },
+			{ storage, now: 0 },
+		);
+
+		expect(storage.map.get("still:today-pick:v1")).toBe(filmsPin);
+		expect(storage.map.get("still:today-pick:v1:tv")).toBe(seriesPin);
+		expect(storage.map.has("still:today-pick:v1:both")).toBe(true);
+		expect(
+			readTodayPickContinuity({
+				storage,
+				now: 0,
+				media: "both",
+				dayKey: "2026-10-04",
+			})?.tmdbId,
+		).toBe(603);
+	});
+
+	test("a film skip lands on the film pin and the both pin, not the series pin", () => {
+		const storage = memoryStorage();
+		const sharedId = 603;
+		const show = {
+			tmdbId: sharedId,
+			title: "A show",
+			posterPath: null,
+			year: 2011,
+		};
+		writeTodayPickContinuity(
+			{ film, reason: "films", dayKey: "2026-10-04" },
+			{ storage, now: 0 },
+		);
+		writeTodayPickContinuity(
+			{
+				film: show,
+				reason: "shows",
+				media: "tv",
+				dayKey: "2026-10-04",
+			},
+			{ storage, now: 0 },
+		);
+		writeTodayPickContinuity(
+			{ film, reason: "both", media: "both", dayKey: "2026-10-04" },
+			{ storage, now: 0 },
+		);
+
+		skipTodayPickOnMatchingPins(sharedId, "movie", {
+			storage,
+			now: 0,
+			dayKey: "2026-10-04",
+		});
+
+		expect(
+			readTodayPickContinuity({
+				storage,
+				now: 0,
+				dayKey: "2026-10-04",
+			})?.skippedIds,
+		).toEqual([sharedId]);
+		expect(
+			readTodayPickContinuity({
+				storage,
+				now: 0,
+				media: "both",
+				dayKey: "2026-10-04",
+			})?.skippedIds,
+		).toEqual([sharedId]);
+		expect(
+			readTodayPickContinuity({
+				storage,
+				now: 0,
+				media: "tv",
+				dayKey: "2026-10-04",
+			})?.skippedIds,
+		).toEqual([]);
 	});
 });
 
