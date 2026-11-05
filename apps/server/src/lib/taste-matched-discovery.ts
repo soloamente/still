@@ -70,6 +70,11 @@ export type TasteMatchMovie = {
 	/** Short release date, e.g. "Mar 7, 2014". Falls back to the year in the UI. */
 	releaseLabel?: string | null;
 	/**
+	 * MMR score copied from the survivor that made the rail. Present on ranked
+	 * rows. Rows built before MMR omit it.
+	 */
+	score?: number;
+	/**
 	 * Movie payloads omit this. TV for-you stamps `"tv"` so clients can tell
 	 * a show id from a film id in the same `movies` array.
 	 */
@@ -83,6 +88,12 @@ export type TasteMatchedDiscoveryPayload = {
 	movies: TasteMatchMovie[];
 	/** Watchlist ∪ diary ids — client reconciliation for the taste hero. */
 	consumedTmdbIds?: number[];
+	/**
+	 * TV for-you only. `few-shows` is under 10 logged shows, `thin-pool` is
+	 * under 6 ranked titles, `ready` means the series rail can pick. Movie
+	 * payloads omit this.
+	 */
+	seriesGate?: "ready" | "few-shows" | "thin-pool";
 };
 
 export type TasteMatchServeMeta = {
@@ -445,7 +456,12 @@ function payloadFromScoredResult(
 		result.scored.map((entry) => [entry.row.tmdbId, entry.row]),
 	);
 	const movies = selected
-		.map((entry) => rowById.get(entry.id))
+		.map((entry) => {
+			const row = rowById.get(entry.id);
+			if (!row) return null;
+			// Hero ranking reads this score. It is the MMR survivor's score, not a rescore.
+			return { ...row, score: entry.score };
+		})
 		.filter((row): row is TasteMatchMovie => row != null);
 
 	if (movies.length < TASTE_MATCH_MIN_RESULTS) {

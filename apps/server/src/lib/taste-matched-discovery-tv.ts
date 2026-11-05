@@ -565,11 +565,13 @@ export async function buildTasteMatchedDiscoveryForTv(
 ): Promise<TasteMatchedDiscoveryPayload> {
 	const pool = await scoreTasteMatchedTvCandidates(userId);
 	if (pool.coldStart) {
+		// `scoreTasteMatchedTvCandidates` sets this when `tvTasteIsColdStart` is true.
 		return {
 			coldStart: true,
 			genrePhrase: null,
 			movies: [],
 			consumedTmdbIds: pool.excludeIds,
+			seriesGate: "few-shows",
 		};
 	}
 
@@ -585,11 +587,13 @@ export async function buildTasteMatchedDiscoveryForTv(
 	});
 
 	if (payload.coldStart || payload.movies.length < TASTE_MATCH_MIN_RESULTS) {
+		// The diary is long enough, but MMR kept fewer than six shows.
 		return {
 			coldStart: true,
 			genrePhrase: null,
 			movies: [],
 			consumedTmdbIds: pool.excludeIds,
+			seriesGate: "thin-pool",
 		};
 	}
 
@@ -604,5 +608,6 @@ export async function buildTasteMatchedDiscoveryForTv(
 	return {
 		...stamped,
 		consumedTmdbIds: pool.excludeIds,
+		seriesGate: "ready",
 	};
 }

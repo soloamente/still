@@ -25,6 +25,11 @@ export type TasteMatchMovie = {
 	/** Short release date, e.g. "Mar 7, 2014". */
 	releaseLabel?: string | null;
 	/**
+	 * MMR score on ranked for-you rows. The hero uses it to compare a film
+	 * with a show. Rows that have not been ranked omit it.
+	 */
+	score?: number;
+	/**
 	 * Movie payloads omit this. TV for-you stamps `"tv"` so clients can tell
 	 * a show id from a film id in the same `movies` array.
 	 */
@@ -37,6 +42,12 @@ export type TasteMatchedDiscoveryPayload = {
 	movies: TasteMatchMovie[];
 	/** Watchlist ∪ diary ids from `GET /api/taste/for-you` for client reconciliation. */
 	consumedTmdbIds?: number[];
+	/**
+	 * TV for-you only. `few-shows` is under 10 logged shows, `thin-pool` is
+	 * under 6 ranked titles, `ready` means the series rail can pick. Movie
+	 * payloads omit this.
+	 */
+	seriesGate?: "ready" | "few-shows" | "thin-pool";
 };
 
 export function tasteMatchedRailTitle(genrePhrase: string | null): string {
