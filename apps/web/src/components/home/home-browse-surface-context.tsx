@@ -12,12 +12,23 @@ import {
 } from "react";
 
 import { useLobbyNavigation } from "@/components/lobby/lobby-navigation-provider";
+import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import {
 	type HomeBrowseSurface,
 	parseHomeBrowseSurface,
 } from "@/lib/home-browse-surface";
 import { buildBrowseSurfaceNavigateHref } from "@/lib/home-browse-surface-nav";
+import {
+	buildCatalogueMediaHref,
+	type HomeCatalogueMedia,
+} from "@/lib/home-catalogue-media";
 import { HOME_CATALOGUE_SEARCH_PARAM } from "@/lib/home-catalogue-search-param";
+import { HOME_LOBBY_CHIP_TRACK_CLASSNAME } from "@/lib/home-lobby-catalogue-layout";
+import {
+	emptyHomeLobbyPersisted,
+	mergePersistFromHomeUrl,
+	readHomeLobbyPersisted,
+} from "@/lib/home-lobby-persist";
 
 interface HomeBrowseSurfaceContextValue {
 	/** Optimistic or settled browse rail — drives the sliding pill. */
@@ -25,6 +36,11 @@ interface HomeBrowseSurfaceContextValue {
 	/** Browse rail from the URL (post-navigation). */
 	urlBrowse: HomeBrowseSurface;
 	selectBrowseSurface: (next: HomeBrowseSurface) => void;
+	/**
+	 * Films / Shows on the catalogue filter row. Restores that side's own
+	 * persisted chips instead of copying the current sort across.
+	 */
+	selectCatalogueMedia: (media: HomeCatalogueMedia) => void;
 	prefetchBrowseSurface: (next: HomeBrowseSurface) => void;
 }
 
@@ -81,6 +97,44 @@ export function HomeBrowseSurfaceProvider({
 		[activeBrowse, isHomeLobby, navigate, pendingBrowse, router, searchParams],
 	);
 
+	const selectCatalogueMedia = useCallback(
+		(media: HomeCatalogueMedia) => {
+			const next: HomeBrowseSurface = media === "shows" ? "tv" : "movies";
+			const currentParams = new URLSearchParams(searchParams.toString());
+
+			// Write the URL we are leaving into its slot before reading the other side.
+			if (isHomeLobby) {
+				mergePersistFromHomeUrl(urlBrowse, currentParams);
+			}
+
+			const persisted = readHomeLobbyPersisted() ?? emptyHomeLobbyPersisted();
+			const href = buildCatalogueMediaHref(media, persisted);
+
+			if (!isHomeLobby) {
+				router.push(href);
+				return;
+			}
+
+			// Same side, no committed search — the chips are already showing.
+			if (
+				next === activeBrowse &&
+				!currentParams.get(HOME_CATALOGUE_SEARCH_PARAM)?.trim()
+			) {
+				return;
+			}
+
+			// Empty films is bare `/home`. Record that side before navigating so the
+			// lobby cookie and session restore do not send the patron back.
+			if (href === "/home") {
+				mergePersistFromHomeUrl(next, new URLSearchParams());
+			}
+
+			setPendingBrowse(next);
+			navigate(href);
+		},
+		[activeBrowse, isHomeLobby, navigate, router, searchParams, urlBrowse],
+	);
+
 	const prefetchBrowseSurface = useCallback(
 		(next: HomeBrowseSurface) => {
 			if (!isHomeLobby) return;
@@ -123,9 +177,16 @@ export function HomeBrowseSurfaceProvider({
 			activeBrowse,
 			urlBrowse,
 			selectBrowseSurface,
+			selectCatalogueMedia,
 			prefetchBrowseSurface,
 		}),
-		[activeBrowse, urlBrowse, selectBrowseSurface, prefetchBrowseSurface],
+		[
+			activeBrowse,
+			urlBrowse,
+			selectBrowseSurface,
+			selectCatalogueMedia,
+			prefetchBrowseSurface,
+		],
 	);
 
 	return (
@@ -148,4 +209,28 @@ export function useHomeBrowseSurface(): HomeBrowseSurfaceContextValue {
 /** Diary/lists/watchlist chrome — falls back to legacy `router.push` when outside `/home` root. */
 export function useHomeBrowseSurfaceOptional(): HomeBrowseSurfaceContextValue | null {
 	return useContext(HomeBrowseSurfaceContext);
+}
+
+/**
+ * Films / Shows on the catalogue filter row. Client-only so the server page
+ * can render it without calling `useHomeBrowseSurface`.
+ */
+export function HomeCatalogueMediaPill() {
+	const { activeBrowse, selectCatalogueMedia } = useHomeBrowseSurface();
+	const value: HomeCatalogueMedia = activeBrowse === "tv" ? "shows" : "films";
+
+	return (
+		<SegmentedPillToolbar
+			layoutId="home-catalogue-media-pill"
+			aria-label="Films or shows"
+			value={value}
+			onChange={selectCatalogueMedia}
+			options={[
+				{ id: "films", label: "Films" },
+				{ id: "shows", label: "Shows" },
+			]}
+			compact
+			className={`${HOME_LOBBY_CHIP_TRACK_CLASSNAME} shrink-0 flex-nowrap`}
+		/>
+	);
 }

@@ -11,6 +11,7 @@ import {
 } from "@/components/app/lobby-suspense-fallbacks";
 import { CatalogWatchRegionPrompt } from "@/components/home/catalog-watch-region-prompt";
 import { CommunityLobbySkeleton } from "@/components/home/community-lobby-skeleton";
+import { HomeCatalogueMediaPill } from "@/components/home/home-browse-surface-context";
 import { HomeCatalogSortChips } from "@/components/home/home-catalog-sort-chips";
 import { HomeCatalogViewModeToolbar } from "@/components/home/home-catalog-view-mode-toolbar";
 import { HomeCatalogueSearchInfinite } from "@/components/home/home-catalogue-search-infinite";
@@ -23,6 +24,7 @@ import { HomeLobbyCatalogueSection } from "@/components/home/home-lobby-catalogu
 import { HomeLobbyFilterRow } from "@/components/home/home-lobby-filter-row";
 import { HomeLobbyNavigationRoot } from "@/components/home/home-lobby-navigation-root";
 import { HomeLobbySessionRestore } from "@/components/home/home-lobby-session-restore";
+import { HomeNewReleasesRail } from "@/components/home/home-new-releases-rail";
 import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
 import {
 	HomeTmdbCatalogueGrid,
@@ -68,6 +70,9 @@ import {
 	HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
 	HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
 	HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
+	HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME,
+	HOME_MOVIE_LOBBY_STACK_CLASSNAME,
+	movieHomeUsesSplitContainers,
 } from "@/lib/home-lobby-catalogue-layout";
 import {
 	HOME_LOBBY_HREF_COOKIE,
@@ -299,21 +304,36 @@ function HomeLobbyShellFallback({
 }: {
 	browse: HomeLobbyParams["browse"];
 }) {
+	const movieSplit = movieHomeUsesSplitContainers(browse, false);
 	return (
 		<>
 			<LobbyStickyChromeFallback />
-			<section
-				className={cn(
-					HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
-					"overflow-visible",
-				)}
+			<div
+				className={movieSplit ? HOME_MOVIE_LOBBY_STACK_CLASSNAME : undefined}
 			>
-				{browse === "community" ? (
-					<CommunityLobbySkeleton />
-				) : (
-					<TmdbLobbySkeleton />
-				)}
-			</section>
+				{movieSplit ? (
+					<div
+						className="h-[min(44rem,62svh)] rounded-[2rem] bg-card"
+						aria-hidden
+					/>
+				) : null}
+				{movieSplit ? (
+					<div className="h-[19.6875rem] rounded-[2rem] bg-card" aria-hidden />
+				) : null}
+				<section
+					className={cn(
+						HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
+						"overflow-visible",
+						movieSplit && HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME,
+					)}
+				>
+					{browse === "community" ? (
+						<CommunityLobbySkeleton />
+					) : (
+						<TmdbLobbySkeleton />
+					)}
+				</section>
+			</div>
 		</>
 	);
 }
@@ -501,184 +521,203 @@ async function HomeLobbyBody({
 		(tvFilterGenreId != null ||
 			(tvVenue === "streaming" && tvFilterMonetization !== "flatrate"));
 
-	const [continueWatching, committedSearchPayload, lobbyResult] =
-		await traceTiming("home", "wave2 rails+catalogue", () =>
-			Promise.all([
-				// Personal TV progress rail — skip while committed search replaces the grid.
-				session && browse === "tv" && !catalogueSearchActive
-					? fetchTvWatchMeServer(api, {
-							status: "watching,rewatching",
-							limit: 12,
-						})
-					: Promise.resolve([]),
-				catalogueSearchActive && committedSearchRaw
-					? loadCommittedCatalogueSearchSeeds({
-							searchRaw: committedSearchRaw,
-							browse: browse === "tv" ? "tv" : "movies",
-							sort: catalogueSearchSort ?? "popular",
-							cookieHeader,
-							catalogLanguage,
-						})
-					: Promise.resolve(null),
-				// Lobby catalogue fetch — runs concurrently with the personal rails above.
-				traceTiming(
-					"home",
-					"catalogue seed fetch",
-					async (): Promise<{
-						data: unknown;
-						error: { status: number; nonJson?: boolean } | null;
-					}> => {
-						if (catalogueSearchActive) return { data: null, error: null };
-						try {
-							return browse === "community"
-								? { data: null, error: null }
-								: browse === "tv"
-									? animeSeasonActive
+	const movieHomeSplit = movieHomeUsesSplitContainers(
+		browse,
+		catalogueSearchActive,
+	);
+
+	const [
+		continueWatching,
+		committedSearchPayload,
+		lobbyResult,
+		newReleasesResult,
+	] = await traceTiming("home", "wave2 rails+catalogue", () =>
+		Promise.all([
+			// Personal TV progress rail — skip while committed search replaces the grid.
+			session && browse === "tv" && !catalogueSearchActive
+				? fetchTvWatchMeServer(api, {
+						status: "watching,rewatching",
+						limit: 12,
+					})
+				: Promise.resolve([]),
+			catalogueSearchActive && committedSearchRaw
+				? loadCommittedCatalogueSearchSeeds({
+						searchRaw: committedSearchRaw,
+						browse: browse === "tv" ? "tv" : "movies",
+						sort: catalogueSearchSort ?? "popular",
+						cookieHeader,
+						catalogLanguage,
+					})
+				: Promise.resolve(null),
+			// Lobby catalogue fetch — runs concurrently with the personal rails above.
+			traceTiming(
+				"home",
+				"catalogue seed fetch",
+				async (): Promise<{
+					data: unknown;
+					error: { status: number; nonJson?: boolean } | null;
+				}> => {
+					if (catalogueSearchActive) return { data: null, error: null };
+					try {
+						return browse === "community"
+							? { data: null, error: null }
+							: browse === "tv"
+								? animeSeasonActive
+									? await fetchTvDiscover(SEED_PAGE, {
+											cookieHeader,
+											...animeSeasonTvDiscoverParams(tvLobbySort),
+										})
+									: catalogRun === "ongoing"
 										? await fetchTvDiscover(SEED_PAGE, {
 												cookieHeader,
-												...animeSeasonTvDiscoverParams(tvLobbySort),
+												sortBy: tvDiscoverSortByForLobbySort(tvLobbySort),
+												status: TV_ONGOING_DISCOVER_STATUS,
+												genreId: tvFilterGenreId,
 											})
-										: catalogRun === "ongoing"
+										: catalogRun === "completed"
 											? await fetchTvDiscover(SEED_PAGE, {
 													cookieHeader,
 													sortBy: tvDiscoverSortByForLobbySort(tvLobbySort),
-													status: TV_ONGOING_DISCOVER_STATUS,
+													status: TV_COMPLETED_DISCOVER_STATUS,
 													genreId: tvFilterGenreId,
 												})
-											: catalogRun === "completed"
-												? await fetchTvDiscover(SEED_PAGE, {
-														cookieHeader,
-														sortBy: tvDiscoverSortByForLobbySort(tvLobbySort),
-														status: TV_COMPLETED_DISCOVER_STATUS,
-														genreId: tvFilterGenreId,
-													})
-												: catalogRun === "upcoming"
-													? tvLobbyStreamingUpcoming
-														? await fetchTvDiscover(SEED_PAGE, {
+											: catalogRun === "upcoming"
+												? tvLobbyStreamingUpcoming
+													? await fetchTvDiscover(SEED_PAGE, {
+															cookieHeader,
+															sortBy: TV_UPCOMING_DISCOVER_SORT,
+															airDateGte: catalogReleaseFloorUtc,
+															monetization: tvFilterMonetization,
+															watchRegion: streamingWatchRegionApi,
+															genreId: tvFilterGenreId,
+														})
+													: await fetchTvDiscover(SEED_PAGE, {
+															cookieHeader,
+															sortBy: TV_UPCOMING_DISCOVER_SORT,
+															airDateGte: catalogReleaseFloorUtc,
+															genreId: tvFilterGenreId,
+														})
+												: tvPopularNeedsDiscover
+													? await fetchTvDiscover(SEED_PAGE, {
+															cookieHeader,
+															sortBy: "popularity.desc",
+															genreId: tvFilterGenreId,
+															monetization:
+																tvVenue === "streaming"
+																	? tvFilterMonetization
+																	: undefined,
+															watchRegion:
+																tvVenue === "streaming"
+																	? streamingWatchRegionApi
+																	: undefined,
+														})
+													: sort === "popular"
+														? await fetchTvPopular(SEED_PAGE, {
 																cookieHeader,
-																sortBy: TV_UPCOMING_DISCOVER_SORT,
-																airDateGte: catalogReleaseFloorUtc,
-																monetization: tvFilterMonetization,
-																watchRegion: streamingWatchRegionApi,
-																genreId: tvFilterGenreId,
 															})
 														: await fetchTvDiscover(SEED_PAGE, {
 																cookieHeader,
-																sortBy: TV_UPCOMING_DISCOVER_SORT,
-																airDateGte: catalogReleaseFloorUtc,
+																sortBy: LATEST_TV_DISCOVER_SORT,
 																genreId: tvFilterGenreId,
 															})
-													: tvPopularNeedsDiscover
-														? await fetchTvDiscover(SEED_PAGE, {
-																cookieHeader,
-																sortBy: "popularity.desc",
-																genreId: tvFilterGenreId,
-																monetization:
-																	tvVenue === "streaming"
-																		? tvFilterMonetization
-																		: undefined,
-																watchRegion:
-																	tvVenue === "streaming"
-																		? streamingWatchRegionApi
-																		: undefined,
-															})
-														: sort === "popular"
-															? await fetchTvPopular(SEED_PAGE, {
-																	cookieHeader,
-																})
-															: await fetchTvDiscover(SEED_PAGE, {
-																	cookieHeader,
-																	sortBy: LATEST_TV_DISCOVER_SORT,
-																	genreId: tvFilterGenreId,
-																})
-									: movieLobbyStreamingUpcoming
-										? await fetchMoviesDiscover(SEED_PAGE, {
-												cookieHeader,
-												sortBy: "primary_release_date.asc",
-												venue: "streaming",
-												monetization: movieFilterMonetization,
-												releaseGte: catalogReleaseFloorUtc,
-												watchRegion: streamingWatchRegionApi,
-												genreId: movieFilterGenreId,
-											})
-										: movieLobbyTheatersUpcoming
-											? movieFilterGenreId
+								: movieLobbyStreamingUpcoming
+									? await fetchMoviesDiscover(SEED_PAGE, {
+											cookieHeader,
+											sortBy: "primary_release_date.asc",
+											venue: "streaming",
+											monetization: movieFilterMonetization,
+											releaseGte: catalogReleaseFloorUtc,
+											watchRegion: streamingWatchRegionApi,
+											genreId: movieFilterGenreId,
+										})
+									: movieLobbyTheatersUpcoming
+										? movieFilterGenreId
+											? await fetchMoviesDiscover(SEED_PAGE, {
+													cookieHeader,
+													sortBy: "primary_release_date.asc",
+													venue: "theaters",
+													region: patronCatalogTheatricalRegion,
+													genreId: movieFilterGenreId,
+												})
+											: await fetchMoviesUpcoming(SEED_PAGE, {
+													cookieHeader,
+													region: patronCatalogTheatricalRegion,
+												})
+										: movieLobbyStreamingCatalog
+											? await fetchMoviesDiscover(SEED_PAGE, {
+													cookieHeader,
+													sortBy:
+														sort === "popular"
+															? "popularity.desc"
+															: LATEST_DISCOVER_SORT,
+													venue: "streaming",
+													monetization: movieFilterMonetization,
+													watchRegion: streamingWatchRegionApi,
+													genreId: movieFilterGenreId,
+												})
+											: movieLobbyUsesNowPlayingWithGenre
 												? await fetchMoviesDiscover(SEED_PAGE, {
 														cookieHeader,
-														sortBy: "primary_release_date.asc",
+														sortBy: "popularity.desc",
 														venue: "theaters",
 														region: patronCatalogTheatricalRegion,
 														genreId: movieFilterGenreId,
 													})
-												: await fetchMoviesUpcoming(SEED_PAGE, {
-														cookieHeader,
-														region: patronCatalogTheatricalRegion,
-													})
-											: movieLobbyStreamingCatalog
-												? await fetchMoviesDiscover(SEED_PAGE, {
-														cookieHeader,
-														sortBy:
-															sort === "popular"
-																? "popularity.desc"
-																: LATEST_DISCOVER_SORT,
-														venue: "streaming",
-														monetization: movieFilterMonetization,
-														watchRegion: streamingWatchRegionApi,
-														genreId: movieFilterGenreId,
-													})
-												: movieLobbyUsesNowPlayingWithGenre
-													? await fetchMoviesDiscover(SEED_PAGE, {
+												: movieLobbyUsesNowPlaying
+													? await fetchMoviesNowPlaying(SEED_PAGE, {
 															cookieHeader,
-															sortBy: "popularity.desc",
-															venue: "theaters",
-															region: patronCatalogTheatricalRegion,
-															genreId: movieFilterGenreId,
 														})
-													: movieLobbyUsesNowPlaying
-														? await fetchMoviesNowPlaying(SEED_PAGE, {
+													: movieLobbyTheatersLatestDiscover
+														? await fetchMoviesDiscover(SEED_PAGE, {
 																cookieHeader,
+																sortBy: LATEST_DISCOVER_SORT,
+																venue: "theaters",
+																region: patronCatalogTheatricalRegion,
+																genreId: movieFilterGenreId,
 															})
-														: movieLobbyTheatersLatestDiscover
+														: sort === "latest"
 															? await fetchMoviesDiscover(SEED_PAGE, {
 																	cookieHeader,
 																	sortBy: LATEST_DISCOVER_SORT,
-																	venue: "theaters",
-																	region: patronCatalogTheatricalRegion,
+																	venue:
+																		movieVenue === "streaming"
+																			? "streaming"
+																			: "theaters",
+																	monetization:
+																		movieVenue === "streaming"
+																			? movieFilterMonetization
+																			: undefined,
+																	watchRegion:
+																		movieVenue === "streaming"
+																			? streamingWatchRegionApi
+																			: undefined,
+																	region:
+																		movieVenue === "theaters"
+																			? patronCatalogTheatricalRegion
+																			: undefined,
 																	genreId: movieFilterGenreId,
 																})
-															: sort === "latest"
-																? await fetchMoviesDiscover(SEED_PAGE, {
-																		cookieHeader,
-																		sortBy: LATEST_DISCOVER_SORT,
-																		venue:
-																			movieVenue === "streaming"
-																				? "streaming"
-																				: "theaters",
-																		monetization:
-																			movieVenue === "streaming"
-																				? movieFilterMonetization
-																				: undefined,
-																		watchRegion:
-																			movieVenue === "streaming"
-																				? streamingWatchRegionApi
-																				: undefined,
-																		region:
-																			movieVenue === "theaters"
-																				? patronCatalogTheatricalRegion
-																				: undefined,
-																		genreId: movieFilterGenreId,
-																	})
-																: await fetchMoviesNowPlaying(SEED_PAGE, {
-																		cookieHeader,
-																	});
-						} catch (err) {
-							console.error("[home] catalogue fetch failed", err);
-							return { data: null, error: { status: 0 } };
-						}
-					},
-				),
-			]),
-		);
+															: await fetchMoviesNowPlaying(SEED_PAGE, {
+																	cookieHeader,
+																});
+					} catch (err) {
+						console.error("[home] catalogue fetch failed", err);
+						return { data: null, error: { status: 0 } };
+					}
+				},
+			),
+			// Now playing fills the new-releases card. Raw “latest” discover is mostly
+			// posterless uploads, which does not read as a release row.
+			movieHomeSplit
+				? fetchMoviesNowPlaying(SEED_PAGE, {
+						cookieHeader,
+					}).catch((err) => {
+						console.error("[home] new releases fetch failed", err);
+						return null;
+					})
+				: Promise.resolve(null),
+		]),
+	);
 
 	const { data, error } = lobbyResult;
 
@@ -688,6 +727,14 @@ async function HomeLobbyBody({
 
 	const payload = (data ?? null) as MovieSheetPayload | null;
 	const seedMovies = payload?.results ?? [];
+	const newReleasesPayload = (
+		newReleasesResult && "data" in newReleasesResult
+			? newReleasesResult.data
+			: null
+	) as MovieSheetPayload | null;
+	const newReleaseMovies = (newReleasesPayload?.results ?? [])
+		.filter((movie) => movie.poster_url)
+		.slice(0, 14);
 	const totalPages = payload?.total_pages ?? 0;
 	const totalResults = payload?.total_results ?? 0;
 
@@ -855,229 +902,273 @@ async function HomeLobbyBody({
 				<HomeStickyChrome user={stickyUser} />
 			</Suspense>
 
-			<HomeLobbyCatalogueSection>
+			<div
+				className={
+					movieHomeSplit ? HOME_MOVIE_LOBBY_STACK_CLASSNAME : undefined
+				}
+			>
 				{/*
+					Movies: the pick sits in its own card above new releases.
+					TV keeps Today inside the catalogue card so the media can still bleed.
+				*/}
+				{movieHomeSplit && session && todayReads ? (
+					<HomeTodayBrowseGate
+						movie={
+							<TodayOnSense
+								key="movie"
+								media="movie"
+								reads={todayReads}
+								shell="card"
+							/>
+						}
+						tv={<HomeTodayPrefetch key="tv" media="tv" />}
+					/>
+				) : null}
+				{movieHomeSplit ? (
+					<HomeNewReleasesRail
+						movies={newReleaseMovies}
+						monochromePeersOnHover={monochromePeersOnHover}
+					/>
+				) : null}
+				<HomeLobbyCatalogueSection
+					className={
+						movieHomeSplit ? HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME : undefined
+					}
+				>
+					{/*
 					Today on Sense is Movies and TV Shows. The client gate hides it the
 					moment the browse pill lands on Community, before that RSC payload
 					lands. Catalogue search passes no reads, so this stays unmounted.
+					Movies render this block above the catalogue card instead.
 				*/}
-				{session && todayReads && todayMedia ? (
-					<HomeTodayBrowseGate
-						movie={
-							todayMedia === "movie" ? (
-								<TodayOnSense key="movie" media="movie" reads={todayReads} />
-							) : (
-								<HomeTodayPrefetch key="movie" media="movie" />
-							)
-						}
-						tv={
-							todayMedia === "tv" ? (
-								<TodayOnSense key="tv" media="tv" reads={todayReads} />
-							) : (
-								<HomeTodayPrefetch key="tv" media="tv" />
-							)
-						}
-					/>
-				) : null}
-				{!catalogueSearchActive &&
-				session &&
-				browse === "tv" &&
-				continueWatching.length > 0 ? (
-					<HomeTvContinueWatchingSlot items={continueWatching} />
-				) : null}
-				{/*
+					{!movieHomeSplit && session && todayReads && todayMedia ? (
+						<HomeTodayBrowseGate
+							movie={
+								todayMedia === "movie" ? (
+									<TodayOnSense key="movie" media="movie" reads={todayReads} />
+								) : (
+									<HomeTodayPrefetch key="movie" media="movie" />
+								)
+							}
+							tv={
+								todayMedia === "tv" ? (
+									<TodayOnSense key="tv" media="tv" reads={todayReads} />
+								) : (
+									<HomeTodayPrefetch key="tv" media="tv" />
+								)
+							}
+						/>
+					) : null}
+					{!catalogueSearchActive &&
+					session &&
+					browse === "tv" &&
+					continueWatching.length > 0 ? (
+						<HomeTvContinueWatchingSlot items={continueWatching} />
+					) : null}
+					{/*
 					`useSearchParams` — keep inside Suspense so the home RSC shell can still
 					stream; the bar is tiny so a short fallback is acceptable.
 				*/}
-				<HomeLobbyBodyGate serverBrowse={browse}>
-					{browse === "community" ? (
-						<Suspense fallback={<CommunityLobbySkeleton />}>
-							<HomeCommunityRscPayload
-								feed={communityFeed}
-								period={communityPeriod}
-								rankKind={communityRankKind}
-							>
-								<HomeLobbyFilterRow
-									leadingScrollKey={`community-${communityFeed}-${communityRankKind}`}
-									leading={
-										<Suspense fallback={<LobbyCatalogChipFallback />}>
-											<HomeCatalogSortChips catalogBrowse="community" />
-										</Suspense>
-									}
-									center={
-										communityFeed === "ranks" ? (
-											<Suspense fallback={null}>
-												<HomeCommunityRankKindToolbar />
+					<HomeLobbyBodyGate serverBrowse={browse}>
+						{browse === "community" ? (
+							<Suspense fallback={<CommunityLobbySkeleton />}>
+								<HomeCommunityRscPayload
+									feed={communityFeed}
+									period={communityPeriod}
+									rankKind={communityRankKind}
+								>
+									<HomeLobbyFilterRow
+										leadingScrollKey={`community-${communityFeed}-${communityRankKind}`}
+										leading={
+											<Suspense fallback={<LobbyCatalogChipFallback />}>
+												<HomeCatalogSortChips catalogBrowse="community" />
 											</Suspense>
-										) : undefined
-									}
-									trailing={
-										<Suspense fallback={<LobbyVenueChipFallback />}>
-											<HomeCommunityTrailingToolbar />
-										</Suspense>
-									}
-								/>
-								<HomeCommunityPatronBody
-									monochromePeersOnHover={monochromePeersOnHover}
-									signedIn={Boolean(session)}
-									viewerUserId={session?.user?.id ?? null}
-								/>
-							</HomeCommunityRscPayload>
-						</Suspense>
-					) : (
-						<HomeTmdbLobbyChrome>
-							<div
-								className={cn(
-									session &&
-										todayReads &&
-										HOME_TASTE_HERO_FILTER_ROW_STACK_CLASSNAME,
-								)}
-							>
-								<HomeLobbyFilterRow
-									leadingScrollKey={`${browse}-${sort}-${catalogRun ?? ""}`}
-									leading={
-										<Suspense fallback={<LobbyCatalogChipFallback />}>
-											<HomeCatalogSortChips catalogBrowse={browse} />
-										</Suspense>
-									}
-									trailing={
-										<Suspense fallback={<LobbyVenueChipFallback />}>
-											<HomeCatalogViewModeToolbar />
-										</Suspense>
-									}
-								/>
-							</div>
-
-							{catalogueSearchActive && committedSearchRaw ? (
-								<HomeCatalogueSearchInfinite
-									browse={browse === "tv" ? "tv" : "movies"}
-									signedIn={Boolean(session)}
-									monochromePeersOnHover={monochromePeersOnHover}
-									searchRaw={committedSearchRaw}
-									searchSort={catalogueSearchSort ?? "popular"}
-									searchWaveKey={
-										committedSearchPayload?.searchWaveKey ??
-										`${browse}:${catalogueSearchSort ?? "popular"}:${committedSearchRaw}`
-									}
-									seedMovies={committedSearchPayload?.seeds ?? []}
-									totalPages={committedSearchPayload?.totalPages ?? 0}
-									initialError={committedSearchPayload?.error ?? false}
-								/>
-							) : blockedReason ? (
-								<div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-12">
-									<p
-										className="max-w-md text-center text-muted-foreground text-sm"
-										role="status"
-									>
-										{blockedReason}
-									</p>
-								</div>
-							) : (
-								<HomeTmdbCatalogueGrid>
-									<PopularMoviesInfinite
-										key={lobbyCatalogueResetKey}
-										catalogueRadialSurface="home"
-										signedIn={Boolean(session)}
-										blockedReason={blockedReason}
-										catalogKind={catalogKindForInfinite}
-										catalogLabel={catalogLabelForLobby}
-										catalogMedia={browse === "tv" ? "tv" : "movie"}
-										discoverWatchRegion={discoverWatchRegionForInfinite}
-										discoverAirDateGte={discoverAirDateGteForInfinite}
-										discoverGenreId={discoverGenreIdForInfinite}
-										discoverMonetization={discoverMonetizationForInfinite}
-										discoverReleaseGte={discoverReleaseGteForInfinite}
-										discoverReleaseRegion={discoverReleaseRegionForInfinite}
-										discoverSortBy={discoverSortForLobby}
-										discoverTvStatus={discoverTvStatusForInfinite}
-										discoverVenue={discoverVenueForInfinite}
-										upcomingReleaseRegion={
-											movieLobbyTheatersUpcoming
-												? (patronCatalogTheatricalRegion ?? null)
-												: null
 										}
-										gridClassName={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}
-										posterFrameClassName={
-											HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME
+										center={
+											communityFeed === "ranks" ? (
+												<Suspense fallback={null}>
+													<HomeCommunityRankKindToolbar />
+												</Suspense>
+											) : undefined
 										}
-										posterHoverEffect="elevation"
-										posterLinkClassName={
-											HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME
+										trailing={
+											<Suspense fallback={<LobbyVenueChipFallback />}>
+												<HomeCommunityTrailingToolbar />
+											</Suspense>
 										}
-										monochromePeersOnHover={monochromePeersOnHover}
-										seedMovies={seedMovies}
-										seedPage={SEED_PAGE}
-										showTitle={false}
-										staggerPosterEntrance
-										totalPages={totalPages}
-										totalResults={totalResults}
 									/>
-									{browse === "movies" &&
-									(movieLobbyUsesNowPlaying ||
-										movieLobbyTheatersLatestDiscover ||
-										movieLobbyTheatersUpcoming) ? (
-										<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-											In theaters — from TMDb’s theatrical lists. Many titles
-											also stream at home the same week; use At home for
-											subscription availability in your region.
+									<HomeCommunityPatronBody
+										monochromePeersOnHover={monochromePeersOnHover}
+										signedIn={Boolean(session)}
+										viewerUserId={session?.user?.id ?? null}
+									/>
+								</HomeCommunityRscPayload>
+							</Suspense>
+						) : (
+							<HomeTmdbLobbyChrome>
+								<div
+									className={cn(
+										!movieHomeSplit &&
+											session &&
+											todayReads &&
+											HOME_TASTE_HERO_FILTER_ROW_STACK_CLASSNAME,
+									)}
+								>
+									<HomeLobbyFilterRow
+										leadingScrollKey={`${browse}-${sort}-${catalogRun ?? ""}`}
+										leading={
+											movieHomeSplit ? (
+												<div className="flex w-max shrink-0 flex-nowrap items-center gap-2">
+													<HomeCatalogueMediaPill />
+													<Suspense fallback={<LobbyCatalogChipFallback />}>
+														<HomeCatalogSortChips catalogBrowse={browse} />
+													</Suspense>
+												</div>
+											) : (
+												<Suspense fallback={<LobbyCatalogChipFallback />}>
+													<HomeCatalogSortChips catalogBrowse={browse} />
+												</Suspense>
+											)
+										}
+										trailing={
+											<Suspense fallback={<LobbyVenueChipFallback />}>
+												<HomeCatalogViewModeToolbar />
+											</Suspense>
+										}
+									/>
+								</div>
+
+								{catalogueSearchActive && committedSearchRaw ? (
+									<HomeCatalogueSearchInfinite
+										browse={browse === "tv" ? "tv" : "movies"}
+										signedIn={Boolean(session)}
+										monochromePeersOnHover={monochromePeersOnHover}
+										searchRaw={committedSearchRaw}
+										searchSort={catalogueSearchSort ?? "popular"}
+										searchWaveKey={
+											committedSearchPayload?.searchWaveKey ??
+											`${browse}:${catalogueSearchSort ?? "popular"}:${committedSearchRaw}`
+										}
+										seedMovies={committedSearchPayload?.seeds ?? []}
+										totalPages={committedSearchPayload?.totalPages ?? 0}
+										initialError={committedSearchPayload?.error ?? false}
+									/>
+								) : blockedReason ? (
+									<div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-12">
+										<p
+											className="max-w-md text-center text-muted-foreground text-sm"
+											role="status"
+										>
+											{blockedReason}
 										</p>
-									) : null}
-									{browse === "movies" &&
-									(movieLobbyStreamingCatalog ||
-										movieLobbyStreamingUpcoming) ? (
-										<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-											At home — titles TMDb lists with subscription streaming in
-											the catalogue region. You can set your streaming region
-											(or all countries) in{" "}
-											<Link
-												href="/me/settings/catalogue"
-												className="underline underline-offset-2 hover:text-foreground"
-											>
-												Settings
-											</Link>
-											.
-										</p>
-									) : null}
-									{browse === "tv" &&
-									catalogRun === "upcoming" &&
-									tvLobbyStreamingUpcoming ? (
-										<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-											At home — shows TMDb lists with subscription streaming in
-											the catalogue region from today’s first-air dates onward.
-											Set your streaming region (or all countries) in{" "}
-											<Link
-												href="/me/settings/catalogue"
-												className="underline underline-offset-2 hover:text-foreground"
-											>
-												Settings
-											</Link>
-											.
-										</p>
-									) : null}
-									{browse === "tv" && catalogRun === "ongoing" ? (
-										<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
-											Ongoing — TMDb Returning Series (still in production or
-											awaiting new episodes). Ended shows sit under Completed
-											only. Open{" "}
-											<Link
-												href={buildHomeLobbyHref({
-													browse: "tv",
-													sort: "popular",
-													run: "ongoing",
-												})}
-												className="underline underline-offset-2 hover:text-foreground"
-											>
-												the full returning catalogue
-											</Link>{" "}
-											to scroll beyond this grid.
-										</p>
-									) : null}
-								</HomeTmdbCatalogueGrid>
-							)}
-						</HomeTmdbLobbyChrome>
-					)}
-				</HomeLobbyBodyGate>
-			</HomeLobbyCatalogueSection>
+									</div>
+								) : (
+									<HomeTmdbCatalogueGrid>
+										<PopularMoviesInfinite
+											key={lobbyCatalogueResetKey}
+											catalogueRadialSurface="home"
+											signedIn={Boolean(session)}
+											blockedReason={blockedReason}
+											catalogKind={catalogKindForInfinite}
+											catalogLabel={catalogLabelForLobby}
+											catalogMedia={browse === "tv" ? "tv" : "movie"}
+											discoverWatchRegion={discoverWatchRegionForInfinite}
+											discoverAirDateGte={discoverAirDateGteForInfinite}
+											discoverGenreId={discoverGenreIdForInfinite}
+											discoverMonetization={discoverMonetizationForInfinite}
+											discoverReleaseGte={discoverReleaseGteForInfinite}
+											discoverReleaseRegion={discoverReleaseRegionForInfinite}
+											discoverSortBy={discoverSortForLobby}
+											discoverTvStatus={discoverTvStatusForInfinite}
+											discoverVenue={discoverVenueForInfinite}
+											upcomingReleaseRegion={
+												movieLobbyTheatersUpcoming
+													? (patronCatalogTheatricalRegion ?? null)
+													: null
+											}
+											gridClassName={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}
+											posterFrameClassName={
+												HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME
+											}
+											posterHoverEffect="elevation"
+											posterLinkClassName={
+												HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME
+											}
+											monochromePeersOnHover={monochromePeersOnHover}
+											seedMovies={seedMovies}
+											seedPage={SEED_PAGE}
+											showTitle={false}
+											staggerPosterEntrance
+											totalPages={totalPages}
+											totalResults={totalResults}
+										/>
+										{browse === "movies" &&
+										(movieLobbyUsesNowPlaying ||
+											movieLobbyTheatersLatestDiscover ||
+											movieLobbyTheatersUpcoming) ? (
+											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+												In theaters — from TMDb’s theatrical lists. Many titles
+												also stream at home the same week; use At home for
+												subscription availability in your region.
+											</p>
+										) : null}
+										{browse === "movies" &&
+										(movieLobbyStreamingCatalog ||
+											movieLobbyStreamingUpcoming) ? (
+											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+												At home — titles TMDb lists with subscription streaming
+												in the catalogue region. You can set your streaming
+												region (or all countries) in{" "}
+												<Link
+													href="/me/settings/catalogue"
+													className="underline underline-offset-2 hover:text-foreground"
+												>
+													Settings
+												</Link>
+												.
+											</p>
+										) : null}
+										{browse === "tv" &&
+										catalogRun === "upcoming" &&
+										tvLobbyStreamingUpcoming ? (
+											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+												At home — shows TMDb lists with subscription streaming
+												in the catalogue region from today’s first-air dates
+												onward. Set your streaming region (or all countries) in{" "}
+												<Link
+													href="/me/settings/catalogue"
+													className="underline underline-offset-2 hover:text-foreground"
+												>
+													Settings
+												</Link>
+												.
+											</p>
+										) : null}
+										{browse === "tv" && catalogRun === "ongoing" ? (
+											<p className="mt-2 px-1 text-center text-muted-foreground text-xs leading-relaxed">
+												Ongoing — TMDb Returning Series (still in production or
+												awaiting new episodes). Ended shows sit under Completed
+												only. Open{" "}
+												<Link
+													href={buildHomeLobbyHref({
+														browse: "tv",
+														sort: "popular",
+														run: "ongoing",
+													})}
+													className="underline underline-offset-2 hover:text-foreground"
+												>
+													the full returning catalogue
+												</Link>{" "}
+												to scroll beyond this grid.
+											</p>
+										) : null}
+									</HomeTmdbCatalogueGrid>
+								)}
+							</HomeTmdbLobbyChrome>
+						)}
+					</HomeLobbyBodyGate>
+				</HomeLobbyCatalogueSection>
+			</div>
 			{/* First-run streaming region modal; closes client-side after prefs save. */}
 			{session ? (
 				<CatalogWatchRegionPrompt open={needsCatalogWatchRegionPrompt} />
