@@ -5,6 +5,7 @@ import {
 	clearTodayPickContinuity,
 	markTodayPickContinuityCompleted,
 	readTodayPickContinuity,
+	skipTodayPickContinuity,
 	skipTodayPickOnMatchingPins,
 	TODAY_PICK_CONTINUITY_KEY,
 	TODAY_PICK_CONTINUITY_TTL_MS,
@@ -61,6 +62,7 @@ describe("today pick continuity", () => {
 			pendingLogId: null,
 			dayKey: "2026-10-04",
 			skippedIds: [],
+			skippedTitles: [],
 		});
 	});
 
@@ -477,6 +479,104 @@ describe("today pick continuity", () => {
 			})?.skippedIds,
 		).toEqual([]);
 	});
+
+	test("a both pin keeps a film skip when the same id is rewritten as a show, then records the show skip once", () => {
+		const storage = memoryStorage();
+		const sharedId = 603;
+		const show: TasteMatchMovie = {
+			tmdbId: sharedId,
+			title: "A show",
+			posterPath: null,
+			year: 2011,
+			mediaKind: "tv",
+		};
+		writeTodayPickContinuity(
+			{ film, reason: "both", media: "both", dayKey: "2026-10-04" },
+			{ storage, now: 0 },
+		);
+		skipTodayPickContinuity(sharedId, {
+			storage,
+			now: 0,
+			media: "both",
+			dayKey: "2026-10-04",
+		});
+		writeTodayPickContinuity(
+			{
+				film: show,
+				reason: "both",
+				media: "both",
+				dayKey: "2026-10-04",
+				skippedIds: [sharedId],
+			},
+			{ storage, now: 1 },
+		);
+
+		expect(
+			readTodayPickContinuity({
+				storage,
+				now: 1,
+				media: "both",
+				dayKey: "2026-10-04",
+			})?.skippedTitles,
+		).toEqual([{ tmdbId: sharedId, mediaKind: "movie" }]);
+
+		skipTodayPickContinuity(sharedId, {
+			storage,
+			now: 1,
+			media: "both",
+			dayKey: "2026-10-04",
+		});
+		const afterShowSkip = readTodayPickContinuity({
+			storage,
+			now: 1,
+			media: "both",
+			dayKey: "2026-10-04",
+		});
+		expect(afterShowSkip?.skippedIds).toEqual([sharedId]);
+		expect(afterShowSkip?.skippedTitles).toEqual([
+			{ tmdbId: sharedId, mediaKind: "movie" },
+			{ tmdbId: sharedId, mediaKind: "tv" },
+		]);
+	});
+
+	test("rewriting a both pin from a completed film to a show with the same id clears completedVia", () => {
+		const storage = memoryStorage();
+		const sharedId = 603;
+		const show: TasteMatchMovie = {
+			tmdbId: sharedId,
+			title: "A show",
+			posterPath: null,
+			year: 2011,
+			mediaKind: "tv",
+		};
+		writeTodayPickContinuity(
+			{
+				film,
+				reason: "both",
+				media: "both",
+				dayKey: "2026-10-04",
+				completedVia: "diary",
+			},
+			{ storage, now: 0 },
+		);
+		writeTodayPickContinuity(
+			{
+				film: show,
+				reason: "both",
+				media: "both",
+				dayKey: "2026-10-04",
+			},
+			{ storage, now: 1 },
+		);
+		expect(
+			readTodayPickContinuity({
+				storage,
+				now: 1,
+				media: "both",
+				dayKey: "2026-10-04",
+			})?.completedVia,
+		).toBeNull();
+	});
 });
 
 describe("todayPickDetailCue", () => {
@@ -490,6 +590,7 @@ describe("todayPickDetailCue", () => {
 		pendingLogId: null,
 		dayKey: "2026-10-04",
 		skippedIds: [] as number[],
+		skippedTitles: [],
 	};
 
 	test("cue only for the same film", () => {

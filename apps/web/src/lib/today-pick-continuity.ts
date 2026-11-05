@@ -15,6 +15,12 @@ export const TODAY_PICK_CONTINUITY_TTL_MS = 2 * 60 * 60 * 1000;
 
 export type TodayPickCompletedVia = "diary" | "watchlist";
 
+/** One skipped title. The same TMDb number can be both a film and a show. */
+type TodayPickSkippedTitle = {
+	tmdbId: number;
+	mediaKind: "movie" | "tv";
+};
+
 /**
  * Which stored Today pin to read or write.
  * `both` is its own session key so a combined pick cannot replace Films or Shows.
@@ -37,6 +43,11 @@ export type TodayPickContinuity = {
 	dayKey: string;
 	/** Titles skipped via pick-another / not-interested for this day. */
 	skippedIds: number[];
+	/**
+	 * Skip list with catalogue kind. `skippedIds` stays the id list callers
+	 * already pass; this keeps a film and a show that share one number apart.
+	 */
+	skippedTitles: TodayPickSkippedTitle[];
 };
 
 export type TodayPickContinuityStorage = Pick<
@@ -112,6 +123,56 @@ function safeRemove(storage: TodayPickContinuityStorage, key: string) {
 	}
 }
 
+function parseSkippedTitles(
+	value: unknown,
+	skippedIds: number[],
+	mediaKind: "movie" | "tv",
+): TodayPickSkippedTitle[] {
+	// A stored list wins, including an empty one. Older pins only had ids.
+	if (Array.isArray(value)) {
+		const titles: TodayPickSkippedTitle[] = [];
+		for (const item of value) {
+			if (item == null || typeof item !== "object") continue;
+			const title = item as Partial<TodayPickSkippedTitle>;
+			if (
+				typeof title.tmdbId !== "number" ||
+				!Number.isFinite(title.tmdbId) ||
+				title.tmdbId <= 0 ||
+				(title.mediaKind !== "movie" && title.mediaKind !== "tv")
+			) {
+				continue;
+			}
+			titles.push({ tmdbId: title.tmdbId, mediaKind: title.mediaKind });
+		}
+		return titles;
+	}
+	return skippedIds.map((tmdbId) => ({ tmdbId, mediaKind }));
+}
+
+/**
+ * Keep every stored skip whose id is still in the new list, both kinds included.
+ * An id with no stored title takes the previous pin's kind, or the kind being
+ * written when this is the first pin.
+ */
+function skippedTitlesForWrittenIds(
+	skippedIds: number[],
+	previous: TodayPickContinuity | null,
+	writtenKind: "movie" | "tv",
+): TodayPickSkippedTitle[] {
+	const kept = (previous?.skippedTitles ?? []).filter((title) =>
+		skippedIds.includes(title.tmdbId),
+	);
+	const covered = new Set(kept.map((title) => title.tmdbId));
+	const fallbackKind = previous?.mediaKind ?? writtenKind;
+	const added: TodayPickSkippedTitle[] = [];
+	for (const tmdbId of skippedIds) {
+		if (covered.has(tmdbId)) continue;
+		covered.add(tmdbId);
+		added.push({ tmdbId, mediaKind: fallbackKind });
+	}
+	return [...kept, ...added];
+}
+
 function isFilmSnapshot(value: unknown): value is TasteMatchMovie {
 	if (value == null || typeof value !== "object") return false;
 	const film = value as Partial<TasteMatchMovie>;
@@ -175,6 +236,11 @@ function parseEntry(
 		pendingLogId,
 		dayKey,
 		skippedIds,
+		skippedTitles: parseSkippedTitles(
+			entry.skippedTitles,
+			skippedIds,
+			mediaKind,
+		),
 	};
 }
 
@@ -198,9 +264,9 @@ export function writeTodayPickContinuity(
 		media?: TodayPickSlot;
 		dayKey?: string;
 		skippedIds?: number[];
-		/** Pass `null` to clear; omit to keep the previous value when the film matches. */
+		/** Pass `null` to clear; omit to keep the previous value when the same title matches. */
 		pendingLogId?: string | null;
-		/** Pass `null` to clear; omit to keep the previous value when the film matches. */
+		/** Pass `null` to clear; omit to keep the previous value when the same title matches. */
 		completedVia?: TodayPickCompletedVia | null;
 	},
 	opts?: StorageOpts,
@@ -211,7 +277,12 @@ export function writeTodayPickContinuity(
 	const key = todayPickContinuityKey(media);
 	const previous = parseEntry(readRaw(storage, key), media);
 	const mediaKind = pinMediaKind(media, input.film);
-	const sameFilm = previous?.tmdbId === input.film.tmdbId;
+	// Same number on the other catalogue is a different title.
+	const sameFilm =
+		previous != null &&
+		previous.tmdbId === input.film.tmdbId &&
+		previous.mediaKind === mediaKind;
+	const skippedIds = input.skippedIds ?? [];
 	writeEntry(storage, key, {
 		tmdbId: input.film.tmdbId,
 		mediaKind,
@@ -232,7 +303,8 @@ export function writeTodayPickContinuity(
 					? (previous?.pendingLogId ?? null)
 					: null,
 		dayKey: input.dayKey ?? "",
-		skippedIds: input.skippedIds ?? [],
+		skippedIds,
+		skippedTitles: skippedTitlesForWrittenIds(skippedIds, previous, mediaKind),
 	});
 }
 
@@ -286,10 +358,22 @@ export function skipTodayPickContinuity(
 		media,
 		dayKey: opts?.dayKey,
 	});
-	if (!entry || entry.skippedIds.includes(tmdbId)) return;
+	if (!entry) return;
+	// The number may already be skipped as the other catalogue. Record this kind too.
+	const kindAlreadySkipped = entry.skippedTitles.some(
+		(title) => title.tmdbId === tmdbId && title.mediaKind === entry.mediaKind,
+	);
+	if (kindAlreadySkipped) return;
+	const skippedIds = entry.skippedIds.includes(tmdbId)
+		? entry.skippedIds
+		: [...entry.skippedIds, tmdbId];
 	writeEntry(storage, todayPickContinuityKey(media), {
 		...entry,
-		skippedIds: [...entry.skippedIds, tmdbId],
+		skippedIds,
+		skippedTitles: [
+			...entry.skippedTitles,
+			{ tmdbId, mediaKind: entry.mediaKind },
+		],
 	});
 }
 
