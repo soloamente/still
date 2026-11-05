@@ -45,6 +45,30 @@ export const HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME =
 	"flex flex-1 flex-col gap-2.5 rounded-[2.5rem] bg-card p-4";
 
 /**
+ * Movie `/home` — hero, new releases, and catalogue are three cards.
+ * 32px matches the lobby frames; the gap lets the canvas show between them.
+ */
+export const HOME_MOVIE_LOBBY_STACK_CLASSNAME = "flex flex-col gap-4";
+
+export const HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME = "rounded-[2rem]";
+
+/** Cinematic pick. Overflow clips the hero media so it stays inside this card. */
+export const HOME_MOVIE_HERO_SHELL_CLASSNAME =
+	"relative isolate overflow-hidden rounded-[2rem] bg-card";
+
+/** Continue watching band — one poster row with a right-edge fade. */
+export const HOME_MOVIE_NEW_RELEASES_SHELL_CLASSNAME =
+	"relative isolate overflow-hidden rounded-[2rem] bg-card py-4";
+
+/** Films and series lobbies, and not while catalogue search replaces the grid. */
+export function movieHomeUsesSplitContainers(
+	browse: string,
+	catalogueSearchActive: boolean,
+): boolean {
+	return (browse === "movies" || browse === "tv") && !catalogueSearchActive;
+}
+
+/**
  * Sort + venue chip row under sticky chrome — always one line.
  * Leading sort/feed rail scrolls; trailing venue/period popovers stay pinned on the right.
  */
