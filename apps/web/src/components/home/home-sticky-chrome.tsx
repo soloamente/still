@@ -38,6 +38,7 @@ import { InviteEarnHeaderButton } from "@/components/referrals/invite-earn-heade
 
 import {
 	type HomeBrowseSurface,
+	homeStickyBrowseActive,
 	parseHomeBrowseSurface,
 } from "@/lib/home-browse-surface";
 import { buildBrowseSurfaceNavigateHref } from "@/lib/home-browse-surface-nav";
@@ -185,9 +186,8 @@ export function HomeStickyChrome({
 			{/* Left — browse tabs; shared layoutId pill (no liquid-gooey). */}
 			<div className="flex min-w-0 flex-wrap justify-center sm:justify-start">
 				<p id="home-sticky-browse-desc" className="sr-only">
-					Movies and TV load the TMDb catalogue. Community is where you will
-					browse lists, reviews, and other work from other members — it is still
-					in development.
+					Movies opens the film and series catalogue. Community is lists,
+					reviews, and activity.
 				</p>
 				<div
 					className="relative flex w-fit max-w-full shrink-0 overflow-hidden rounded-full bg-background p-1"
@@ -197,13 +197,22 @@ export function HomeStickyChrome({
 				>
 					<button
 						type="button"
-						aria-pressed={isHomeLobby && activeBrowse === "movies"}
+						aria-pressed={
+							isHomeLobby && homeStickyBrowseActive(activeBrowse) === "movies"
+						}
 						aria-label="Movies — TMDb film catalogue"
 						title="Catalogue from TMDb — films"
-						onClick={() => onBrowseSurfaceSelect("movies")}
-						className={browseChip(isHomeLobby && activeBrowse === "movies")}
+						onClick={() => {
+							if (activeBrowse === "community") {
+								onBrowseSurfaceSelect("movies");
+							}
+						}}
+						className={browseChip(
+							isHomeLobby && homeStickyBrowseActive(activeBrowse) === "movies",
+						)}
 					>
-						{isHomeLobby && activeBrowse === "movies" ? (
+						{isHomeLobby &&
+						homeStickyBrowseActive(activeBrowse) === "movies" ? (
 							<motion.span
 								layoutId="home-sticky-browse-pill"
 								className="absolute inset-0 z-0 rounded-full bg-card"
@@ -214,32 +223,22 @@ export function HomeStickyChrome({
 					</button>
 					<button
 						type="button"
-						aria-pressed={isHomeLobby && activeBrowse === "tv"}
-						aria-label="TV shows — TMDb series catalogue"
-						title="Catalogue from TMDb — series"
-						onClick={() => onBrowseSurfaceSelect("tv")}
-						className={browseChip(isHomeLobby && activeBrowse === "tv")}
-					>
-						{isHomeLobby && activeBrowse === "tv" ? (
-							<motion.span
-								layoutId="home-sticky-browse-pill"
-								className="absolute inset-0 z-0 rounded-full bg-card"
-								transition={browsePillTransition}
-							/>
-						) : null}
-						<span className="relative z-10">TV Shows</span>
-					</button>
-					<button
-						type="button"
-						aria-pressed={isHomeLobby && activeBrowse === "community"}
+						aria-pressed={
+							isHomeLobby &&
+							homeStickyBrowseActive(activeBrowse) === "community"
+						}
 						aria-label="Community — lists, reviews, and more from other people"
 						title="Things other people made — lists, reviews, and more (in development)"
 						onClick={() => onBrowseSurfaceSelect("community")}
 						onPointerEnter={() => prefetchBrowseSurface?.("community")}
 						onFocus={() => prefetchBrowseSurface?.("community")}
-						className={browseChip(isHomeLobby && activeBrowse === "community")}
+						className={browseChip(
+							isHomeLobby &&
+								homeStickyBrowseActive(activeBrowse) === "community",
+						)}
 					>
-						{isHomeLobby && activeBrowse === "community" ? (
+						{isHomeLobby &&
+						homeStickyBrowseActive(activeBrowse) === "community" ? (
 							<motion.span
 								layoutId="home-sticky-browse-pill"
 								className="absolute inset-0 z-0 rounded-full bg-card"

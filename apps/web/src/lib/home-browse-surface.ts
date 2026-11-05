@@ -7,6 +7,14 @@ export function homeBrowseSurfaceLabel(surface: HomeBrowseSurface): string {
 	return "Movies";
 }
 
+/** Top rail only. `browse=tv` is still the series grid, and the rail stays on Movies. */
+export function homeStickyBrowseActive(
+	surface: HomeBrowseSurface,
+): "movies" | "community" {
+	if (surface === "community") return "community";
+	return "movies";
+}
+
 /** Normalises `?browse=` for the home lobby — shared by RSC, sticky chrome, and sort chips. */
 export function parseHomeBrowseSurface(
 	raw: string | undefined | null,
