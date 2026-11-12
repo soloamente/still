@@ -12,12 +12,16 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
+import { game } from "./game";
 import { movie } from "./movie";
 import { tv } from "./tv";
 
 /** Auto-managed list kinds — one row per user per kind (partial unique index). */
 export const LIST_SYSTEM_KIND_FAVORITES = "favorites" as const;
 export type ListSystemKind = typeof LIST_SYSTEM_KIND_FAVORITES;
+
+/** Patron list catalogue slice — films/TV today, games when enabled. */
+export type ListKind = "movies" | "games";
 
 /**
  * User-curated film/TV lists. `isRanked` toggles whether `position` matters
@@ -33,6 +37,7 @@ export const list = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		title: text("title").notNull(),
+		kind: text("kind").$type<ListKind>().notNull().default("movies"),
 		slug: text("slug"),
 		description: text("description"),
 		isRanked: boolean("is_ranked").default(false).notNull(),
@@ -65,6 +70,7 @@ export const list = pgTable(
 		removalReason: text("removal_reason"),
 	},
 	(table) => [
+		check("list_kind_check", sql`${table.kind} IN ('movies', 'games')`),
 		index("list_user_idx").on(table.userId),
 		index("list_user_public_idx").on(table.userId, table.isPublic),
 		index("list_public_updated_idx").on(table.isPublic, table.updatedAt),
@@ -75,7 +81,7 @@ export const list = pgTable(
 	],
 );
 
-/** List membership — movie or TV (XOR), ordered by `position` / `addedAt`. */
+/** List membership — movie, TV, or game (exactly one), ordered by `position` / `addedAt`. */
 export const listItem = pgTable(
 	"list_item",
 	{
@@ -89,6 +95,9 @@ export const listItem = pgTable(
 		tvId: integer("tv_id").references(() => tv.tmdbId, {
 			onDelete: "restrict",
 		}),
+		gameId: integer("game_id").references(() => game.igdbId, {
+			onDelete: "restrict",
+		}),
 		position: integer("position").default(0).notNull(),
 		note: text("note"),
 		addedById: text("added_by_id").references(() => user.id, {
@@ -99,7 +108,7 @@ export const listItem = pgTable(
 	(table) => [
 		check(
 			"list_item_movie_xor_tv",
-			sql`(${table.movieId} IS NOT NULL AND ${table.tvId} IS NULL) OR (${table.movieId} IS NULL AND ${table.tvId} IS NOT NULL)`,
+			sql`(CASE WHEN ${table.movieId} IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN ${table.tvId} IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN ${table.gameId} IS NOT NULL THEN 1 ELSE 0 END) = 1`,
 		),
 		uniqueIndex("list_item_list_movie_uk")
 			.on(table.listId, table.movieId)
@@ -164,5 +173,6 @@ export const listItemRelations = relations(listItem, ({ one }) => ({
 		references: [movie.tmdbId],
 	}),
 	tv: one(tv, { fields: [listItem.tvId], references: [tv.tmdbId] }),
+	game: one(game, { fields: [listItem.gameId], references: [game.igdbId] }),
 	addedBy: one(user, { fields: [listItem.addedById], references: [user.id] }),
 }));

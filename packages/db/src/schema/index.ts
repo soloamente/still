@@ -6,6 +6,7 @@ export * from "./chat";
 export * from "./companion";
 export * from "./completionist";
 export * from "./feedback";
+export * from "./game";
 export * from "./gamification";
 export * from "./journal";
 export * from "./list";

@@ -5,6 +5,7 @@ import {
 	index,
 	integer,
 	jsonb,
+	numeric,
 	pgTable,
 	smallint,
 	text,
@@ -13,6 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
+import { game } from "./game";
 import { movie } from "./movie";
 import { tv } from "./tv";
 import { contentVisibility } from "./visibility";
@@ -22,6 +24,9 @@ export type LogWatchVenue = "theaters" | "streaming";
 
 /** TV diary granularity — whole series, one season, or a single episode. */
 export type TvLogScope = "show" | "season" | "episode";
+
+/** Game diary lifecycle — matches server `GameLogStatus`. */
+export type GameLogStatus = "playing" | "finished" | "dropped";
 
 /** Category keys for optional per-dimension diary ratings (Today on Sense). */
 export const LOG_CATEGORY_KEYS = [
@@ -39,8 +44,8 @@ export type LogCategoryKey = (typeof LOG_CATEGORY_KEYS)[number];
 export type LogCategoryRatings = Partial<Record<LogCategoryKey, number>>;
 
 /**
- * A "watch" record — Letterboxd's diary entry. Exactly one of `movieId` or `tvId`
- * is set (enforced by DB check + partial indexes on watchlist).
+ * A "watch" record — Letterboxd's diary entry. Exactly one of `movieId`, `tvId`,
+ * or `gameId` is set (enforced by DB check + partial indexes on watchlist).
  *
  * `rating` stores half-stars as 1..10 (so a 4.5★ = 9). NULL = unrated.
  * `liked` is the heart icon; independent of the score.
@@ -58,6 +63,12 @@ export const log = pgTable(
 		tvId: integer("tv_id").references(() => tv.tmdbId, {
 			onDelete: "restrict",
 		}),
+		gameId: integer("game_id").references(() => game.igdbId, {
+			onDelete: "restrict",
+		}),
+		gameStatus: text("game_status").$type<GameLogStatus | null>(),
+		gameHours: numeric("game_hours", { precision: 6, scale: 1 }),
+		gamePlatform: text("game_platform"),
 		watchedAt: timestamp("watched_at").notNull(),
 		rating: smallint("rating"), // 1..10 representing half-stars
 		liked: boolean("liked").default(false).notNull(),
@@ -94,8 +105,11 @@ export const log = pgTable(
 	(table) => [
 		check(
 			"log_movie_xor_tv",
-			sql`(${table.movieId} IS NOT NULL AND ${table.tvId} IS NULL) OR (${table.movieId} IS NULL AND ${table.tvId} IS NOT NULL)`,
+			sql`(CASE WHEN ${table.movieId} IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN ${table.tvId} IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN ${table.gameId} IS NOT NULL THEN 1 ELSE 0 END) = 1`,
 		),
+		uniqueIndex("log_user_game_current_uk")
+			.on(table.userId, table.gameId)
+			.where(sql`${table.gameId} IS NOT NULL AND ${table.removedAt} IS NULL`),
 		index("log_user_watched_idx").on(table.userId, table.watchedAt),
 		index("log_movie_idx").on(table.movieId),
 		index("log_tv_idx").on(table.tvId),
@@ -118,9 +132,15 @@ export const review = pgTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		movieId: integer("movie_id")
-			.notNull()
-			.references(() => movie.tmdbId, { onDelete: "restrict" }),
+		movieId: integer("movie_id").references(() => movie.tmdbId, {
+			onDelete: "restrict",
+		}),
+		gameId: integer("game_id").references(() => game.igdbId, {
+			onDelete: "restrict",
+		}),
+		/** Steam recommendation id when review body was imported from Steam. */
+		steamRecommendationId: text("steam_recommendation_id"),
+		steamSync: boolean("steam_sync").default(false).notNull(),
 		logId: text("log_id").references(() => log.id, { onDelete: "set null" }),
 		title: text("title"),
 		body: text("body").notNull(), // markdown
@@ -153,8 +173,16 @@ export const review = pgTable(
 		removalReason: text("removal_reason"),
 	},
 	(table) => [
+		check(
+			"review_movie_and_game_exclusive",
+			sql`NOT (${table.movieId} IS NOT NULL AND ${table.gameId} IS NOT NULL)`,
+		),
+		uniqueIndex("review_steam_recommendation_id_uk")
+			.on(table.steamRecommendationId)
+			.where(sql`${table.steamRecommendationId} IS NOT NULL`),
 		index("review_user_idx").on(table.userId),
 		index("review_movie_idx").on(table.movieId),
+		index("review_game_idx").on(table.gameId),
 		index("review_published_idx").on(table.publishedAt),
 		index("review_likes_idx").on(table.likesCount),
 		index("review_log_idx").on(table.logId),
@@ -246,12 +274,14 @@ export const logRelations = relations(log, ({ one, many }) => ({
 	user: one(user, { fields: [log.userId], references: [user.id] }),
 	movie: one(movie, { fields: [log.movieId], references: [movie.tmdbId] }),
 	tv: one(tv, { fields: [log.tvId], references: [tv.tmdbId] }),
+	game: one(game, { fields: [log.gameId], references: [game.igdbId] }),
 	reviews: many(review),
 }));
 
 export const reviewRelations = relations(review, ({ one, many }) => ({
 	user: one(user, { fields: [review.userId], references: [user.id] }),
 	movie: one(movie, { fields: [review.movieId], references: [movie.tmdbId] }),
+	game: one(game, { fields: [review.gameId], references: [game.igdbId] }),
 	log: one(log, { fields: [review.logId], references: [log.id] }),
 	translations: many(reviewTranslation),
 }));
