@@ -1,7 +1,7 @@
 import { type ContentVisibility, db, profile, review } from "@still/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { makeId } from "./cuid";
-import { detectReviewLanguage } from "./detect-review-language";
+import { detectReviewLanguage } from "./detect-language";
 import {
 	manualSteamReviewPublishPlan,
 	reviewPatchWhenSteamReviewMissing,
