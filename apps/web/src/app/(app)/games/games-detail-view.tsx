@@ -4,11 +4,15 @@ import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import { useState } from "react";
 
+import { GameDetailCommunityReviews } from "@/components/games/game-detail-community-reviews";
 import { GameDetailPrimaryActions } from "@/components/games/game-detail-primary-actions";
 import { GameDetailPublicLists } from "@/components/games/game-detail-public-lists";
+import type { GameViewerLog } from "@/components/games/game-quick-log-sheet";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
 import type { MovieListForPageTab } from "@/components/movie/movie-detail-list-tile";
 import { DetailViewSegmentToolbar } from "@/components/ui/detail-view-segment-toolbar";
+import { labelForGamePlatformGroup } from "@/lib/game-platform-labels";
+import { isDirectGameTrailerUrl } from "@/lib/game-trailer-url";
 import { formatLogRatingDisplay } from "@/lib/log-rating";
 
 export type GameDetailPayload = {
@@ -50,6 +54,7 @@ export type GameDetailPayload = {
 		}[];
 	};
 	attribution: string;
+	viewerLog?: GameViewerLog | null;
 };
 
 type GameDetailTab = "about" | "where" | "community" | "details";
@@ -99,7 +104,14 @@ export function GamesDetailView({
 						<p className="text-muted-foreground text-sm">{game.year}</p>
 					) : null}
 					<div className="mt-3">
-						<GameDetailPrimaryActions gameId={game.igdbId} />
+						<GameDetailPrimaryActions
+							gameId={game.igdbId}
+							title={game.title}
+							coverUrl={game.coverUrl}
+							platforms={game.about.platforms}
+							averageRating={game.community.averageRating}
+							viewerLog={game.viewerLog ?? null}
+						/>
 					</div>
 				</div>
 			</div>
@@ -157,7 +169,9 @@ export function GamesDetailView({
 						{game.about.platforms.length > 0 ? (
 							<p>
 								<span className="text-muted-foreground">Platforms · </span>
-								{game.about.platforms.join(" · ")}
+								{game.about.platforms
+									.map((platform) => labelForGamePlatformGroup(platform))
+									.join(" · ")}
 							</p>
 						) : null}
 						{game.about.timeToBeat?.mainStory != null ? (
@@ -197,6 +211,19 @@ export function GamesDetailView({
 										/>
 									</div>
 								))}
+							</div>
+						) : null}
+						{isDirectGameTrailerUrl(game.about.trailerUrl) ? (
+							<div className="overflow-hidden rounded-2xl bg-background">
+								<video
+									className="aspect-video w-full object-cover"
+									controls
+									playsInline
+									preload="metadata"
+									src={game.about.trailerUrl ?? undefined}
+								>
+									<track kind="captions" />
+								</video>
 							</div>
 						) : null}
 					</div>
@@ -239,6 +266,12 @@ export function GamesDetailView({
 								<p className="text-muted-foreground">No public ratings yet.</p>
 							)}
 						</div>
+						<GameDetailCommunityReviews
+							gameId={game.igdbId}
+							gameTitle={game.title}
+							coverUrl={game.coverUrl}
+							averageRating={game.community.averageRating}
+						/>
 						<GameDetailPublicLists lists={publicLists} />
 					</div>
 				) : null}

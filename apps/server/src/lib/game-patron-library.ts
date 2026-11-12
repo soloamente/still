@@ -12,7 +12,8 @@ export type PatronGameLogInput = {
 	gameHours?: number | null;
 	gamePlatform?: string;
 	watchedAt?: Date;
-	visibility: ContentVisibility;
+	/** Insert only — on update, omitted keeps the stored visibility. */
+	visibility?: ContentVisibility;
 	/** Platform names from the cached `game` row — used to validate `gamePlatform`. */
 	platforms: readonly string[];
 };
@@ -105,10 +106,10 @@ export function applyPatronGameLog(
 	store: GamePatronLibraryStore,
 	input: PatronGameLogInput,
 ): { logId: string; updated: boolean } {
-	const watchedAt = input.watchedAt ?? new Date();
 	const existing = store.getLog(input.userId, input.gameId);
 
 	if (existing) {
+		const watchedAt = input.watchedAt ?? existing.watchedAt;
 		const gamePlatform = input.gamePlatform ?? existing.gamePlatform ?? "";
 		if (input.gamePlatform) {
 			assertGamePlatform(gamePlatform, input.platforms);
@@ -120,12 +121,14 @@ export function applyPatronGameLog(
 				input.gameHours !== undefined ? input.gameHours : existing.gameHours,
 			gamePlatform,
 			watchedAt,
-			visibility: input.visibility,
+			visibility: input.visibility ?? existing.visibility,
 		});
 		store.deleteWishlist(input.userId, input.gameId);
 		return { logId: existing.id, updated: true };
 	}
 
+	const watchedAt = input.watchedAt ?? new Date();
+	const visibility = input.visibility ?? "public";
 	const gamePlatform = input.gamePlatform ?? input.platforms[0] ?? "";
 	const gameStatus = input.gameStatus ?? "playing";
 	assertGamePlatform(gamePlatform, input.platforms);
@@ -140,7 +143,7 @@ export function applyPatronGameLog(
 		gameHours: input.gameHours ?? null,
 		gamePlatform,
 		watchedAt,
-		visibility: input.visibility,
+		visibility,
 	});
 	store.deleteWishlist(input.userId, input.gameId);
 	return { logId, updated: false };

@@ -6,6 +6,8 @@ import {
 	log,
 	patronSteamConnection,
 	profile,
+	review,
+	user,
 } from "@still/db";
 import {
 	and,
@@ -23,6 +25,7 @@ import {
 import { Elysia, t } from "elysia";
 import { context } from "../context";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
+import { contentVisibilityWhere } from "../lib/content-visibility";
 import type { GameCatalogueSlice } from "../lib/game-catalogue";
 import { gameCommunityScore } from "../lib/game-community-score";
 import { type IgdbGamePayload, mapIgdbGame } from "../lib/game-igdb-map";
@@ -61,7 +64,12 @@ import {
 	upsertPatronGameReviewFromSteam,
 } from "../lib/game-steam-review-publish";
 import { withCoverPosterPaths } from "../lib/list-cover-posters";
+import {
+	fetchPatronAvatarBadgeMaps,
+	patronAvatarBadgeFields,
+} from "../lib/patron-avatar-badge";
 import { loadPatronPreferences } from "../lib/patron-preferences";
+import { readAvatarIsAnimatedPref } from "../lib/profile-media";
 import { buildGameSearchHit } from "../lib/search-catalog-results";
 import { readCatalogWatchRegionPrefOrNull } from "../lib/watchlist-streaming-alerts";
 
@@ -552,10 +560,19 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		return new Response(null, {
 			status: 302,
 			headers: {
-				Location: `${origin}/me/settings`,
+				Location: `${origin}/me/settings/profile`,
 				"Set-Cookie": clearSteamConnectCookie(),
 			},
 		});
+	})
+	.get("/steam/status", async ({ user, status }) => {
+		if (!user) return status(401, "Sign in");
+		const [conn] = await db
+			.select({ steamId: patronSteamConnection.steamId })
+			.from(patronSteamConnection)
+			.where(eq(patronSteamConnection.userId, user.id))
+			.limit(1);
+		return { connected: Boolean(conn?.steamId) };
 	})
 	.get(
 		"/:id",
@@ -634,6 +651,48 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 					? formatPrice(pricePayload.price)
 					: null;
 
+			let viewerLog: {
+				id: string;
+				rating: number | null;
+				gameStatus: string | null;
+				gameHours: string | null;
+				gamePlatform: string | null;
+				watchedAt: string;
+				visibility: string;
+			} | null = null;
+			if (user?.id) {
+				const [ownLog] = await db
+					.select({
+						id: log.id,
+						rating: log.rating,
+						gameStatus: log.gameStatus,
+						gameHours: log.gameHours,
+						gamePlatform: log.gamePlatform,
+						watchedAt: log.watchedAt,
+						visibility: log.visibility,
+					})
+					.from(log)
+					.where(
+						and(
+							eq(log.userId, user.id),
+							eq(log.gameId, igdbId),
+							isNull(log.removedAt),
+						),
+					)
+					.limit(1);
+				if (ownLog?.watchedAt) {
+					viewerLog = {
+						id: ownLog.id,
+						rating: ownLog.rating,
+						gameStatus: ownLog.gameStatus,
+						gameHours: ownLog.gameHours,
+						gamePlatform: ownLog.gamePlatform,
+						watchedAt: ownLog.watchedAt.toISOString(),
+						visibility: ownLog.visibility,
+					};
+				}
+			}
+
 			return {
 				igdbId: row.igdbId,
 				title: row.title,
@@ -667,7 +726,60 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 					achievements: pricePayload.achievements ?? [],
 				},
 				attribution: "Game data from IGDB",
+				viewerLog,
 			};
+		},
+		{ params: t.Object({ id: t.String() }) },
+	)
+	.get(
+		"/:id/reviews",
+		async ({ params, user: currentUser }) => {
+			const igdbId = Number.parseInt(params.id, 10);
+			if (!Number.isFinite(igdbId)) return [];
+			const rows = await db
+				.select({
+					review,
+					handle: profile.handle,
+					displayName: profile.displayName,
+					image: user.image,
+					preferences: profile.preferences,
+				})
+				.from(review)
+				.leftJoin(profile, eq(review.userId, profile.userId))
+				.leftJoin(user, eq(review.userId, user.id))
+				.where(
+					and(
+						eq(review.gameId, igdbId),
+						isNull(review.removedAt),
+						contentVisibilityWhere(
+							currentUser?.id ?? null,
+							review.userId,
+							review.visibility,
+						),
+					),
+				)
+				.orderBy(desc(review.likesCount), desc(review.publishedAt))
+				.limit(20);
+			const userIds = rows.map((row) => row.review.userId);
+			const badgeMaps = await fetchPatronAvatarBadgeMaps(userIds);
+			return rows.map(
+				({ review: row, handle, displayName, image, preferences }) => ({
+					...row,
+					publishedAt: row.publishedAt?.toISOString() ?? null,
+					author:
+						handle && displayName
+							? {
+									handle,
+									displayName,
+									image: image ?? null,
+									avatarIsAnimated: readAvatarIsAnimatedPref(
+										preferences as Record<string, unknown> | null,
+									),
+									...patronAvatarBadgeFields(row.userId, badgeMaps),
+								}
+							: null,
+				}),
+			);
 		},
 		{ params: t.Object({ id: t.String() }) },
 	)
@@ -758,7 +870,12 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 					steamSync: existing?.steamSync ?? outcome.inserted,
 				};
 			} catch {
-				return status(502, "Steam review was not brought over");
+				return {
+					ok: false,
+					inserted: false,
+					steamSync: false,
+					note: "Steam review was not brought over",
+				};
 			}
 		},
 		{ params: t.Object({ id: t.String() }) },

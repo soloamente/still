@@ -58,7 +58,8 @@ type ComposerStep = "compose" | "spoilers";
 type ReviewContentMode = "text" | "voice" | "both";
 
 type ComposerArgs = {
-	movieId: number;
+	movieId?: number;
+	gameId?: number;
 	movieTitle: string;
 	posterUrl?: string | null;
 	/** TMDb or Sense community average on 0–10 for the slider ghost fill. */
@@ -190,6 +191,12 @@ export function ReviewComposerRoot() {
 	// TMDb backdrops for optional review hero still — same pool as the reader drawer picker.
 	useEffect(() => {
 		if (!isOpen || !args) return;
+		if (args.gameId != null) {
+			setMovieScreenshots([]);
+			setScreenshotsLoading(false);
+			return;
+		}
+		if (args.movieId == null) return;
 		let cancelled = false;
 		setScreenshotsLoading(true);
 		void api.api
@@ -332,7 +339,9 @@ export function ReviewComposerRoot() {
 					(contentMode === "both" && willUploadVoice);
 
 				const res = await api.api.reviews.post({
-					movieId: args.movieId,
+					...(args.gameId != null
+						? { gameId: args.gameId }
+						: { movieId: args.movieId as number }),
 					logId: args.diaryLogId,
 					title: title.trim() || undefined,
 					body: normalizedBody,
@@ -479,7 +488,7 @@ export function ReviewComposerRoot() {
 									/>
 								</fieldset>
 
-								{!isEdit ? (
+								{!isEdit && args.gameId == null ? (
 									<fieldset className="mb-6 flex flex-col items-center space-y-2 border-0 p-0 text-sm">
 										<legend className="w-full text-center text-muted-foreground text-xs">
 											Format

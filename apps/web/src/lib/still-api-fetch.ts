@@ -1387,9 +1387,13 @@ async function parseJsonBlob(response: Response): Promise<unknown> {
 
 /** Create a diary log — prefers `fetch` so the JSON body ships reliably beside our GET helpers. */
 export async function postLog(payload: {
-	/** Exactly one of `movieId` or `tvId` must be sent — enforced server-side. */
+	/** Exactly one of `movieId`, `tvId`, or `gameId` must be sent — enforced server-side. */
 	movieId?: number;
 	tvId?: number;
+	gameId?: number;
+	gameStatus?: "playing" | "finished" | "dropped";
+	gameHours?: number;
+	gamePlatform?: string;
 	watchedAt?: string;
 	liked?: boolean;
 	rewatch?: boolean;

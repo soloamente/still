@@ -22,7 +22,8 @@ export type PatronGameLogUpsertInput = {
 	gameHours?: number | null;
 	gamePlatform?: string;
 	watchedAt?: Date;
-	visibility: ContentVisibility;
+	/** On update, omitted keeps the stored visibility. */
+	visibility?: ContentVisibility;
 };
 
 /** Production upsert — mirrors `applyPatronGameLog` against Postgres. */
@@ -36,8 +37,6 @@ export async function upsertPatronGameLogDb(
 		.limit(1);
 	if (!gameRow) throw new Error("Game not found");
 
-	const watchedAt = input.watchedAt ?? new Date();
-
 	const [existing] = await db
 		.select({
 			id: log.id,
@@ -45,6 +44,8 @@ export async function upsertPatronGameLogDb(
 			gameStatus: log.gameStatus,
 			gameHours: log.gameHours,
 			gamePlatform: log.gamePlatform,
+			watchedAt: log.watchedAt,
+			visibility: log.visibility,
 		})
 		.from(log)
 		.where(
@@ -66,6 +67,7 @@ export async function upsertPatronGameLogDb(
 			input.gameHours !== undefined
 				? normalizeGameHours(input.gameHours ?? undefined)
 				: existing.gameHours;
+		const watchedAt = input.watchedAt ?? existing.watchedAt ?? new Date();
 		await db
 			.update(log)
 			.set({
@@ -77,7 +79,7 @@ export async function upsertPatronGameLogDb(
 				gameHours: hours,
 				gamePlatform,
 				watchedAt,
-				visibility: input.visibility,
+				visibility: input.visibility ?? existing.visibility,
 				watchVenue: null,
 			})
 			.where(eq(log.id, existing.id));
@@ -98,6 +100,11 @@ export async function upsertPatronGameLogDb(
 		throw new Error("gamePlatform is not one of this game's platforms");
 	}
 	assertGamePlatform(defaultPlatform, gameRow.platforms ?? []);
+
+	const watchedAt = input.watchedAt ?? new Date();
+	if (!input.visibility) {
+		throw new Error("visibility is required when creating a game log");
+	}
 
 	const logId = makeId("log");
 	await db.insert(log).values({

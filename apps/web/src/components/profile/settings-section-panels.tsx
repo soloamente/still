@@ -31,6 +31,7 @@ import {
 	MeSettingsPanel,
 	MeSettingsSection,
 } from "@/components/profile/me-settings-layout";
+import { MeSteamConnect } from "@/components/profile/me-steam-connect";
 import { ProfileMediaCustomizer } from "@/components/profile/profile-media-customizer";
 import { useSettingsForm } from "@/components/profile/settings-form-context";
 import { patronMeetsAdultAgeGate } from "@/lib/adult-content-age-gate";
@@ -268,6 +269,16 @@ export function SettingsProfileSection() {
 			>
 				<MeSettingsPanel className="flex-none">
 					<MeDiscordConnect surface="plain" />
+				</MeSettingsPanel>
+			</MeSettingsSection>
+
+			<MeSettingsSection
+				className="flex-none"
+				title="Steam"
+				description="Connect Steam to sync your game reviews into Sense."
+			>
+				<MeSettingsPanel className="flex-none">
+					<MeSteamConnect surface="plain" />
 				</MeSettingsPanel>
 			</MeSettingsSection>
 

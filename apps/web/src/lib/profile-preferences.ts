@@ -249,6 +249,42 @@ export function readBannerIsAnimatedPref(
 	return preferences?.[PROFILE_PREF_BANNER_IS_ANIMATED] === true;
 }
 
+/** Games — mirror server `preferences.steam.publishReviewOnLog` (default off). */
+export const PROFILE_PREF_STEAM_PUBLISH_REVIEW_ON_LOG =
+	"publishReviewOnLog" as const;
+
+function readSteamObject(
+	preferences: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+	const raw = preferences?.steam;
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+		return {};
+	}
+	return raw as Record<string, unknown>;
+}
+
+export function readSteamPublishReviewOnLogPref(
+	preferences: Record<string, unknown> | null | undefined,
+): boolean {
+	const raw =
+		readSteamObject(preferences)[PROFILE_PREF_STEAM_PUBLISH_REVIEW_ON_LOG];
+	return raw === true;
+}
+
+export function mergeSteamPublishReviewOnLogPref(
+	existing: Record<string, unknown>,
+	enabled: boolean,
+): Record<string, unknown> {
+	const steam = readSteamObject(existing);
+	return {
+		...existing,
+		steam: {
+			...steam,
+			[PROFILE_PREF_STEAM_PUBLISH_REVIEW_ON_LOG]: enabled,
+		},
+	};
+}
+
 function readIntegrationsObject(
 	preferences: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> {

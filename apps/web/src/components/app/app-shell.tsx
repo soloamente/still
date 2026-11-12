@@ -10,6 +10,7 @@ import { SenseSupportCampaignDialogRoot } from "@/components/app/sense-support-c
 import { SoftwareGpuDocumentProbe } from "@/components/app/software-gpu-document-probe";
 import { WhatsNewDialogRoot } from "@/components/app/whats-new-dialog-root";
 import { FeedbackDrawerProvider } from "@/components/feedback/feedback-drawer-provider";
+import { GameQuickLogRoot } from "@/components/games/game-quick-log-sheet";
 import { CatalogSearchDialogRoot } from "@/components/home/home-sticky-search";
 import { PatronMembersLedgerDrawerRoot } from "@/components/home/patron-members-ledger-drawer";
 import { PatronWatchLedgerDrawerRoot } from "@/components/home/patron-watch-ledger-drawer";
@@ -105,6 +106,7 @@ export function AppShell({
 					<GoToDialogRoot />
 					{/* Quick log / review / list drawers stay mounted; gated actions open the account dialog. */}
 					<QuickLogRoot />
+					<GameQuickLogRoot />
 					<ReviewComposerRoot />
 					<ReviewDetailRoot />
 					<PersonFilmographyDrawerRoot />

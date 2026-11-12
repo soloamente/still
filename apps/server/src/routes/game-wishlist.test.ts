@@ -134,6 +134,28 @@ describe("applyPatronGameLog", () => {
 		});
 	});
 
+	test("update with only gameId keeps private visibility and watchedAt", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		const savedAt = new Date("2025-06-15T12:00:00.000Z");
+		applyPatronGameLog(
+			store,
+			baseLogInput({
+				visibility: "private",
+				watchedAt: savedAt,
+				gameStatus: "playing",
+			}),
+		);
+		applyPatronGameLog(store, {
+			userId: "user_a",
+			gameId: 42,
+			platforms,
+		});
+		expect(store.getLog("user_a", 42)).toMatchObject({
+			visibility: "private",
+			watchedAt: savedAt,
+		});
+	});
+
 	test("update with only gameId keeps finished status and stored platform", () => {
 		const store = createMemoryGamePatronLibraryStore();
 		applyPatronGameLog(

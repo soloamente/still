@@ -5,39 +5,48 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
+import {
+	type GameViewerLog,
+	useGameQuickLog,
+} from "@/components/games/game-quick-log-sheet";
 import { AddToListControl } from "@/components/list/add-to-list-control";
 import { authClient } from "@/lib/auth-client";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
 /** Hero actions on `/games/[id]` — Quick Log and wishlist (guest dialog when unsigned). */
-export function GameDetailPrimaryActions({ gameId }: { gameId: number }) {
+export function GameDetailPrimaryActions({
+	gameId,
+	title,
+	coverUrl,
+	platforms,
+	averageRating,
+	viewerLog,
+}: {
+	gameId: number;
+	title: string;
+	coverUrl?: string | null;
+	platforms: string[];
+	averageRating?: number | null;
+	viewerLog?: GameViewerLog | null;
+}) {
 	const { data: session } = authClient.useSession();
 	const signedIn = Boolean(session?.user);
 	const [busy, setBusy] = useState(false);
+	const openGameQuickLog = useGameQuickLog((s) => s.open);
 
-	async function postLog() {
+	function openQuickLog() {
 		if (!signedIn) {
 			openGuestAccountDialog();
 			return;
 		}
-		setBusy(true);
-		try {
-			// Server defaults status/platform on insert; update paths omit fields to preserve stored values.
-			const res = await fetch(`${stillApiOrigin()}/api/logs`, {
-				method: "POST",
-				credentials: "include",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ gameId }),
-			});
-			if (!res.ok) throw new Error("log failed");
-			const data = (await res.json()) as { note?: string | null };
-			if (data.note) toast.message(data.note);
-			else toast.success("Logged");
-		} catch {
-			toast.error("Could not log this game");
-		} finally {
-			setBusy(false);
-		}
+		openGameQuickLog({
+			gameId,
+			title,
+			coverUrl,
+			platforms,
+			averageRating,
+			existingLog: viewerLog ?? null,
+		});
 	}
 
 	async function postWishlist() {
@@ -64,7 +73,7 @@ export function GameDetailPrimaryActions({ gameId }: { gameId: number }) {
 
 	return (
 		<div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-			<Button type="button" disabled={busy} onClick={postLog}>
+			<Button type="button" disabled={busy} onClick={openQuickLog}>
 				Quick Log
 			</Button>
 			<Button

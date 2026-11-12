@@ -222,17 +222,35 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 					return status(400, "gamePlatform cannot be empty");
 				}
 
-				let visibility = body.visibility ?? null;
-				if (!visibility) {
-					const [own] = await db
-						.select({ d: profile.defaultVisibility })
-						.from(profile)
-						.where(eq(profile.userId, user.id))
-						.limit(1);
-					visibility = own?.d ?? "public";
+				const [existingGameLog] = await db
+					.select({ id: log.id, visibility: log.visibility })
+					.from(log)
+					.where(
+						and(
+							eq(log.userId, user.id),
+							eq(log.gameId, body.gameId),
+							isNull(log.removedAt),
+						),
+					)
+					.limit(1);
+				const isGameLogUpdate = existingGameLog != null;
+
+				let visibilityForVerify: ContentVisibility | null =
+					body.visibility ?? null;
+				if (!visibilityForVerify) {
+					if (isGameLogUpdate) {
+						visibilityForVerify = existingGameLog.visibility;
+					} else {
+						const [own] = await db
+							.select({ d: profile.defaultVisibility })
+							.from(profile)
+							.where(eq(profile.userId, user.id))
+							.limit(1);
+						visibilityForVerify = own?.d ?? "public";
+					}
 				}
 
-				if (isPublicContentVisibility(visibility)) {
+				if (isPublicContentVisibility(visibilityForVerify)) {
 					try {
 						assertEmailVerified(user);
 					} catch (e) {
@@ -242,10 +260,6 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 						throw e;
 					}
 				}
-
-				const watchedAt = body.watchedAt
-					? new Date(body.watchedAt)
-					: new Date();
 
 				let upsert: { logId: string; updated: boolean };
 				try {
@@ -262,8 +276,12 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 						...(body.gamePlatform !== undefined
 							? { gamePlatform: body.gamePlatform.trim() }
 							: {}),
-						watchedAt,
-						visibility,
+						...(body.watchedAt ? { watchedAt: new Date(body.watchedAt) } : {}),
+						...(body.visibility !== undefined
+							? { visibility: body.visibility }
+							: isGameLogUpdate
+								? {}
+								: { visibility: visibilityForVerify ?? "public" }),
 					});
 				} catch (err) {
 					const message =
@@ -283,7 +301,7 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 					userId: user.id,
 					gameId: body.gameId,
 					publishReviewOnLog,
-					visibility,
+					visibility: visibilityForVerify ?? "public",
 					fetchMappedReview: async () => {
 						if (!publishReviewOnLog) return null;
 						const [conn] = await db
