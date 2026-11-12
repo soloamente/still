@@ -12,6 +12,10 @@ describe("shouldRefreshRouteAfterMutation", () => {
 		expect(shouldRefreshRouteAfterMutation("/profile/adgv")).toBe(true);
 	});
 
+	test("refreshes game detail", () => {
+		expect(shouldRefreshRouteAfterMutation("/games/1942")).toBe(true);
+	});
+
 	test("skips home catalogue to avoid grid re-stagger", () => {
 		expect(shouldRefreshRouteAfterMutation("/home")).toBe(false);
 	});

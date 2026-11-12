@@ -80,6 +80,7 @@ export function GameDetailCommunityReviews({
 			);
 			const data = (await res.json().catch(() => null)) as {
 				note?: string | null;
+				inserted?: boolean;
 			} | null;
 			if (!res.ok) {
 				const note =
@@ -89,9 +90,19 @@ export function GameDetailCommunityReviews({
 				toast.message(note ?? "Steam review was not brought over");
 				return;
 			}
-			if (data?.note) toast.message(data.note);
-			else toast.success("Steam review published");
-			await loadReviews();
+			const inserted = data?.inserted === true;
+			const note =
+				data && typeof data === "object" && typeof data.note === "string"
+					? data.note
+					: null;
+			if (inserted) {
+				toast.success("Steam review published");
+				await loadReviews();
+				return;
+			}
+			if (note) {
+				toast.message(note);
+			}
 		} catch {
 			toast.error("Could not publish Steam review");
 		} finally {
@@ -127,6 +138,9 @@ export function GameDetailCommunityReviews({
 							movieTitle: gameTitle,
 							posterUrl: coverUrl ?? null,
 							averageRating: averageRating ?? null,
+							onSuccess: () => {
+								void loadReviews();
+							},
 						});
 					}}
 				>

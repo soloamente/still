@@ -71,6 +71,7 @@ import {
 } from "@/lib/profile-audio-preferences";
 import {
 	mergeDiscordActivityEnabledPref,
+	mergeSteamPublishReviewOnLogPref,
 	PROFILE_PREF_APP_THEME,
 	PROFILE_PREF_CAST_CREW_MONOCHROME_ON_HOVER,
 	PROFILE_PREF_CATALOG_MONOCHROME_PEERS_ON_HOVER,
@@ -96,6 +97,7 @@ import {
 	readShowAdultContentPref,
 	readShowBirthDateOnProfilePref,
 	readSmoothScrollPref,
+	readSteamPublishReviewOnLogPref,
 	readWatchlistStreamingAlertsPref,
 } from "@/lib/profile-preferences";
 import { uploadProfileMeAsset } from "@/lib/upload-profile-me-asset";
@@ -166,6 +168,9 @@ type SettingsFormContextValue = {
 	setCompanionWatchingEnabled: (value: boolean) => void;
 	/** Keeps the share toggle in the save baseline after an immediate PATCH. */
 	pinCompanionWatchingEnabled: (enabled: boolean) => void;
+	steamPublishReviewOnLog: boolean;
+	/** Keeps Steam publish-on-log aligned after an immediate settings PATCH. */
+	pinSteamPublishReviewOnLog: (enabled: boolean) => void;
 	isPrivate: boolean;
 	setIsPrivate: (value: boolean) => void;
 	profileAudioEnabled: boolean;
@@ -262,6 +267,9 @@ export function SettingsFormProvider({
 	);
 	const [companionWatchingEnabled, setCompanionWatchingEnabled] = useState(() =>
 		readCompanionWatchingEnabledPref(profile.preferences ?? null),
+	);
+	const [steamPublishReviewOnLog, setSteamPublishReviewOnLog] = useState(() =>
+		readSteamPublishReviewOnLogPref(profile.preferences ?? null),
 	);
 	const [isPrivate, setIsPrivate] = useState(Boolean(profile.isPrivate));
 	const [profileAudio, setProfileAudio] = useState(() =>
@@ -519,6 +527,9 @@ export function SettingsFormProvider({
 		},
 		[fromProfile],
 	);
+	const pinSteamPublishReviewOnLog = useCallback((enabled: boolean) => {
+		setSteamPublishReviewOnLog(enabled);
+	}, []);
 	const dirty = settingsFormIsDirty(
 		currentSnapshot,
 		baseline,
@@ -812,6 +823,10 @@ export function SettingsFormProvider({
 					prefs,
 					companionWatchingEnabled,
 				);
+				prefs = mergeSteamPublishReviewOnLogPref(
+					prefs,
+					steamPublishReviewOnLog,
+				);
 
 				// Only send birthDate when the user actually changed it — otherwise an
 				// unrelated save (e.g. setting an avatar) would clear/re-send the DOB
@@ -899,6 +914,7 @@ export function SettingsFormProvider({
 			presenceVisibility,
 			discordActivityEnabled,
 			companionWatchingEnabled,
+			steamPublishReviewOnLog,
 			catalogTmdbWatchRegion,
 			catalogTmdbLanguage,
 			reviewTranslationLanguage,
@@ -970,6 +986,8 @@ export function SettingsFormProvider({
 			setDiscordActivityEnabled,
 			setCompanionWatchingEnabled,
 			pinCompanionWatchingEnabled,
+			steamPublishReviewOnLog,
+			pinSteamPublishReviewOnLog,
 			isPrivate,
 			setIsPrivate,
 			profileAudioEnabled: profileAudio.enabled,
@@ -1027,6 +1045,8 @@ export function SettingsFormProvider({
 			discordActivityEnabled,
 			companionWatchingEnabled,
 			pinCompanionWatchingEnabled,
+			steamPublishReviewOnLog,
+			pinSteamPublishReviewOnLog,
 			isPrivate,
 			profileAudio,
 			smoothScroll,

@@ -833,7 +833,12 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			if (!gameRow) return status(404, "Not found");
 			const visibility = gameRow.defaultVisibility ?? "public";
 			if (gameRow.steamAppId == null) {
-				return { ok: true, inserted: false, steamSync: false };
+				return {
+					ok: true,
+					inserted: false,
+					steamSync: false,
+					note: "No Steam review to bring over",
+				};
 			}
 			try {
 				const mapped = await fetchPatronSteamReviewForApp(
@@ -853,6 +858,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 						ok: true,
 						inserted: false,
 						steamSync: synced?.steamSync ?? false,
+						note: "No Steam review to bring over",
 					};
 				}
 				const existing = await findReviewBySteamRecommendationId(

@@ -10,10 +10,7 @@ import { MeSettingsPanel } from "@/components/profile/me-settings-layout";
 import { useSettingsForm } from "@/components/profile/settings-form-context";
 import { api } from "@/lib/api";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
-import {
-	mergeSteamPublishReviewOnLogPref,
-	readSteamPublishReviewOnLogPref,
-} from "@/lib/profile-preferences";
+import { mergeSteamPublishReviewOnLogPref } from "@/lib/profile-preferences";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
 type SteamStatus = { connected: boolean };
@@ -28,13 +25,11 @@ export function MeSteamConnect({
 	surface?: "panel" | "plain";
 	className?: string;
 } = {}) {
-	const { profile } = useSettingsForm();
+	const { profile, steamPublishReviewOnLog, pinSteamPublishReviewOnLog } =
+		useSettingsForm();
 	const [status, setStatus] = useState<SteamStatus | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [connecting, setConnecting] = useState(false);
-	const [publishOnLog, setPublishOnLog] = useState(() =>
-		readSteamPublishReviewOnLogPref(profile.preferences ?? null),
-	);
 	const [savingPref, setSavingPref] = useState(false);
 
 	const refreshStatus = useCallback(async () => {
@@ -93,10 +88,11 @@ export function MeSteamConnect({
 			</div>
 			<MePreferenceToggle
 				id="steam-publish-on-log"
-				checked={publishOnLog}
+				checked={steamPublishReviewOnLog}
 				disabled={savingPref}
 				onChange={async (next) => {
-					setPublishOnLog(next);
+					const previous = steamPublishReviewOnLog;
+					pinSteamPublishReviewOnLog(next);
 					setSavingPref(true);
 					try {
 						const merged = mergeSteamPublishReviewOnLogPref(
@@ -105,7 +101,7 @@ export function MeSteamConnect({
 						);
 						await api.api.profiles.me.patch({ preferences: merged });
 					} catch {
-						setPublishOnLog(!next);
+						pinSteamPublishReviewOnLog(previous);
 						toast.error("Could not save Steam preference");
 					} finally {
 						setSavingPref(false);

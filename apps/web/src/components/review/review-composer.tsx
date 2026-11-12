@@ -74,6 +74,8 @@ type ComposerArgs = {
 	initialVisibility?: ContentVisibility;
 	/** Saved TMDb backdrop key — edit flow seeds the composer still picker. */
 	initialStillSlideKey?: string | null;
+	/** Called after a successful publish or patch (before the sheet closes). */
+	onSuccess?: () => void;
 };
 
 type Store = {
@@ -375,6 +377,7 @@ export function ReviewComposerRoot() {
 			if (shouldRefreshRouteAfterMutation(pathname)) {
 				router.refresh();
 			}
+			args.onSuccess?.();
 			handleClose();
 		} catch (err) {
 			console.error(err);
