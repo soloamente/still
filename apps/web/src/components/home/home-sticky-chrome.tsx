@@ -36,6 +36,7 @@ import { HomeNotificationsMenu } from "@/components/home/home-notifications-menu
 import { HomeStickySearch } from "@/components/home/home-sticky-search";
 import { InviteEarnHeaderButton } from "@/components/referrals/invite-earn-header-button";
 
+import { isGamesRoute } from "@/lib/games-nav";
 import {
 	type HomeBrowseSurface,
 	homeStickyBrowseActive,
@@ -186,8 +187,8 @@ export function HomeStickyChrome({
 			{/* Left — browse tabs; shared layoutId pill (no liquid-gooey). */}
 			<div className="flex min-w-0 flex-wrap justify-center sm:justify-start">
 				<p id="home-sticky-browse-desc" className="sr-only">
-					Movies opens the film and series catalogue. Community is lists,
-					reviews, and activity.
+					Movies opens the film and series catalogue. Games opens the games
+					catalogue. Community is lists, reviews, and activity.
 				</p>
 				<div
 					className="relative flex w-fit max-w-full shrink-0 overflow-hidden rounded-full bg-background p-1"
@@ -221,6 +222,22 @@ export function HomeStickyChrome({
 						) : null}
 						<span className="relative z-10">Movies</span>
 					</button>
+					<Link
+						href="/games"
+						aria-pressed={isGamesRoute(pathname)}
+						aria-label="Games — IGDB catalogue"
+						title="Browse games"
+						className={browseChip(isGamesRoute(pathname))}
+					>
+						{isGamesRoute(pathname) ? (
+							<motion.span
+								layoutId="home-sticky-browse-pill"
+								className="absolute inset-0 z-0 rounded-full bg-card"
+								transition={browsePillTransition}
+							/>
+						) : null}
+						<span className="relative z-10">Games</span>
+					</Link>
 					<button
 						type="button"
 						aria-pressed={
