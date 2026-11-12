@@ -1,16 +1,31 @@
 import { db, game, log } from "@still/db";
-import { and, eq, isNull } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	isNotNull,
+	isNull,
+	lte,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { context } from "../context";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
-import { type GameCatalogueSlice, sortGames } from "../lib/game-catalogue";
+import type { GameCatalogueSlice } from "../lib/game-catalogue";
 import { gameCommunityScore } from "../lib/game-community-score";
 import { type IgdbGamePayload, mapIgdbGame } from "../lib/game-igdb-map";
+import type { GamePlatformGroup, GamePlatformPill } from "../lib/game-platform";
 import {
-	type GamePlatformGroup,
-	type GamePlatformPill,
-	matchesPlatformPill,
-} from "../lib/game-platform";
+	parseGameCatalogueLimit,
+	readCachedGamePriceRegion,
+	resolveGamePricePayloadAfterRefresh,
+	type StoredGamePricePayload,
+	shouldRefreshGameSteamPrice,
+} from "../lib/game-price-cache";
+import { fetchSteamAppDetails } from "../lib/game-steam-fetch";
 import {
 	mapSteamAppDetails,
 	resolveGameTrailerUrl,
@@ -29,7 +44,6 @@ type IgdbGameFetchPayload = IgdbGamePayload & {
 };
 
 const GAME_SYNC_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-const PRICE_SYNC_MAX_AGE_MS = 60 * 60 * 1000;
 const IGDB_GAME_FIELDS = [
 	"name",
 	"summary",
@@ -75,20 +89,7 @@ type GameDetailPayload = {
 	storeNames?: string[];
 };
 
-type GamePricePayload = {
-	price?: {
-		currency: string;
-		initialCents: number;
-		finalCents: number;
-		discountPercent: number;
-	};
-	requirements?: { minimum?: string; recommended?: string } | null;
-	dlc?: string[];
-	achievements?: {
-		name: string;
-		description: string;
-		icon: string;
-	}[];
+type GamePricePayload = StoredGamePricePayload & {
 	steamMovies?: Pick<SteamAppDetailsPayload, "movies">;
 };
 
@@ -107,43 +108,51 @@ async function getIgdbAccessToken(): Promise<string | null> {
 	if (cachedIgdbToken && cachedIgdbToken.expiresAt > now + 60_000) {
 		return cachedIgdbToken.token;
 	}
-	const clientId = process.env.TWITCH_CLIENT_ID?.trim() ?? "";
-	const clientSecret = process.env.TWITCH_CLIENT_SECRET?.trim() ?? "";
-	const res = await fetch(
-		`https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&grant_type=client_credentials`,
-		{ method: "POST" },
-	);
-	if (!res.ok) return null;
-	const body = (await res.json()) as {
-		access_token?: string;
-		expires_in?: number;
-	};
-	if (!body.access_token) return null;
-	cachedIgdbToken = {
-		token: body.access_token,
-		expiresAt: now + (body.expires_in ?? 3600) * 1000,
-	};
-	return body.access_token;
+	try {
+		const clientId = process.env.TWITCH_CLIENT_ID?.trim() ?? "";
+		const clientSecret = process.env.TWITCH_CLIENT_SECRET?.trim() ?? "";
+		const res = await fetch(
+			`https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&grant_type=client_credentials`,
+			{ method: "POST" },
+		);
+		if (!res.ok) return null;
+		const body = (await res.json()) as {
+			access_token?: string;
+			expires_in?: number;
+		};
+		if (!body.access_token) return null;
+		cachedIgdbToken = {
+			token: body.access_token,
+			expiresAt: now + (body.expires_in ?? 3600) * 1000,
+		};
+		return body.access_token;
+	} catch {
+		return null;
+	}
 }
 
 async function fetchIgdbGameById(
 	igdbId: number,
 ): Promise<IgdbGameFetchPayload | null> {
-	const token = await getIgdbAccessToken();
-	if (!token) return null;
-	const clientId = process.env.TWITCH_CLIENT_ID?.trim() ?? "";
-	const res = await fetch("https://api.igdb.com/v4/games", {
-		method: "POST",
-		headers: {
-			"Client-ID": clientId,
-			Authorization: `Bearer ${token}`,
-			"Content-Type": "text/plain",
-		},
-		body: `fields ${IGDB_GAME_FIELDS}; where id = ${igdbId};`,
-	});
-	if (!res.ok) return null;
-	const rows = (await res.json()) as IgdbGameFetchPayload[];
-	return rows[0] ?? null;
+	try {
+		const token = await getIgdbAccessToken();
+		if (!token) return null;
+		const clientId = process.env.TWITCH_CLIENT_ID?.trim() ?? "";
+		const res = await fetch("https://api.igdb.com/v4/games", {
+			method: "POST",
+			headers: {
+				"Client-ID": clientId,
+				Authorization: `Bearer ${token}`,
+				"Content-Type": "text/plain",
+			},
+			body: `fields ${IGDB_GAME_FIELDS}; where id = ${igdbId};`,
+		});
+		if (!res.ok) return null;
+		const rows = (await res.json()) as IgdbGameFetchPayload[];
+		return rows[0] ?? null;
+	} catch {
+		return null;
+	}
 }
 
 function platformGroupsFromStored(platforms: string[]): GamePlatformGroup[] {
@@ -203,24 +212,6 @@ function buildDetailPayloadFromIgdb(
 		trailerUrl: videoId ? `https://www.youtube.com/watch?v=${videoId}` : null,
 		storeNames: storeNamesForGroups(groups, resolveSteamAppId(payload)),
 	};
-}
-
-async function fetchSteamAppDetails(
-	steamAppId: number,
-	region: string,
-): Promise<SteamAppDetailsPayload | null> {
-	const url = new URL("https://store.steampowered.com/api/appdetails");
-	url.searchParams.set("appids", String(steamAppId));
-	url.searchParams.set("cc", region.toLowerCase());
-	const res = await fetch(url, { headers: { Accept: "application/json" } });
-	if (!res.ok) return null;
-	const json = (await res.json()) as Record<
-		string,
-		{ success?: boolean; data?: SteamAppDetailsPayload }
-	>;
-	const entry = json[String(steamAppId)];
-	if (!entry?.success || !entry.data) return null;
-	return entry.data;
 }
 
 async function upsertGameFromIgdb(
@@ -317,6 +308,7 @@ async function refreshSteamPrice(
 		...(trailerUrl ? { trailerUrl } : {}),
 	};
 	const pricePayload: GamePricePayload = {
+		region: region.toLowerCase(),
 		...(mapped.price ? { price: mapped.price } : {}),
 		requirements: mapped.requirements,
 		dlc: mapped.dlc,
@@ -344,6 +336,41 @@ function serializeGridRow(row: GameGridRow) {
 	};
 }
 
+function buildCatalogueWhere(input: {
+	showAdultContent: boolean;
+	platform: GamePlatformPill;
+	slice: GameCatalogueSlice;
+	now: Date;
+}): SQL | undefined {
+	const parts: SQL[] = [];
+	if (!input.showAdultContent) {
+		parts.push(eq(game.adultsOnly, false));
+	}
+	if (input.platform !== "all") {
+		parts.push(
+			sql`${game.platforms} @> ${JSON.stringify([input.platform])}::jsonb`,
+		);
+	}
+	if (input.slice === "latest") {
+		parts.push(isNotNull(game.releaseDate));
+		parts.push(lte(game.releaseDate, input.now));
+	} else if (input.slice === "upcoming") {
+		parts.push(isNotNull(game.releaseDate));
+		parts.push(gt(game.releaseDate, input.now));
+	}
+	return parts.length ? and(...parts) : undefined;
+}
+
+function catalogueOrderBy(slice: GameCatalogueSlice) {
+	if (slice === "latest") {
+		return [desc(game.releaseDate), asc(game.igdbId)];
+	}
+	if (slice === "upcoming") {
+		return [asc(game.releaseDate), asc(game.igdbId)];
+	}
+	return [desc(game.popularity), asc(game.igdbId)];
+}
+
 export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 	.use(context)
 	.get(
@@ -351,36 +378,33 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		async ({ query, user }) => {
 			const slice = (query.slice ?? "popular") as GameCatalogueSlice;
 			const platform = (query.platform ?? "all") as GamePlatformPill;
+			const limit = parseGameCatalogueLimit(query.limit);
 			const showAdultContent = await getShowAdultContentForUser(user?.id);
-			const rows = await db
+			const now = new Date();
+			const where = buildCatalogueWhere({
+				showAdultContent,
+				platform,
+				slice,
+				now,
+			});
+			const orderBy = catalogueOrderBy(slice);
+			const baseQuery = db
 				.select({
 					igdbId: game.igdbId,
 					title: game.title,
 					year: game.year,
 					coverUrl: game.coverUrl,
 					releaseDate: game.releaseDate,
-					popularity: game.popularity,
-					platforms: game.platforms,
-					adultsOnly: game.adultsOnly,
 				})
-				.from(game);
-			const filtered = rows.filter((row) => {
-				if (!showAdultContent && row.adultsOnly) return false;
-				const groups = platformGroupsFromStored(row.platforms ?? []);
-				return matchesPlatformPill(groups, platform);
-			});
-			const catalogueRows = filtered.map((row) => ({
-				igdbId: row.igdbId,
-				popularity: row.popularity ?? 0,
-				releaseDate: row.releaseDate?.toISOString() ?? null,
-			}));
-			const sorted = sortGames(slice, catalogueRows, new Date());
-			const byId = new Map(filtered.map((row) => [row.igdbId, row]));
-			const games = sorted
-				.map((entry) => byId.get(entry.igdbId))
-				.filter((row): row is (typeof filtered)[number] => row != null)
-				.map(serializeGridRow);
-			return { games, slice, platform };
+				.from(game)
+				.orderBy(...orderBy)
+				.limit(limit);
+			const rows = where ? await baseQuery.where(where) : await baseQuery;
+			return {
+				games: rows.map((row) => serializeGridRow(row as GameGridRow)),
+				slice,
+				platform,
+			};
 		},
 		{
 			query: t.Object({
@@ -400,6 +424,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 						t.Literal("nintendo"),
 					]),
 				),
+				limit: t.Optional(t.Number()),
 			}),
 		},
 	)
@@ -441,22 +466,29 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			const watchRegion = readCatalogWatchRegionPrefOrNull(preferences);
 
 			const detailPayload = (row.detailPayload ?? {}) as GameDetailPayload;
-			let pricePayload = (row.pricePayload ?? {}) as GamePricePayload;
-
-			const priceStale =
-				row.steamAppId != null &&
-				(!row.priceSyncedAt ||
-					isStale(row.priceSyncedAt, PRICE_SYNC_MAX_AGE_MS));
-			if (priceStale && row.steamAppId != null && watchRegion != null) {
-				const refreshed = await refreshSteamPrice(
+			const storedPrice = (row.pricePayload ?? {}) as GamePricePayload;
+			const cachedRegion = readCachedGamePriceRegion(storedPrice);
+			const needsPriceRefresh = shouldRefreshGameSteamPrice({
+				steamAppId: row.steamAppId,
+				watchRegion,
+				cachedRegion,
+				priceSyncedAt: row.priceSyncedAt,
+			});
+			let refreshedPrice: GamePricePayload | null = null;
+			if (needsPriceRefresh && row.steamAppId != null && watchRegion != null) {
+				refreshedPrice = await refreshSteamPrice(
 					row.igdbId,
 					row.steamAppId,
 					watchRegion,
 					detailPayload,
 				);
-				if (refreshed) pricePayload = refreshed;
-				else pricePayload = {};
 			}
+			const pricePayload = resolveGamePricePayloadAfterRefresh(
+				storedPrice,
+				watchRegion,
+				refreshedPrice,
+				needsPriceRefresh,
+			);
 
 			const logs = await db
 				.select({ visibility: log.visibility, rating: log.rating })
