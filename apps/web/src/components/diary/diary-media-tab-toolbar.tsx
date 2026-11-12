@@ -10,6 +10,7 @@ const DIARY_MEDIA_OPTIONS: readonly {
 }[] = [
 	{ id: "movies", label: "Movies" },
 	{ id: "tv", label: "TV Shows" },
+	{ id: "games", label: "Games" },
 ];
 
 /**

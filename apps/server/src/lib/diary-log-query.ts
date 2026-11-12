@@ -7,7 +7,8 @@
 import type { log } from "@still/db";
 import { and, gte, lt, type SQL } from "drizzle-orm";
 
-export type DiaryMedia = "movie" | "tv";
+export type DiaryMedia = "movie" | "tv" | "game";
+export type DiaryGameStatus = "playing" | "finished" | "dropped" | "all";
 export type DiaryOrder = "latest" | "earliest" | "title";
 export type DiaryVenue = "theaters" | "streaming";
 
@@ -16,7 +17,21 @@ export const DIARY_DEFAULT_LIMIT = 36;
 export const DIARY_MAX_LIMIT = 72;
 
 export function parseDiaryMedia(raw: string | undefined): DiaryMedia {
-	return raw === "tv" ? "tv" : "movie";
+	if (raw === "tv") return "tv";
+	if (raw === "game") return "game";
+	return "movie";
+}
+
+export function parseDiaryGameStatus(raw: string | undefined): DiaryGameStatus {
+	if (
+		raw === "playing" ||
+		raw === "finished" ||
+		raw === "dropped" ||
+		raw === "all"
+	) {
+		return raw;
+	}
+	return "all";
 }
 
 export function parseDiaryOrder(raw: string | undefined): DiaryOrder {

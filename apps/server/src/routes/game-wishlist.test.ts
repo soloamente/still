@@ -1,0 +1,112 @@
+import { describe, expect, test } from "bun:test";
+import {
+	applyPatronGameLog,
+	applyPatronGameWishlist,
+	createMemoryGamePatronLibraryStore,
+	type PatronGameLogInput,
+	resolveSteamPublishOnGameLog,
+} from "../lib/game-patron-library";
+
+const platforms = ["PC", "PlayStation 5"];
+
+function baseLogInput(
+	overrides: Partial<PatronGameLogInput> = {},
+): PatronGameLogInput {
+	return {
+		userId: "user_a",
+		gameId: 42,
+		rating: 85,
+		gameStatus: "playing",
+		gameHours: 12.5,
+		gamePlatform: "PC",
+		watchedAt: new Date("2026-11-01T12:00:00.000Z"),
+		visibility: "public",
+		platforms,
+		...overrides,
+	};
+}
+
+describe("applyPatronGameLog", () => {
+	test("logging a wishlisted game deletes wishlist and inserts one log", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		store.seedWishlist("user_a", 42);
+
+		const result = applyPatronGameLog(store, baseLogInput());
+
+		expect(result.updated).toBe(false);
+		expect(store.hasWishlist("user_a", 42)).toBe(false);
+		expect(store.getLog("user_a", 42)).toMatchObject({
+			gameId: 42,
+			rating: 85,
+			gameStatus: "playing",
+		});
+	});
+
+	test("a second log for the same patron and game updates that log", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(store, baseLogInput({ rating: 70 }));
+
+		const result = applyPatronGameLog(
+			store,
+			baseLogInput({ rating: 90, gameStatus: "finished" }),
+		);
+
+		expect(result.updated).toBe(true);
+		expect(store.getLog("user_a", 42)?.rating).toBe(90);
+		expect(store.getLog("user_a", 42)?.gameStatus).toBe("finished");
+	});
+
+	test("rejects unknown platform names", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		expect(() =>
+			applyPatronGameLog(store, baseLogInput({ gamePlatform: "Dreamcast" })),
+		).toThrow(/platform/i);
+	});
+});
+
+describe("applyPatronGameWishlist", () => {
+	test("wishlist for a logged game does not insert a row", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(store, baseLogInput());
+
+		const result = applyPatronGameWishlist(store, {
+			userId: "user_a",
+			gameId: 42,
+		});
+
+		expect(result.inserted).toBe(false);
+		expect(store.hasWishlist("user_a", 42)).toBe(false);
+	});
+
+	test("inserts when no log exists", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		const result = applyPatronGameWishlist(store, {
+			userId: "user_a",
+			gameId: 42,
+		});
+		expect(result.inserted).toBe(true);
+		expect(store.hasWishlist("user_a", 42)).toBe(true);
+	});
+});
+
+describe("resolveSteamPublishOnGameLog", () => {
+	test("mapper throw keeps the log and returns the missed-review note", async () => {
+		const store = createMemoryGamePatronLibraryStore();
+		const logResult = applyPatronGameLog(store, baseLogInput());
+		const steam = await resolveSteamPublishOnGameLog({
+			publishReviewOnLog: true,
+			steamReachable: false,
+			loadSteamReview: () => {
+				throw new Error("steam down");
+			},
+			existingRecommendationIds: [],
+			saveLog: () => {
+				/* log already saved */
+			},
+		});
+
+		expect(logResult.logId).toBeTruthy();
+		expect(steam.note).toBe("Steam review was not brought over");
+		expect(steam.insertReview).toBe(false);
+	});
+});

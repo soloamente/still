@@ -7,6 +7,7 @@ import { CatalogWatchRegionPrompt } from "@/components/home/catalog-watch-region
 import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
 import { authServer } from "@/lib/auth-server";
 import {
+	parseDiaryGameStatusFilter,
 	parseDiaryLedgerTab,
 	parseDiaryLobbyOrder,
 	parseDiaryLobbyVenue,
@@ -42,6 +43,7 @@ export default async function DiaryPage({
 		tab?: string;
 		order?: string;
 		venue?: string;
+		gameStatus?: string;
 		year?: string;
 		decade?: string;
 	}>;
@@ -69,19 +71,22 @@ export default async function DiaryPage({
 	const endpointOrder = toEndpointOrder(order);
 
 	const explicitTab = parseDiaryLedgerTab(sp?.tab ?? null);
-	const firstMedia: "movie" | "tv" = explicitTab === "tv" ? "tv" : "movie";
+	const gameStatus = parseDiaryGameStatusFilter(sp?.gameStatus ?? null);
+	const firstMedia: "movie" | "tv" | "game" =
+		explicitTab === "tv" ? "tv" : explicitTab === "games" ? "game" : "movie";
 	const diaryQuery = {
 		order: endpointOrder,
 		venue,
 		year: watchYear,
 		decade: watchDecade,
+		gameStatus,
 	} as const;
 	let seed = await fetchMyDiaryServer({
 		media: firstMedia,
 		...diaryQuery,
 	});
 	// No explicit tab + movies empty but TV has rows → default to TV (matches resolveDiaryLedgerTab).
-	let media: "movie" | "tv" = firstMedia;
+	let media: "movie" | "tv" | "game" = firstMedia;
 	if (!explicitTab && seed.tabCounts.movies === 0 && seed.tabCounts.tv > 0) {
 		media = "tv";
 		seed = await fetchMyDiaryServer({ media, ...diaryQuery });

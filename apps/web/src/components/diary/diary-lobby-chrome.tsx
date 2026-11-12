@@ -4,6 +4,8 @@ import { cn } from "@still/ui/lib/utils";
 import { useRef } from "react";
 
 import { DiaryCatalogOrderChips } from "@/components/diary/diary-catalog-order-chips";
+import { DiaryGameStatusChips } from "@/components/diary/diary-game-status-chips";
+import { useDiaryLobbyParams } from "@/components/diary/diary-lobby-params-context";
 import { DiaryMediaTabToolbar } from "@/components/diary/diary-media-tab-toolbar";
 import { DiaryVenueChips } from "@/components/diary/diary-venue-chips";
 import {
@@ -23,6 +25,12 @@ import {
  * Mobile: row 1 — order chips + filters; row 2 — Movies / TV centered.
  * Desktop: classic 3-column grid with left / center / right alignment.
  */
+function DiaryLobbyRightChips() {
+	const { ledgerTab } = useDiaryLobbyParams();
+	if (ledgerTab === "games") return <DiaryGameStatusChips />;
+	return <DiaryVenueChips />;
+}
+
 export function DiaryLobbyChrome() {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const { showStartFade, showEndFade } = useHorizontalScrollFades(
@@ -64,7 +72,7 @@ export function DiaryLobbyChrome() {
 				</div>
 
 				<div className="flex shrink-0 items-center sm:col-start-3 sm:row-start-1 sm:justify-self-end">
-					<DiaryVenueChips />
+					<DiaryLobbyRightChips />
 				</div>
 			</div>
 

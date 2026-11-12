@@ -15,6 +15,7 @@ import { devotedRequestRoute } from "../routes/devoted-request";
 import { feedRoute } from "../routes/feed";
 import { feedbackRoute } from "../routes/feedback";
 import { followsRoute } from "../routes/follows";
+import { gameWishlistRoute } from "../routes/game-wishlist";
 import { gamesRoute } from "../routes/games";
 import { importRoute } from "../routes/import";
 import { journalRoute } from "../routes/journal";
@@ -133,6 +134,7 @@ export const app = new Elysia({ aot: false })
 	})
 	.use(moviesRoute)
 	.use(gamesRoute)
+	.use(gameWishlistRoute)
 	.use(tvRoute)
 	.use(tvWatchRoute)
 	.use(peopleRoute)

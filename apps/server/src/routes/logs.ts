@@ -2,6 +2,7 @@ import type { ContentVisibility } from "@still/db";
 import {
 	db,
 	eventLog,
+	game,
 	log,
 	movie,
 	normalizeTvLogScopeForInsert,
@@ -10,7 +11,7 @@ import {
 	user,
 	validateTvLogScope,
 } from "@still/db";
-import type { LogWatchVenue } from "@still/db/schema/activity";
+import type { GameLogStatus, LogWatchVenue } from "@still/db/schema/activity";
 import {
 	and,
 	asc,
@@ -36,6 +37,7 @@ import {
 	diaryOffset,
 	diaryTotalPages,
 	diaryWatchedAtInPeriodCondition,
+	parseDiaryGameStatus,
 	parseDiaryLimit,
 	parseDiaryMedia,
 	parseDiaryOrder,
@@ -47,6 +49,9 @@ import {
 import { fetchDiaryWatchPeriods } from "../lib/diary-watch-periods";
 import { ensureMovieCached } from "../lib/ensure-movie-cached";
 import { syncFavoritesListForUserTitle } from "../lib/favorites-list-sync";
+import { filterGameLogsByStatus } from "../lib/game-library";
+import { resolveSteamPublishOnGameLog } from "../lib/game-patron-library";
+import { upsertPatronGameLogDb } from "../lib/game-patron-library-db";
 import { invalidateCommunityStatsForDiaryLog } from "../lib/listing-community-stats-cache";
 import {
 	LOG_CATEGORY_KEYS,
@@ -58,6 +63,7 @@ import {
 	resolveCreateWatchVenue,
 	resolvePatchWatchVenue,
 } from "../lib/log-watch-venue";
+import { loadPatronPreferences } from "../lib/patron-preferences";
 import { hit } from "../lib/rate-limit";
 import { recomputeUserTasteSignature } from "../lib/recompute-user-taste-signature";
 import { recordProductEvent } from "../lib/record-product-event";
@@ -114,11 +120,22 @@ const logCreateFields = {
 	episodeNumber: t.Optional(t.Integer({ minimum: 1 })),
 	/** Who can see this diary entry. Defaults to the account default. */
 	visibility: t.Optional(visibilitySchema),
+	gameId: t.Optional(t.Integer()),
+	gameStatus: t.Optional(
+		t.Union([
+			t.Literal("playing"),
+			t.Literal("finished"),
+			t.Literal("dropped"),
+		]),
+	),
+	gameHours: t.Optional(t.Number()),
+	gamePlatform: t.Optional(t.String()),
 };
 
 type LogCreateBody = {
 	movieId?: number;
 	tvId?: number;
+	gameId?: number;
 	rating?: number;
 	liked?: boolean;
 	rewatch?: boolean;
@@ -130,7 +147,29 @@ type LogCreateBody = {
 	seasonNumber?: number;
 	episodeNumber?: number;
 	visibility?: ContentVisibility;
+	gameStatus?: GameLogStatus;
+	gameHours?: number;
+	gamePlatform?: string;
 };
+
+function readPublishReviewOnLog(
+	prefs: Record<string, unknown> | null,
+): boolean {
+	if (!prefs || typeof prefs !== "object") return false;
+	const steam = prefs.steam;
+	if (!steam || typeof steam !== "object") return false;
+	return (
+		(steam as { publishReviewOnLog?: unknown }).publishReviewOnLog === true
+	);
+}
+
+function listingIdCount(body: LogCreateBody): number {
+	return (
+		(body.movieId != null ? 1 : 0) +
+		(body.tvId != null ? 1 : 0) +
+		(body.gameId != null ? 1 : 0)
+	);
+}
 
 type LogPatchBody = {
 	rating?: number | null;
@@ -169,14 +208,99 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 				return status(429, "Slow down");
 			}
 			const body = routeBody<LogCreateBody>(rawBody);
+			if (listingIdCount(body) !== 1) {
+				return status(400, "Send exactly one of movieId, tvId, or gameId");
+			}
+
+			if (body.gameId != null) {
+				if (
+					!body.gameStatus ||
+					!body.gamePlatform ||
+					body.gamePlatform.trim().length === 0
+				) {
+					return status(
+						400,
+						"gameStatus and gamePlatform are required for game logs",
+					);
+				}
+
+				let visibility = body.visibility ?? null;
+				if (!visibility) {
+					const [own] = await db
+						.select({ d: profile.defaultVisibility })
+						.from(profile)
+						.where(eq(profile.userId, user.id))
+						.limit(1);
+					visibility = own?.d ?? "public";
+				}
+
+				if (isPublicContentVisibility(visibility)) {
+					try {
+						assertEmailVerified(user);
+					} catch (e) {
+						if (e instanceof EmailVerificationRequiredError) {
+							return status(403, emailVerificationRequiredBody());
+						}
+						throw e;
+					}
+				}
+
+				const watchedAt = body.watchedAt
+					? new Date(body.watchedAt)
+					: new Date();
+
+				let upsert: { logId: string; updated: boolean };
+				try {
+					upsert = await upsertPatronGameLogDb({
+						userId: user.id,
+						gameId: body.gameId,
+						rating: body.rating ?? null,
+						gameStatus: body.gameStatus,
+						gameHours: body.gameHours ?? null,
+						gamePlatform: body.gamePlatform.trim(),
+						watchedAt,
+						visibility,
+					});
+				} catch (err) {
+					const message =
+						err instanceof Error ? err.message : "Could not save game log";
+					if (message.includes("platform")) {
+						return status(400, message);
+					}
+					if (message.includes("not found")) {
+						return status(404, "Game not found");
+					}
+					throw err;
+				}
+
+				const prefs = await loadPatronPreferences(user.id);
+				const steam = await resolveSteamPublishOnGameLog({
+					publishReviewOnLog: readPublishReviewOnLog(prefs),
+					steamReachable: true,
+					loadSteamReview: () => null,
+					existingRecommendationIds: [],
+					saveLog: () => {
+						/* persisted above */
+					},
+				});
+
+				const [row] = await db
+					.select()
+					.from(log)
+					.where(eq(log.id, upsert.logId))
+					.limit(1);
+
+				if (row?.watchedAt) {
+					void syncWatchStreakForUser(user.id, row.watchedAt).catch((err) => {
+						console.error("[logs] watch streak sync failed", err);
+					});
+				}
+
+				return { ...row, note: steam.note };
+			}
+
 			const movieId = body.movieId;
 			const tvId = body.tvId;
-			if (movieId != null && tvId != null) {
-				return status(400, "Send exactly one of movieId or tvId");
-			}
-			if (movieId == null && tvId == null) {
-				return status(400, "Send exactly one of movieId or tvId");
-			}
 			if (movieId != null && tvId == null) {
 				await ensureMovieCached(movieId);
 			} else if (tvId != null && movieId == null) {
@@ -578,7 +702,7 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 				: undefined;
 
 			// Tab counts are venue-independent so tab defaults + empty states are stable.
-			const [movieCountRow, tvCountRow] = await Promise.all([
+			const [movieCountRow, tvCountRow, gameCountRow] = await Promise.all([
 				db
 					.select({ total: count() })
 					.from(log)
@@ -599,17 +723,110 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 							isNotNull(log.tvId),
 						),
 					),
+				db
+					.select({ total: count() })
+					.from(log)
+					.where(
+						and(
+							eq(log.userId, user.id),
+							isNull(log.removedAt),
+							isNotNull(log.gameId),
+						),
+					),
 			]);
 			const tabCounts = {
 				movies: Number(movieCountRow[0]?.total ?? 0),
 				tv: Number(tvCountRow[0]?.total ?? 0),
+				games: Number(gameCountRow[0]?.total ?? 0),
 			};
 
 			const watchPeriodsPromise = fetchDiaryWatchPeriods(
 				user.id,
-				media,
+				media === "game" ? "movie" : media,
 				showAdultContent,
 			);
+
+			if (media === "game") {
+				const gameStatus = parseDiaryGameStatus(query.gameStatus);
+				const statusWhere =
+					gameStatus === "all" ? undefined : eq(log.gameStatus, gameStatus);
+				const where = and(
+					eq(log.userId, user.id),
+					isNull(log.removedAt),
+					isNotNull(log.gameId),
+					periodWhere,
+					statusWhere,
+				);
+				const orderBy =
+					order === "earliest"
+						? [asc(log.watchedAt), asc(log.createdAt), asc(log.id)]
+						: order === "title"
+							? [asc(game.title), desc(log.watchedAt), desc(log.id)]
+							: [desc(log.watchedAt), desc(log.createdAt), desc(log.id)];
+
+				const [rows, totalRow, watchPeriods] = await Promise.all([
+					db
+						.select({
+							id: log.id,
+							watchedAt: log.watchedAt,
+							createdAt: log.createdAt,
+							rating: log.rating,
+							gameStatus: log.gameStatus,
+							gameHours: log.gameHours,
+							gamePlatform: log.gamePlatform,
+							igdbId: game.igdbId,
+							title: game.title,
+							coverUrl: game.coverUrl,
+						})
+						.from(log)
+						.innerJoin(game, eq(log.gameId, game.igdbId))
+						.where(where)
+						.orderBy(...orderBy)
+						.limit(limit)
+						.offset(offset),
+					db
+						.select({ total: count() })
+						.from(log)
+						.innerJoin(game, eq(log.gameId, game.igdbId))
+						.where(where),
+					watchPeriodsPromise,
+				]);
+
+				const mapped = rows.map((r) => ({
+					id: r.id,
+					status: (r.gameStatus ?? "playing") as GameLogStatus,
+					log: {
+						id: r.id,
+						watchedAt: r.watchedAt,
+						createdAt: r.createdAt,
+						rating: r.rating,
+						gameStatus: r.gameStatus,
+						gameHours: r.gameHours,
+						gamePlatform: r.gamePlatform,
+					},
+					game: {
+						igdbId: r.igdbId,
+						title: r.title,
+						coverUrl: r.coverUrl,
+					},
+				}));
+				const filtered = filterGameLogsByStatus(
+					mapped,
+					gameStatus === "all" ? "all" : gameStatus,
+				);
+				const total = Number(totalRow[0]?.total ?? 0);
+				return {
+					results: filtered.map((r) => ({
+						kind: "game" as const,
+						log: r.log,
+						game: r.game,
+					})),
+					total_pages: diaryTotalPages(total, limit),
+					total_results: total,
+					tabCounts,
+					watchPeriods,
+				};
+			}
 
 			if (media === "movie") {
 				const where = and(
@@ -847,6 +1064,7 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 				media: t.Optional(t.String()),
 				order: t.Optional(t.String()),
 				venue: t.Optional(t.String()),
+				gameStatus: t.Optional(t.String()),
 				year: t.Optional(t.String()),
 				decade: t.Optional(t.String()),
 				page: t.Optional(t.String()),

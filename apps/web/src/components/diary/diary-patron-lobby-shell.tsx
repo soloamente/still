@@ -24,7 +24,7 @@ import type { HomeVenue } from "@/lib/home-venue";
 
 export interface DiaryPatronLobbyShellProps {
 	seed: DiarySeed;
-	media: "movie" | "tv";
+	media: "movie" | "tv" | "game";
 	endpointOrder: "latest" | "earliest" | "title";
 	venue: HomeVenue;
 	watchYear: number | null;
@@ -51,14 +51,19 @@ function DiaryPatronLobbyBody(props: DiaryPatronLobbyShellProps) {
 		watchDecade,
 		monochromePeersOnHover,
 	} = props;
-	const { ledgerTab, year, decade } = useDiaryLobbyParams();
+	const { ledgerTab, year, decade, gameStatus } = useDiaryLobbyParams();
 	const { navigate } = useLobbyNavigation();
 
 	const hasRows = seed.results.length > 0;
 	const otherTab = ledgerTab === "movies" ? "tv" : "movies";
 	const otherTabHasRows =
 		otherTab === "movies" ? seed.tabCounts.movies > 0 : seed.tabCounts.tv > 0;
-	const ledgerLabel = ledgerTab === "movies" ? "films" : "TV shows";
+	const ledgerLabel =
+		ledgerTab === "movies"
+			? "films"
+			: ledgerTab === "games"
+				? "games"
+				: "TV shows";
 	const periodActive = year != null || decade != null;
 	const periodLabel = diaryPeriodLabel(year, decade);
 	const tabCount =
@@ -222,6 +227,7 @@ function DiaryPatronLobbyBody(props: DiaryPatronLobbyShellProps) {
 						venue,
 						year: watchYear,
 						decade: watchDecade,
+						gameStatus,
 					}}
 					monochromePeersOnHover={monochromePeersOnHover}
 				/>

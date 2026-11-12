@@ -14,17 +14,18 @@ export type DiarySeed = {
 
 /** RSC seed for page 1 of `/diary`, forwarding the visitor's cookies via Eden. */
 export async function fetchMyDiaryServer(opts: {
-	media: "movie" | "tv";
+	media: "movie" | "tv" | "game";
 	order: "latest" | "earliest" | "title";
 	venue: "theaters" | "streaming" | null;
 	year?: number | null;
 	decade?: number | null;
+	gameStatus?: "all" | "playing" | "finished" | "dropped";
 }): Promise<DiarySeed> {
 	const empty: DiarySeed = {
 		results: [],
 		total_pages: 0,
 		total_results: 0,
-		tabCounts: { movies: 0, tv: 0 },
+		tabCounts: { movies: 0, tv: 0, games: 0 },
 		watchPeriods: { years: [], decades: [] },
 	};
 	try {
@@ -37,6 +38,11 @@ export async function fetchMyDiaryServer(opts: {
 				...(opts.venue ? { venue: opts.venue } : {}),
 				...(opts.year != null ? { year: String(opts.year) } : {}),
 				...(opts.decade != null ? { decade: String(opts.decade) } : {}),
+				...(opts.media === "game" &&
+				opts.gameStatus &&
+				opts.gameStatus !== "all"
+					? { gameStatus: opts.gameStatus }
+					: {}),
 			},
 		});
 		if (res.error != null) {
@@ -50,7 +56,7 @@ export async function fetchMyDiaryServer(opts: {
 			total_pages: typeof data.total_pages === "number" ? data.total_pages : 0,
 			total_results:
 				typeof data.total_results === "number" ? data.total_results : 0,
-			tabCounts: data.tabCounts ?? { movies: 0, tv: 0 },
+			tabCounts: data.tabCounts ?? { movies: 0, tv: 0, games: 0 },
 			watchPeriods: data.watchPeriods ?? { years: [], decades: [] },
 		};
 	} catch (err) {

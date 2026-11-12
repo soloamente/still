@@ -1614,19 +1614,37 @@ export type DiaryTvGroupResultRow = {
 	newestWatchedAt: string;
 };
 
-export type DiaryResultRow = DiaryMovieResultRow | DiaryTvGroupResultRow;
+export type DiaryGameResultRow = {
+	kind: "game";
+	log: {
+		id: string;
+		watchedAt: string;
+		createdAt: string;
+		rating: number | null;
+		gameStatus: "playing" | "finished" | "dropped" | null;
+		gameHours: string | null;
+		gamePlatform: string | null;
+	};
+	game: { igdbId: number; title: string; coverUrl: string | null };
+};
 
-export type DiaryTabCounts = { movies: number; tv: number };
+export type DiaryResultRow =
+	| DiaryMovieResultRow
+	| DiaryTvGroupResultRow
+	| DiaryGameResultRow;
+
+export type DiaryTabCounts = { movies: number; tv: number; games: number };
 
 export type DiaryWatchPeriods = { years: number[]; decades: number[] };
 
 export type FetchMyDiaryOpts = {
-	media: "movie" | "tv";
+	media: "movie" | "tv" | "game";
 	order: "latest" | "earliest" | "title";
 	/** Omit / null = all venues. */
 	venue?: "theaters" | "streaming" | null;
 	year?: number | null;
 	decade?: number | null;
+	gameStatus?: "all" | "playing" | "finished" | "dropped";
 	signal?: AbortSignal;
 };
 
@@ -1649,6 +1667,9 @@ export async function fetchMyDiary(
 	if (opts.year != null) url.searchParams.set("year", String(opts.year));
 	else if (opts.decade != null)
 		url.searchParams.set("decade", String(opts.decade));
+	if (opts.media === "game" && opts.gameStatus && opts.gameStatus !== "all") {
+		url.searchParams.set("gameStatus", opts.gameStatus);
+	}
 	url.searchParams.set("page", String(Math.max(1, Math.floor(page)) || 1));
 	const response = await fetch(url, {
 		credentials: "include",
@@ -1665,7 +1686,7 @@ export async function fetchMyDiary(
 	return {
 		results: raw.results,
 		total_pages: typeof raw.total_pages === "number" ? raw.total_pages : page,
-		tabCounts: raw.tabCounts ?? { movies: 0, tv: 0 },
+		tabCounts: raw.tabCounts ?? { movies: 0, tv: 0, games: 0 },
 	};
 }
 

@@ -2,6 +2,8 @@
 
 import { cn } from "@still/ui/lib/utils";
 import { Loader2 } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
@@ -22,6 +24,7 @@ import {
 	HOME_LOBBY_CATALOGUE_POSTER_GRID_MONOCHROME_CLASSNAME,
 	HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
 } from "@/lib/home-lobby-catalogue-layout";
+import { formatLogRatingDisplay, logRatingToDisplay } from "@/lib/log-rating";
 import {
 	type DiaryResultRow,
 	type FetchMyDiaryOpts,
@@ -37,7 +40,29 @@ function tmdbPosterUrl(posterPath: string | null): string | null {
 
 /** Stable cross-page key per cell. */
 function rowKey(row: DiaryResultRow): string {
-	return row.kind === "movie" ? `movie:${row.log.id}` : `tv:${row.tv.tmdbId}`;
+	if (row.kind === "movie") return `movie:${row.log.id}`;
+	if (row.kind === "game") return `game:${row.log.id}`;
+	return `tv:${row.tv.tmdbId}`;
+}
+
+function gameDiaryCaption(
+	row: Extract<DiaryResultRow, { kind: "game" }>,
+): string {
+	const score =
+		row.log.rating != null
+			? formatLogRatingDisplay(logRatingToDisplay(row.log.rating))
+			: "—";
+	const status =
+		row.log.gameStatus === "finished"
+			? "Finished"
+			: row.log.gameStatus === "dropped"
+				? "Dropped"
+				: "Playing";
+	const hours =
+		row.log.gameHours != null && row.log.gameHours.length > 0
+			? `${row.log.gameHours} h`
+			: "— h";
+	return `${score} · ${status} · ${hours}`;
 }
 
 const SCROLL_MARGIN_PX = 280;
@@ -240,6 +265,36 @@ export function DiaryLobbyInfinite({
 		() =>
 			items.map((item, index) => {
 				const key = rowKey(item);
+				if (item.kind === "game") {
+					return (
+						<Link
+							key={key}
+							href={`/games/${item.game.igdbId}`}
+							className={cn(
+								HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
+								HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
+								"min-w-0",
+							)}
+						>
+							<div className="relative aspect-2/3 w-full overflow-hidden rounded-2xl bg-background">
+								{item.game.coverUrl ? (
+									<Image
+										src={item.game.coverUrl}
+										alt=""
+										fill
+										className="object-cover"
+										sizes="(max-width: 640px) 33vw, 160px"
+										priority={index < 6}
+										unoptimized
+									/>
+								) : null}
+							</div>
+							<p className="mt-2 text-center text-foreground text-xs">
+								{gameDiaryCaption(item)}
+							</p>
+						</Link>
+					);
+				}
 				if (item.kind === "tvGroup") {
 					return (
 						<DiaryTvGroupCell

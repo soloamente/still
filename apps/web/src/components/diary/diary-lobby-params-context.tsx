@@ -14,9 +14,11 @@ import {
 import { useLobbyNavigation } from "@/components/lobby/lobby-navigation-provider";
 import {
 	buildDiaryLobbyHref,
+	type DiaryGameStatusFilter,
 	type DiaryLedgerTabId,
 	type DiaryLobbyOrder,
 	type DiaryWatchPeriods,
+	parseDiaryGameStatusFilter,
 	parseDiaryLobbyOrder,
 	parseDiaryLobbyVenue,
 	parseDiaryWatchDecade,
@@ -31,6 +33,7 @@ interface DiaryLobbySnapshot {
 	ledgerTab: DiaryLedgerTabId;
 	year: number | null;
 	decade: number | null;
+	gameStatus: DiaryGameStatusFilter;
 }
 
 interface DiaryLobbyParamsContextValue extends DiaryLobbySnapshot {
@@ -38,6 +41,7 @@ interface DiaryLobbyParamsContextValue extends DiaryLobbySnapshot {
 	selectOrder: (order: DiaryLobbyOrder) => void;
 	selectVenue: (venue: HomeVenue) => void;
 	selectTab: (tab: DiaryLedgerTabId) => void;
+	selectGameStatus: (status: DiaryGameStatusFilter) => void;
 	selectYear: (year: number) => void;
 	selectDecade: (decade: number) => void;
 	clearWatchPeriod: () => void;
@@ -66,6 +70,7 @@ function snapshotFromSearchParams(
 		),
 		year,
 		decade,
+		gameStatus: parseDiaryGameStatusFilter(searchParams.get("gameStatus")),
 	};
 }
 
@@ -105,7 +110,8 @@ export function DiaryLobbyParamsProvider({
 			pending.venue === urlState.venue &&
 			pending.ledgerTab === urlState.ledgerTab &&
 			pending.year === urlState.year &&
-			pending.decade === urlState.decade
+			pending.decade === urlState.decade &&
+			pending.gameStatus === urlState.gameStatus
 		) {
 			setPending(null);
 		}
@@ -123,6 +129,7 @@ export function DiaryLobbyParamsProvider({
 					tab: next.ledgerTab,
 					year: next.year,
 					decade: next.decade,
+					gameStatus: next.gameStatus,
 				}),
 			);
 		},
@@ -146,6 +153,13 @@ export function DiaryLobbyParamsProvider({
 	const selectTab = useCallback(
 		(tab: DiaryLedgerTabId) => {
 			applySnapshot({ ...active, ledgerTab: tab });
+		},
+		[active, applySnapshot],
+	);
+
+	const selectGameStatus = useCallback(
+		(gameStatus: DiaryGameStatusFilter) => {
+			applySnapshot({ ...active, ledgerTab: "games", gameStatus });
 		},
 		[active, applySnapshot],
 	);
@@ -175,10 +189,12 @@ export function DiaryLobbyParamsProvider({
 			ledgerTab: active.ledgerTab,
 			year: active.year,
 			decade: active.decade,
+			gameStatus: active.gameStatus,
 			watchPeriods,
 			selectOrder,
 			selectVenue,
 			selectTab,
+			selectGameStatus,
 			selectYear,
 			selectDecade,
 			clearWatchPeriod,
@@ -189,6 +205,7 @@ export function DiaryLobbyParamsProvider({
 			selectOrder,
 			selectVenue,
 			selectTab,
+			selectGameStatus,
 			selectYear,
 			selectDecade,
 			clearWatchPeriod,

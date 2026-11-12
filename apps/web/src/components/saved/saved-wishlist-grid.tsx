@@ -1,0 +1,100 @@
+"use client";
+
+import { cn } from "@still/ui/lib/utils";
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
+import {
+	HOME_LOBBY_CATALOGUE_GRID_CLASSNAME,
+	HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
+	HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
+} from "@/lib/home-lobby-catalogue-layout";
+import { stillApiOrigin } from "@/lib/still-api-origin";
+
+type WishlistGame = {
+	igdbId: number;
+	title: string;
+	year: number | null;
+	coverUrl: string | null;
+};
+
+export function SavedWishlistGrid() {
+	const [games, setGames] = useState<WishlistGame[]>([]);
+	const [failed, setFailed] = useState(false);
+
+	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const res = await fetch(`${stillApiOrigin()}/api/game-wishlist/me`, {
+					credentials: "include",
+				});
+				if (!res.ok) throw new Error("wishlist fetch failed");
+				const body = (await res.json()) as { games?: WishlistGame[] };
+				if (!cancelled) setGames(body.games ?? []);
+			} catch {
+				if (!cancelled) {
+					setGames([]);
+					setFailed(true);
+				}
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	if (failed) {
+		return (
+			<p className="text-center text-muted-foreground text-sm" role="status">
+				Could not load your wishlist. Try again shortly.
+			</p>
+		);
+	}
+
+	if (games.length === 0) {
+		return (
+			<p className="text-center text-muted-foreground text-sm" role="status">
+				No games on your wishlist yet.
+			</p>
+		);
+	}
+
+	return (
+		<div className={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}>
+			{games.map((game) => (
+				<Link
+					key={game.igdbId}
+					href={`/games/${game.igdbId}`}
+					className={cn(
+						HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
+						HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
+					)}
+				>
+					<div className="relative aspect-2/3 w-full overflow-hidden rounded-2xl bg-background">
+						{game.coverUrl ? (
+							<Image
+								src={game.coverUrl}
+								alt=""
+								fill
+								className="object-cover"
+								sizes="(max-width: 640px) 33vw, 160px"
+								unoptimized
+							/>
+						) : (
+							<MissingArtworkPlaceholder
+								label={game.title}
+								className="size-full"
+							/>
+						)}
+					</div>
+					<p className="mt-2 line-clamp-2 text-center font-medium text-foreground text-sm">
+						{game.title}
+					</p>
+				</Link>
+			))}
+		</div>
+	);
+}

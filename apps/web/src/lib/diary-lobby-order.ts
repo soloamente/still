@@ -100,7 +100,7 @@ export function coerceDiaryLogRows(rows: DiaryLogRow[]): DiaryLogRow[] {
 export type DiaryLobbyOrder = "latest_seen" | "earliest_seen" | "title_az";
 
 /** Movies vs TV ledger — mirrors profile `?tab=movies|tv`. */
-export type DiaryLedgerTabId = "movies" | "tv";
+export type DiaryLedgerTabId = "movies" | "tv" | "games";
 
 /** Distinct watch years + decade starts for diary period chips (from API). */
 export type DiaryWatchPeriods = {
@@ -108,7 +108,7 @@ export type DiaryWatchPeriods = {
 	decades: number[];
 };
 
-const DIARY_LEDGER_TABS = new Set<string>(["movies", "tv"]);
+const DIARY_LEDGER_TABS = new Set<string>(["movies", "tv", "games"]);
 
 /** Resolves `?tab=` on `/diary` — defaults to Movies when both exist. */
 export function resolveDiaryLedgerTab(
@@ -136,9 +136,41 @@ export function filterDiaryLogsForLedgerTab(
 	rows: DiaryLogWithListing[],
 	tab: DiaryLedgerTabId,
 ): DiaryLogWithListing[] {
-	return tab === "movies"
-		? rows.filter((row) => row.movie != null)
-		: rows.filter((row) => row.tv != null);
+	if (tab === "movies") return rows.filter((row) => row.movie != null);
+	if (tab === "tv") return rows.filter((row) => row.tv != null);
+	return rows;
+}
+
+export type DiaryGameStatusFilter = "all" | "playing" | "finished" | "dropped";
+
+export function parseDiaryGameStatusFilter(
+	raw: string | null | undefined,
+): DiaryGameStatusFilter {
+	if (
+		raw === "playing" ||
+		raw === "finished" ||
+		raw === "dropped" ||
+		raw === "all"
+	) {
+		return raw;
+	}
+	return "all";
+}
+
+export function buildDiaryGameLobbyHref(input: {
+	order: DiaryLobbyOrder;
+	tab: "games";
+	gameStatus: DiaryGameStatusFilter;
+}): string {
+	const params = new URLSearchParams();
+	params.set("tab", input.tab);
+	if (input.order !== "latest_seen") {
+		params.set("order", orderToParam(input.order));
+	}
+	if (input.gameStatus !== "all") {
+		params.set("gameStatus", input.gameStatus);
+	}
+	return `/diary?${params.toString()}`;
 }
 
 /** Rows the lobby can render — need either a joined `movie` or `tv` for the poster grid. */
@@ -291,20 +323,25 @@ export function buildDiaryLobbyHref(input: {
 	tab: DiaryLedgerTabId;
 	year?: number | null;
 	decade?: number | null;
+	gameStatus?: DiaryGameStatusFilter;
 }): string {
 	const params = new URLSearchParams();
 	params.set("tab", input.tab);
 	if (input.order !== "latest_seen") {
 		params.set("order", orderToParam(input.order));
 	}
-	const defaultVenue = defaultHomeVenueForSort(DIARY_LOBBY_VENUE_SORT_AS);
-	if (input.venue !== defaultVenue) {
-		params.set("venue", input.venue);
-	}
-	if (input.year != null) {
-		params.set("year", String(input.year));
-	} else if (input.decade != null) {
-		params.set("decade", String(input.decade));
+	if (input.tab !== "games") {
+		const defaultVenue = defaultHomeVenueForSort(DIARY_LOBBY_VENUE_SORT_AS);
+		if (input.venue !== defaultVenue) {
+			params.set("venue", input.venue);
+		}
+		if (input.year != null) {
+			params.set("year", String(input.year));
+		} else if (input.decade != null) {
+			params.set("decade", String(input.decade));
+		}
+	} else if (input.gameStatus && input.gameStatus !== "all") {
+		params.set("gameStatus", input.gameStatus);
 	}
 	return `/diary?${params.toString()}`;
 }

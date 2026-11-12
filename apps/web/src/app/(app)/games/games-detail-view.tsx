@@ -4,6 +4,7 @@ import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import { useState } from "react";
 
+import { GameDetailPrimaryActions } from "@/components/games/game-detail-primary-actions";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
 import { DetailViewSegmentToolbar } from "@/components/ui/detail-view-segment-toolbar";
 import { formatLogRatingDisplay } from "@/lib/log-rating";
@@ -89,6 +90,12 @@ export function GamesDetailView({ game }: { game: GameDetailPayload }) {
 					{game.year != null ? (
 						<p className="text-muted-foreground text-sm">{game.year}</p>
 					) : null}
+					<div className="mt-3">
+						<GameDetailPrimaryActions
+							gameId={game.igdbId}
+							platforms={game.about.platforms}
+						/>
+					</div>
 				</div>
 			</div>
 

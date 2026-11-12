@@ -91,13 +91,19 @@ export function HomeStickyChrome({
 	/** Diary shortcut uses a filled ticket while the patron is on `/diary` (matches lobby iconography). */
 	const isDiaryRoute = pathname === "/diary" || pathname.startsWith("/diary/");
 	/** Watchlist shortcut — keeps **clock** iconography; chip + `href` match diary (`layoutId`). */
+	const savedSection = searchParams.get("section");
 	const isWatchlistRoute =
-		pathname === "/watchlist" || pathname.startsWith("/watchlist/");
+		pathname === "/watchlist" ||
+		pathname.startsWith("/watchlist/") ||
+		(pathname === "/saved" &&
+			(savedSection === null || savedSection === "watchlist"));
 	/** Lists shortcut — filled on `/lists`, outline elsewhere (same pattern as diary ticket). */
 	const isListsRoute = pathname === "/lists" || pathname.startsWith("/lists/");
 	/** Saved quotes shortcut — filled on `/quotes`, outline elsewhere. */
 	const isQuotesRoute =
-		pathname === "/quotes" || pathname.startsWith("/quotes/");
+		pathname === "/quotes" ||
+		pathname.startsWith("/quotes/") ||
+		(pathname === "/saved" && savedSection === "quotes");
 	/** `?browse=` only applies on `/home` — on `/diary` we must not treat missing params as “Movies active” or the sliding pill stays left. */
 	const isHomeLobby = pathname === "/home" || pathname.startsWith("/home/");
 	const [isScrolled, setIsScrolled] = useState(false);
@@ -282,7 +288,7 @@ export function HomeStickyChrome({
 								<TooltipTrigger
 									render={
 										<Link
-											href="/watchlist"
+											href="/saved?section=watchlist"
 											className={stickyLobbyShortcutLinkClass}
 											aria-label="Your watchlist"
 											aria-current={isWatchlistRoute ? "page" : undefined}
@@ -390,7 +396,7 @@ export function HomeStickyChrome({
 								<TooltipTrigger
 									render={
 										<Link
-											href="/quotes"
+											href="/saved?section=quotes"
 											className={stickyLobbyShortcutLinkClass}
 											aria-label="Your saved quotes"
 											aria-current={isQuotesRoute ? "page" : undefined}
