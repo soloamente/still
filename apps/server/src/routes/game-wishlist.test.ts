@@ -93,6 +93,32 @@ describe("applyPatronGameLog", () => {
 			gameHours: 24,
 		});
 	});
+
+	test("omitted platform on update keeps stored platform", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(store, baseLogInput({ gamePlatform: "PlayStation 5" }));
+		expect(() =>
+			applyPatronGameLog(store, {
+				userId: "user_a",
+				gameId: 42,
+				visibility: "public",
+				platforms,
+			}),
+		).not.toThrow();
+		expect(store.getLog("user_a", 42)?.gamePlatform).toBe("PlayStation 5");
+	});
+
+	test("insert without platform still fails when game has no platforms", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		expect(() =>
+			applyPatronGameLog(store, {
+				userId: "user_a",
+				gameId: 42,
+				visibility: "public",
+				platforms: [],
+			}),
+		).toThrow(/platform/i);
+	});
 });
 
 describe("applyPatronGameWishlist", () => {

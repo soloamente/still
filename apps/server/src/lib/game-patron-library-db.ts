@@ -35,7 +35,6 @@ export async function upsertPatronGameLogDb(
 		.where(eq(game.igdbId, input.gameId))
 		.limit(1);
 	if (!gameRow) throw new Error("Game not found");
-	assertGamePlatform(input.gamePlatform, gameRow.platforms ?? []);
 
 	const watchedAt = input.watchedAt ?? new Date();
 
