@@ -2,6 +2,7 @@ const ACCOUNT_PREFIXES = [
 	"/diary",
 	"/lists",
 	"/watchlist",
+	"/saved",
 	"/quotes",
 	"/me",
 	"/achievements",

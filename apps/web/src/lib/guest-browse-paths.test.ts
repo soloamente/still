@@ -35,4 +35,11 @@ describe("guest account paths", () => {
 		expect(guestAccountRedirect("/home", false)).toBeNull();
 		expect(guestAccountRedirect("/diary", true)).toBeNull();
 	});
+
+	test("saved needs an account; games browse does not", () => {
+		expect(guestAccountRedirect("/saved", false)).toBe("/home?account=1");
+		expect(isAccountRequiredPath("/saved")).toBe(true);
+		expect(guestAccountRedirect("/games", false)).toBeNull();
+		expect(isAccountRequiredPath("/games")).toBe(false);
+	});
 });

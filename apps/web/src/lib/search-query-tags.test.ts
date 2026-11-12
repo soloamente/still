@@ -299,4 +299,12 @@ describe("structured recent queries", () => {
 			{ kind: "streaming", id: 8, name: "Netflix", logoUrl: "/n.png" },
 		]);
 	});
+
+	test("parse restores Games media tag", () => {
+		const parsed = parseRecentStructuredQuery("Games · portal", []);
+		expect(parsed.tags).toEqual(
+			expect.arrayContaining([{ kind: "media", listingKind: "game" }]),
+		);
+		expect(parsed.freeText).toBe("portal");
+	});
 });

@@ -27,7 +27,7 @@ export type SearchDialogGenre = { id: number; name: string };
 export type SearchTag =
 	| { kind: "studio"; id: number; name: string; logoUrl: string | null }
 	| { kind: "streaming"; id: number; name: string; logoUrl: string | null }
-	| { kind: "media"; listingKind: "movie" | "tv" }
+	| { kind: "media"; listingKind: "movie" | "tv" | "game" }
 	| { kind: "genre"; id: number; name: string; listingKind: "movie" | "tv" }
 	| { kind: "curated"; slug: string; label: string }
 	| { kind: "lists" };
@@ -48,7 +48,7 @@ export type TagSuggestion =
 			logoUrl: string | null;
 			label: string;
 	  }
-	| { kind: "media"; listingKind: "movie" | "tv"; label: string }
+	| { kind: "media"; listingKind: "movie" | "tv" | "game"; label: string }
 	| {
 			kind: "genre";
 			id: number;
@@ -344,7 +344,9 @@ function tagSegmentLabel(tag: SearchTag): string {
 	if (tag.kind === "studio") return `studio:${tag.id}`;
 	if (tag.kind === "streaming") return `streaming:${tag.id}`;
 	if (tag.kind === "media") {
-		return tag.listingKind === "movie" ? "Films" : "TV shows";
+		if (tag.listingKind === "movie") return "Films";
+		if (tag.listingKind === "game") return "Games";
+		return "TV shows";
 	}
 	if (tag.kind === "genre") return tag.name;
 	if (tag.kind === "curated") return tag.label;
@@ -356,7 +358,9 @@ export function displayTagSegmentLabel(tag: SearchTag): string {
 	if (tag.kind === "studio") return tag.name;
 	if (tag.kind === "streaming") return tag.name;
 	if (tag.kind === "media") {
-		return tag.listingKind === "movie" ? "Films" : "TV shows";
+		if (tag.listingKind === "movie") return "Films";
+		if (tag.listingKind === "game") return "Games";
+		return "TV shows";
 	}
 	if (tag.kind === "genre") return tag.name;
 	if (tag.kind === "curated") return tag.label;
@@ -504,6 +508,10 @@ function parseStructuredQuerySegments(
 				lower === "show"
 			) {
 				tags.push({ kind: "media", listingKind: "tv" });
+				continue;
+			}
+			if (lower === "games" || lower === "game") {
+				tags.push({ kind: "media", listingKind: "game" });
 				continue;
 			}
 		}
