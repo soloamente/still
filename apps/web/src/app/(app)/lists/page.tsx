@@ -153,7 +153,10 @@ export default async function ListsPage({
 									canon — then open it from here.
 								</p>
 							</div>
-							<ListsNewListButton label="Create your first list" />
+							<ListsNewListButton
+								label="Create your first list"
+								listKind={lobbyKind}
+							/>
 							<Link
 								href="/home"
 								className={cn(

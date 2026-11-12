@@ -35,22 +35,29 @@ import {
 	shouldRefreshGameSteamPrice,
 } from "../lib/game-price-cache";
 import {
+	fetchPatronSteamReviewForApp,
 	fetchSteamAppDetails,
-	fetchSteamReviewsForApp,
 } from "../lib/game-steam-fetch";
 import {
-	mapOwnSteamReview,
 	mapSteamAppDetails,
 	resolveGameTrailerUrl,
 	type SteamAppDetailsPayload,
 } from "../lib/game-steam-map";
 import {
+	buildSteamConnectCallbackUrl,
 	buildSteamOpenIdRedirectUrl,
+	clearSteamConnectCookie,
+	createSteamConnectNonce,
+	readSteamConnectNonceFromCookieHeader,
+	serializeSteamConnectCookie,
+	validateSteamOpenIdCallbackParams,
 	verifySteamOpenIdCallback,
 	webAppOriginForSteamConnect,
 } from "../lib/game-steam-openid";
 import {
+	applySteamReviewDeletionForPatronGame,
 	findReviewBySteamRecommendationId,
+	findSyncedGameReviewForPatron,
 	upsertPatronGameReviewFromSteam,
 } from "../lib/game-steam-review-publish";
 import { withCoverPosterPaths } from "../lib/list-cover-posters";
@@ -489,21 +496,47 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 	.get("/steam/connect", async ({ user, request, status }) => {
 		if (!user) return status(401, "Sign in");
 		const origin = webAppOriginForSteamConnect(request);
-		const returnTo = `${origin}/api/games/steam/connect/callback`;
+		const nonce = createSteamConnectNonce();
+		const returnTo = buildSteamConnectCallbackUrl(origin, nonce);
 		const redirectUrl = buildSteamOpenIdRedirectUrl({
 			returnTo,
 			realm: origin,
 		});
+		const cookieValue = `${user.id}.${nonce}`;
 		return new Response(null, {
 			status: 302,
-			headers: { Location: redirectUrl },
+			headers: {
+				Location: redirectUrl,
+				"Set-Cookie": serializeSteamConnectCookie(cookieValue),
+			},
 		});
 	})
 	.get("/steam/connect/callback", async ({ user, request, query, status }) => {
 		if (!user) return status(401, "Sign in");
 		const params: Record<string, string> = {};
 		for (const [key, value] of Object.entries(query)) {
+			if (!key.startsWith("openid.")) continue;
 			if (typeof value === "string") params[key] = value;
+		}
+		const queryNonce =
+			typeof query.nonce === "string" ? query.nonce.trim() : "";
+		const cookieNonce = readSteamConnectNonceFromCookieHeader(
+			request.headers.get("cookie"),
+			user.id,
+		);
+		if (!queryNonce || !cookieNonce || queryNonce !== cookieNonce) {
+			return status(400, "Steam sign-in could not be verified");
+		}
+		const origin = webAppOriginForSteamConnect(request);
+		const expectedReturnTo = buildSteamConnectCallbackUrl(origin, queryNonce);
+		if (
+			!validateSteamOpenIdCallbackParams({
+				params,
+				expectedReturnTo,
+				expectedNonce: queryNonce,
+			})
+		) {
+			return status(400, "Steam sign-in could not be verified");
 		}
 		const steamId = await verifySteamOpenIdCallback(params);
 		if (!steamId) {
@@ -516,10 +549,12 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 				target: patronSteamConnection.userId,
 				set: { steamId, connectedAt: new Date() },
 			});
-		const origin = webAppOriginForSteamConnect(request);
 		return new Response(null, {
 			status: 302,
-			headers: { Location: `${origin}/me/settings` },
+			headers: {
+				Location: `${origin}/me/settings`,
+				"Set-Cookie": clearSteamConnectCookie(),
+			},
 		});
 	})
 	.get(
@@ -689,10 +724,24 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 				return { ok: true, inserted: false, steamSync: false };
 			}
 			try {
-				const page = await fetchSteamReviewsForApp(gameRow.steamAppId);
-				const mapped = mapOwnSteamReview(page, conn.steamId);
+				const mapped = await fetchPatronSteamReviewForApp(
+					conn.steamId,
+					gameRow.steamAppId,
+				);
 				if (!mapped) {
-					return { ok: true, inserted: false, steamSync: false };
+					await applySteamReviewDeletionForPatronGame({
+						userId: user.id,
+						gameId: igdbId,
+					});
+					const synced = await findSyncedGameReviewForPatron({
+						userId: user.id,
+						gameId: igdbId,
+					});
+					return {
+						ok: true,
+						inserted: false,
+						steamSync: synced?.steamSync ?? false,
+					};
 				}
 				const existing = await findReviewBySteamRecommendationId(
 					mapped.recommendationId,

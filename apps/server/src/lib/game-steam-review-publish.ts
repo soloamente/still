@@ -2,10 +2,51 @@ import { type ContentVisibility, db, profile, review } from "@still/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { makeId } from "./cuid";
 import { detectReviewLanguage } from "./detect-review-language";
-import { manualSteamReviewPublishPlan } from "./game-review-route";
+import {
+	manualSteamReviewPublishPlan,
+	reviewPatchWhenSteamReviewMissing,
+} from "./game-review-route";
 import { mapOwnSteamReview, type SteamReviewsPage } from "./game-steam-map";
 
 const STEAM_REVIEW_MISSED_NOTE = "Steam review was not brought over";
+
+/** Patron's synced review for one game (if any) — used when Steam drops the review. */
+export async function findSyncedGameReviewForPatron(input: {
+	userId: string;
+	gameId: number;
+}): Promise<{ id: string; steamSync: boolean; body: string } | null> {
+	const [row] = await db
+		.select({
+			id: review.id,
+			steamSync: review.steamSync,
+			body: review.body,
+		})
+		.from(review)
+		.where(
+			and(
+				eq(review.userId, input.userId),
+				eq(review.gameId, input.gameId),
+				eq(review.steamSync, true),
+				isNull(review.removedAt),
+			),
+		)
+		.limit(1);
+	return row ?? null;
+}
+
+export async function applySteamReviewDeletionForPatronGame(input: {
+	userId: string;
+	gameId: number;
+}): Promise<boolean> {
+	const existing = await findSyncedGameReviewForPatron(input);
+	if (!existing) return false;
+	const patch = reviewPatchWhenSteamReviewMissing();
+	await db
+		.update(review)
+		.set({ steamSync: patch.steamSync })
+		.where(eq(review.id, existing.id));
+	return true;
+}
 
 export async function findReviewBySteamRecommendationId(
 	recommendationId: string,
@@ -134,6 +175,10 @@ export async function publishSteamReviewAfterGameLog(input: {
 		return { note: STEAM_REVIEW_MISSED_NOTE };
 	}
 	if (!mapped) {
+		await applySteamReviewDeletionForPatronGame({
+			userId: input.userId,
+			gameId: input.gameId,
+		});
 		return { note: null };
 	}
 	await upsertPatronGameReviewFromSteam({

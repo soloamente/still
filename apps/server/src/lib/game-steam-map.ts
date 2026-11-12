@@ -105,6 +105,36 @@ export function mapOwnSteamReview(
 	return null;
 }
 
+/** Normalize a patron direct-review JSON object into the store review page shape. */
+export function steamPatronRecommendedJsonToPage(
+	payload: Record<string, unknown>,
+): SteamReviewsPage | null {
+	const recommendationRaw =
+		payload.recommendationid ?? payload.recommendation_id ?? payload.id;
+	const reviewRaw = payload.review ?? payload.review_text ?? payload.text;
+	const author =
+		payload.author && typeof payload.author === "object"
+			? (payload.author as Record<string, unknown>)
+			: null;
+	const authorSteamId = author?.steamid ?? author?.steam_id ?? payload.steamid;
+	if (
+		recommendationRaw == null ||
+		typeof reviewRaw !== "string" ||
+		authorSteamId == null
+	) {
+		return null;
+	}
+	return {
+		reviews: [
+			{
+				recommendationid: String(recommendationRaw),
+				review: reviewRaw,
+				author: { steamid: String(authorSteamId) },
+			},
+		],
+	};
+}
+
 export function resolveGameTrailerUrl(
 	steamPayload: Pick<SteamAppDetailsPayload, "movies">,
 	igdbVideoId: string | null,

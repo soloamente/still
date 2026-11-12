@@ -52,8 +52,7 @@ import { ensureMovieCached } from "../lib/ensure-movie-cached";
 import { syncFavoritesListForUserTitle } from "../lib/favorites-list-sync";
 import { filterGameLogsByStatus } from "../lib/game-library";
 import { upsertPatronGameLogDb } from "../lib/game-patron-library-db";
-import { fetchSteamReviewsForApp } from "../lib/game-steam-fetch";
-import { mapOwnSteamReview } from "../lib/game-steam-map";
+import { fetchPatronSteamReviewForApp } from "../lib/game-steam-fetch";
 import { publishSteamReviewAfterGameLog } from "../lib/game-steam-review-publish";
 import { invalidateCommunityStatsForDiaryLog } from "../lib/listing-community-stats-cache";
 import {
@@ -299,8 +298,10 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 							.where(eq(game.igdbId, body.gameId))
 							.limit(1);
 						if (gameRow?.steamAppId == null) return null;
-						const page = await fetchSteamReviewsForApp(gameRow.steamAppId);
-						return mapOwnSteamReview(page, conn.steamId);
+						return fetchPatronSteamReviewForApp(
+							conn.steamId,
+							gameRow.steamAppId,
+						);
 					},
 				});
 
