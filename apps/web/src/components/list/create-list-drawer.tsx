@@ -20,7 +20,7 @@ import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 type CreateListDrawerArgs = Pick<
 	CreateListSheetProps,
-	"media" | "movieId" | "movieTitle" | "onCreated"
+	"media" | "movieId" | "movieTitle" | "listKind" | "onCreated"
 >;
 
 type Store = {
@@ -71,6 +71,7 @@ export function CreateListDrawerRoot() {
 				<CreateListDrawerPanel
 					active={isOpen}
 					seedMedia={seedMedia}
+					listKind={args?.listKind}
 					onClose={close}
 					onCreated={args?.onCreated}
 				/>
@@ -86,11 +87,13 @@ export function CreateListDrawerRoot() {
 function CreateListDrawerPanel({
 	active,
 	seedMedia,
+	listKind,
 	onClose,
 	onCreated,
 }: {
 	active: boolean;
 	seedMedia: AddToListMedia | null;
+	listKind?: "movies" | "games";
 	onClose: () => void;
 	onCreated?: (listId: string) => void;
 }) {
@@ -102,6 +105,7 @@ function CreateListDrawerPanel({
 			if (!open) onClose();
 		},
 		seedMedia,
+		listKind,
 		onCreated,
 	});
 

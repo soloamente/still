@@ -6,6 +6,7 @@ import {
 	log,
 	movie,
 	normalizeTvLogScopeForInsert,
+	patronSteamConnection,
 	profile,
 	tv,
 	user,
@@ -50,12 +51,10 @@ import { fetchDiaryWatchPeriods } from "../lib/diary-watch-periods";
 import { ensureMovieCached } from "../lib/ensure-movie-cached";
 import { syncFavoritesListForUserTitle } from "../lib/favorites-list-sync";
 import { filterGameLogsByStatus } from "../lib/game-library";
-import { resolveSteamPublishOnGameLog } from "../lib/game-patron-library";
 import { upsertPatronGameLogDb } from "../lib/game-patron-library-db";
-import {
-	insertGameReviewFromSteam,
-	loadStoredSteamRecommendationIds,
-} from "../lib/game-steam-review-publish";
+import { fetchSteamReviewsForApp } from "../lib/game-steam-fetch";
+import { mapOwnSteamReview } from "../lib/game-steam-map";
+import { publishSteamReviewAfterGameLog } from "../lib/game-steam-review-publish";
 import { invalidateCommunityStatsForDiaryLog } from "../lib/listing-community-stats-cache";
 import {
 	LOG_CATEGORY_KEYS,
@@ -280,32 +279,30 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 				}
 
 				const prefs = await loadPatronPreferences(user.id);
-				const existingRecommendationIds =
-					await loadStoredSteamRecommendationIds();
-				const steam = await resolveSteamPublishOnGameLog({
-					publishReviewOnLog: readPublishReviewOnLog(prefs),
-					steamReachable: true,
-					loadSteamReview: () => null,
-					existingRecommendationIds,
-					saveLog: () => {
-						/* persisted above */
+				const publishReviewOnLog = readPublishReviewOnLog(prefs);
+				const steam = await publishSteamReviewAfterGameLog({
+					userId: user.id,
+					gameId: body.gameId,
+					publishReviewOnLog,
+					visibility,
+					fetchMappedReview: async () => {
+						if (!publishReviewOnLog) return null;
+						const [conn] = await db
+							.select({ steamId: patronSteamConnection.steamId })
+							.from(patronSteamConnection)
+							.where(eq(patronSteamConnection.userId, user.id))
+							.limit(1);
+						if (!conn) return null;
+						const [gameRow] = await db
+							.select({ steamAppId: game.steamAppId })
+							.from(game)
+							.where(eq(game.igdbId, body.gameId))
+							.limit(1);
+						if (gameRow?.steamAppId == null) return null;
+						const page = await fetchSteamReviewsForApp(gameRow.steamAppId);
+						return mapOwnSteamReview(page, conn.steamId);
 					},
 				});
-				if (
-					steam.insertReview &&
-					steam.body &&
-					steam.recommendationId &&
-					steam.steamSync
-				) {
-					await insertGameReviewFromSteam({
-						userId: user.id,
-						gameId: body.gameId,
-						body: steam.body,
-						recommendationId: steam.recommendationId,
-						steamSync: true,
-						visibility,
-					});
-				}
 
 				const [row] = await db
 					.select()

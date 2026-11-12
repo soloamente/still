@@ -36,6 +36,7 @@ export function CreateListDialog({
 	media,
 	movieId,
 	movieTitle,
+	listKind,
 	onCreated,
 }: CreateListDialogProps) {
 	const [mounted, setMounted] = useState(false);
@@ -56,6 +57,7 @@ export function CreateListDialog({
 			media={media}
 			movieId={movieId}
 			movieTitle={movieTitle}
+			listKind={listKind}
 			onCreated={onCreated}
 		/>
 	);
@@ -67,6 +69,7 @@ function CreateListDesktopDialog({
 	media,
 	movieId,
 	movieTitle,
+	listKind,
 	onCreated,
 }: CreateListSheetProps) {
 	const seedMedia = resolveCreateListSeedMedia(media, movieId, movieTitle);
@@ -77,6 +80,7 @@ function CreateListDesktopDialog({
 		open,
 		onOpenChange,
 		seedMedia,
+		listKind,
 		onCreated,
 	});
 	const { handleClose } = form;

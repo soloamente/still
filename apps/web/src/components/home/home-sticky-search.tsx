@@ -53,6 +53,7 @@ import {
 	useCatalogSearchDialog,
 } from "@/lib/catalog-search-dialog-store";
 import { CatalogSearchTooltipPortalProvider } from "@/lib/catalog-search-tooltip-portal";
+import { isGamesRoute } from "@/lib/games-nav";
 import { parseHomeBrowseSurface } from "@/lib/home-browse-surface";
 import {
 	committedCatalogueSearchNeedsTagMetadata,
@@ -245,6 +246,7 @@ export function CatalogSearchDialogRoot({
 	const reduceMotion = useReducedMotion();
 	const softwareGpu = useSoftwareGpuRendering();
 	const browseSurface = parseHomeBrowseSurface(searchParams.get("browse"));
+	const onGamesRoute = isGamesRoute(pathname ?? "");
 
 	useEffect(() => {
 		setPortalReady(true);
@@ -340,7 +342,8 @@ export function CatalogSearchDialogRoot({
 					setFreeText("");
 				}
 				setSearchListingKind(
-					seed?.listingKind ?? (browseSurface === "tv" ? "tv" : "movie"),
+					seed?.listingKind ??
+						(onGamesRoute ? "game" : browseSurface === "tv" ? "tv" : "movie"),
 				);
 				setPanelLayout({
 					...layout,
@@ -359,7 +362,7 @@ export function CatalogSearchDialogRoot({
 				});
 			}
 		},
-		[browseSurface, reduceMotion, searchParams],
+		[browseSurface, onGamesRoute, reduceMotion, searchParams],
 	);
 
 	useEffect(() => {
@@ -409,7 +412,11 @@ export function CatalogSearchDialogRoot({
 	const handlePreviewPick = useCallback(
 		(item: SearchDialogBrowsePreviewItem) => {
 			pendingNavigationRef.current =
-				item.listingKind === "tv" ? `/tv/${item.id}` : `/movies/${item.id}`;
+				item.listingKind === "tv"
+					? `/tv/${item.id}`
+					: item.listingKind === "game"
+						? `/games/${item.id}`
+						: `/movies/${item.id}`;
 			beginClose();
 		},
 		[beginClose],
@@ -441,8 +448,15 @@ export function CatalogSearchDialogRoot({
 		Boolean(committedLobbySearchRaw) &&
 		browseSurface !== "community" &&
 		isHomeCatalogueSearchActive(searchParams, committedLobbyBrowse);
+	const gamesEmptySuggestions =
+		onGamesRoute && browsePreviewEnabled && isEmptyDraft;
 	const { items: browsePreviewItems, loading: browsePreviewLoading } =
-		useSearchDialogBrowsePreview(browseCategory, null, browsePreviewEnabled);
+		useSearchDialogBrowsePreview(
+			browseCategory,
+			null,
+			browsePreviewEnabled,
+			gamesEmptySuggestions,
+		);
 	/** Tab chip (`effectiveListingKind`) drives people fetch — not `browseCategory` alone. */
 	const searchDialogPopularPeopleMedia =
 		effectiveListingKind === "tv"

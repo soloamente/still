@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import {
+	fetchGamesSearch,
 	fetchMoviesDiscover,
 	fetchMoviesPopular,
 	fetchTvDiscover,
@@ -17,7 +18,7 @@ export type SearchDialogBrowsePreviewItem = {
 	id: number;
 	title: string;
 	posterUrl: string | null;
-	listingKind: "movie" | "tv";
+	listingKind: "movie" | "tv" | "game";
 };
 
 /** Horizontal poster rail shows more than the old 2×2 browse column. */
@@ -67,11 +68,35 @@ function mapTmdbSheetRows(
 	);
 }
 
+async function fetchGamesBrowsePreview(
+	signal: AbortSignal,
+): Promise<SearchDialogBrowsePreviewItem[]> {
+	const res = await fetchGamesSearch("", { signal, limit: PREVIEW_LIMIT });
+	if (res.error || signal.aborted) return [];
+	const payload = res.data as {
+		results?: Array<{
+			igdbId: number;
+			title: string;
+			coverUrl: string | null;
+		}>;
+	} | null;
+	return (payload?.results ?? []).map((row) => ({
+		id: row.igdbId,
+		title: row.title,
+		posterUrl: row.coverUrl,
+		listingKind: "game" as const,
+	}));
+}
+
 async function fetchBrowsePreview(
 	category: SearchDialogBrowseCategory,
 	studioCompanyId: number | null,
 	signal: AbortSignal,
+	preferGames: boolean,
 ): Promise<SearchDialogBrowsePreviewItem[]> {
+	if (preferGames) {
+		return fetchGamesBrowsePreview(signal);
+	}
 	switch (category) {
 		case "movies": {
 			if (studioCompanyId != null) {
@@ -129,6 +154,8 @@ export function useSearchDialogBrowsePreview(
 	category: SearchDialogBrowseCategory,
 	studioCompanyId: number | null,
 	enabled: boolean,
+	/** When true (e.g. patron opened search on `/games`), suggest local game titles. */
+	preferGames = false,
 ) {
 	const [items, setItems] = useState<SearchDialogBrowsePreviewItem[]>([]);
 	const [loading, setLoading] = useState(false);
@@ -145,7 +172,7 @@ export function useSearchDialogBrowsePreview(
 		const ctrl = new AbortController();
 		const companyId =
 			category === "movies" || category === "tv" ? studioCompanyId : null;
-		void fetchBrowsePreview(category, companyId, ctrl.signal)
+		void fetchBrowsePreview(category, companyId, ctrl.signal, preferGames)
 			.then((next) => {
 				if (!ctrl.signal.aborted) setItems(next);
 			})
@@ -156,7 +183,7 @@ export function useSearchDialogBrowsePreview(
 				if (!ctrl.signal.aborted) setLoading(false);
 			});
 		return () => ctrl.abort();
-	}, [category, studioCompanyId, enabled]);
+	}, [category, studioCompanyId, enabled, preferGames]);
 
 	return { items, loading };
 }

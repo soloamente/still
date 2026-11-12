@@ -1,19 +1,11 @@
 import { type ContentVisibility, db, profile, review } from "@still/db";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { makeId } from "./cuid";
 import { detectReviewLanguage } from "./detect-review-language";
 import { manualSteamReviewPublishPlan } from "./game-review-route";
 import { mapOwnSteamReview, type SteamReviewsPage } from "./game-steam-map";
 
-export async function loadStoredSteamRecommendationIds(): Promise<string[]> {
-	const rows = await db
-		.select({ steamRecommendationId: review.steamRecommendationId })
-		.from(review)
-		.where(isNotNull(review.steamRecommendationId));
-	return rows
-		.map((row) => row.steamRecommendationId)
-		.filter((id): id is string => id != null);
-}
+const STEAM_REVIEW_MISSED_NOTE = "Steam review was not brought over";
 
 export async function findReviewBySteamRecommendationId(
 	recommendationId: string,
@@ -81,6 +73,76 @@ export async function planManualSteamReviewPublish(
 		mapped,
 		existing,
 	});
+}
+
+/** Store or refresh the patron's Steam review — never flips `steamSync` on an existing row to false. */
+export async function upsertPatronGameReviewFromSteam(input: {
+	userId: string;
+	gameId: number;
+	mapped: { recommendationId: string; body: string };
+	visibility?: ContentVisibility;
+}): Promise<{ inserted: boolean; updatedBody: boolean }> {
+	const existing = await findReviewBySteamRecommendationId(
+		input.mapped.recommendationId,
+	);
+	if (existing) {
+		if (!existing.steamSync) {
+			return { inserted: false, updatedBody: false };
+		}
+		const bodyText = input.mapped.body.trim();
+		await db
+			.update(review)
+			.set({
+				body: bodyText,
+				sourceLanguage: detectReviewLanguage(bodyText),
+			})
+			.where(eq(review.id, existing.id));
+		return { inserted: false, updatedBody: true };
+	}
+	await insertGameReviewFromSteam({
+		userId: input.userId,
+		gameId: input.gameId,
+		body: input.mapped.body,
+		recommendationId: input.mapped.recommendationId,
+		steamSync: true,
+		visibility: input.visibility,
+	});
+	return { inserted: true, updatedBody: false };
+}
+
+/**
+ * When `publishReviewOnLog` is on, fetch the patron's own Steam text server-side
+ * and upsert it. Throws from `fetchMappedReview` yield the missed-review note.
+ */
+export async function publishSteamReviewAfterGameLog(input: {
+	userId: string;
+	gameId: number;
+	publishReviewOnLog: boolean;
+	visibility: ContentVisibility;
+	fetchMappedReview: () => Promise<{
+		recommendationId: string;
+		body: string;
+	} | null>;
+}): Promise<{ note: string | null }> {
+	if (!input.publishReviewOnLog) {
+		return { note: null };
+	}
+	let mapped: { recommendationId: string; body: string } | null;
+	try {
+		mapped = await input.fetchMappedReview();
+	} catch {
+		return { note: STEAM_REVIEW_MISSED_NOTE };
+	}
+	if (!mapped) {
+		return { note: null };
+	}
+	await upsertPatronGameReviewFromSteam({
+		userId: input.userId,
+		gameId: input.gameId,
+		mapped,
+		visibility: input.visibility,
+	});
+	return { note: null };
 }
 
 export async function listGameReviewsForGame(

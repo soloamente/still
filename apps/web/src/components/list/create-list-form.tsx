@@ -58,6 +58,8 @@ export type CreateListSheetProps = {
 	media?: AddToListMedia;
 	movieId?: number;
 	movieTitle?: string;
+	/** Lists lobby tab — new list defaults to this catalogue kind. */
+	listKind?: "movies" | "games";
 	onCreated?: (listId: string) => void;
 };
 
@@ -81,11 +83,13 @@ export function useCreateListForm({
 	open,
 	onOpenChange,
 	seedMedia,
+	listKind,
 	onCreated,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	seedMedia: AddToListMedia | null;
+	listKind?: "movies" | "games";
 	onCreated?: (listId: string) => void;
 }) {
 	const [title, setTitle] = useState("");
@@ -127,7 +131,11 @@ export function useCreateListForm({
 				description: description.trim() || undefined,
 				isPublic,
 				isRanked,
-				...(seedMedia ? { kind: addToListListKindQuery(seedMedia) } : {}),
+				...(seedMedia
+					? { kind: addToListListKindQuery(seedMedia) }
+					: listKind
+						? { kind: listKind }
+						: {}),
 			});
 			const created = res.data as { id?: string; title?: string } | null;
 			const listId = created?.id;

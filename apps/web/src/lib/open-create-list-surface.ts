@@ -10,7 +10,7 @@ export const CREATE_LIST_MOBILE_MQ = APP_MOBILE_VAUL_MQ;
 
 type RequestCreateListArgs = Pick<
 	CreateListSheetProps,
-	"media" | "movieId" | "movieTitle" | "onCreated"
+	"media" | "movieId" | "movieTitle" | "listKind" | "onCreated"
 >;
 
 /** @deprecated Use {@link shouldUseAppMobileVaul} */

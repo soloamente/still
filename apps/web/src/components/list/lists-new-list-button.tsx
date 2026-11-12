@@ -23,11 +23,13 @@ export const LISTS_NEW_LIST_BUTTON_CLASS =
 export function ListsNewListButton({
 	label = "New list",
 	mobileIconOnly = label === "New list",
+	listKind,
 	className,
 }: {
 	label?: string;
 	/** Toolbar chip — plus only below `sm`; empty-state CTAs keep full label. */
 	mobileIconOnly?: boolean;
+	listKind?: "movies" | "games";
 	className?: string;
 }) {
 	const router = useRouter();
@@ -40,7 +42,7 @@ export function ListsNewListButton({
 			openGuestAccountDialog();
 			return;
 		}
-		requestCreateList({ onCreated: () => router.refresh() }, () =>
+		requestCreateList({ onCreated: () => router.refresh(), listKind }, () =>
 			setDesktopOpen(true),
 		);
 	}
@@ -75,6 +77,7 @@ export function ListsNewListButton({
 				<CreateListDialog
 					open={desktopOpen}
 					onOpenChange={setDesktopOpen}
+					listKind={listKind}
 					onCreated={() => router.refresh()}
 				/>
 			) : null}

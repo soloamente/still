@@ -110,6 +110,7 @@ export default async function ListsPage({
 	const lobbyRows = sortListsLobbyRows(kindRows, lobbyOrder);
 	const seeds = lobbyRows.map(listBoardRowToLobbySeed);
 	const hasRows = seeds.length > 0;
+	const hasAnyLists = raw.length > 0;
 
 	return (
 		<div className="flex flex-1 flex-col overflow-visible bg-background">
@@ -123,7 +124,7 @@ export default async function ListsPage({
 					"overflow-visible",
 				)}
 			>
-				{hasRows ? (
+				{hasAnyLists ? (
 					<div className="flex shrink-0 items-center justify-between gap-2">
 						<Suspense fallback={<LobbyCatalogChipFallback />}>
 							<ListsCatalogOrderChips />
@@ -132,7 +133,7 @@ export default async function ListsPage({
 							<Suspense fallback={<LobbyCatalogChipFallback />}>
 								<ListsCatalogKindChips />
 							</Suspense>
-							<ListsNewListButton />
+							<ListsNewListButton listKind={lobbyKind} />
 						</div>
 					</div>
 				) : null}

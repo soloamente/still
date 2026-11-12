@@ -83,6 +83,7 @@ import {
 	emailVerificationRequiredBody,
 } from "../lib/require-verified-email";
 import { routeBody } from "../lib/route-body";
+import { buildListSearchHit } from "../lib/search-catalog-results";
 import { logMediaKey } from "../lib/sense-taste-overlap";
 import { ensureTvCached } from "../lib/tv-cache";
 
@@ -254,7 +255,16 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				)
 				.orderBy(desc(list.updatedAt))
 				.limit(limit);
-			return withCoverPosterPaths(rows);
+			const enriched = await withCoverPosterPaths(rows);
+			return enriched.map((row) => {
+				const hit = buildListSearchHit({
+					id: row.id,
+					title: row.title,
+					kind: row.kind,
+					coverUrl: row.coverImageUrl ?? null,
+				});
+				return { ...row, kind: hit.kind, href: hit.href };
+			});
 		},
 		{
 			query: t.Object({
