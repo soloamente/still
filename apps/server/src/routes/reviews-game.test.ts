@@ -7,6 +7,7 @@ import {
 	reviewPatchFieldsOnBodyEdit,
 	reviewPatchWhenSteamReviewMissing,
 } from "../lib/game-review-route";
+import { parsePatronSteamRecommendedHttpBody } from "../lib/game-steam-fetch";
 
 describe("game reviews — validation", () => {
 	test("a review with both movieId and gameId is rejected", () => {
@@ -52,6 +53,19 @@ describe("game reviews — Steam sync", () => {
 	});
 
 	test("a missing Steam review calls reviewSyncAfterSteamDeletion and leaves the body", () => {
+		expect(reviewPatchWhenSteamReviewMissing()).toEqual({
+			steamSync: false,
+			keepSenseCopy: true,
+		});
+	});
+
+	test("confirmed empty Steam lookup turns steamSync off and keeps Sense body", () => {
+		expect(
+			parsePatronSteamRecommendedHttpBody(
+				JSON.stringify({ success: 1, reviews: [] }),
+				"9",
+			).kind,
+		).toBe("none");
 		expect(reviewPatchWhenSteamReviewMissing()).toEqual({
 			steamSync: false,
 			keepSenseCopy: true,

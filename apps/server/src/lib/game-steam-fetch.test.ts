@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import {
+	fetchPatronSteamReviewForApp,
 	fetchSteamAppDetails,
 	parsePatronSteamRecommendedHttpBody,
 } from "./game-steam-fetch";
@@ -35,16 +36,51 @@ describe("parsePatronSteamRecommendedHttpBody", () => {
 				}),
 				"9",
 			).kind,
-		).toBe("none");
+		).toBe("unusable");
 	});
 
-	test("treats HTML without review text as no review", () => {
+	test("HTML and unclear JSON are unusable (Steam-down path)", () => {
 		expect(
 			parsePatronSteamRecommendedHttpBody(
 				"<html><title>Steam Community :: Patron</title></html>",
 				"9",
 			).kind,
+		).toBe("unusable");
+		expect(
+			parsePatronSteamRecommendedHttpBody("not json at all", "9").kind,
+		).toBe("unusable");
+		expect(
+			parsePatronSteamRecommendedHttpBody("{not-valid-json", "9").kind,
+		).toBe("unusable");
+		expect(
+			parsePatronSteamRecommendedHttpBody(
+				JSON.stringify({ success: 1, title: "mystery" }),
+				"9",
+			).kind,
+		).toBe("unusable");
+	});
+
+	test("explicit empty patron review JSON is no review", () => {
+		expect(
+			parsePatronSteamRecommendedHttpBody(JSON.stringify({ success: 0 }), "9")
+				.kind,
 		).toBe("none");
+		expect(
+			parsePatronSteamRecommendedHttpBody(
+				JSON.stringify({ success: 1, reviews: [] }),
+				"9",
+			).kind,
+		).toBe("none");
+	});
+});
+
+describe("fetchPatronSteamReviewForApp", () => {
+	test("throws when Steam returns HTML instead of JSON", async () => {
+		globalThis.fetch = () =>
+			Promise.resolve(new Response("<html></html>", { status: 200 }));
+		await expect(fetchPatronSteamReviewForApp("9", 570)).rejects.toThrow(
+			"unusable",
+		);
 	});
 });
 
