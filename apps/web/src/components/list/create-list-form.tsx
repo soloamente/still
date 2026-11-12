@@ -27,6 +27,7 @@ import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressab
 import {
 	type AddToListMedia,
 	addToListItemPostBody,
+	addToListListKindQuery,
 } from "@/lib/add-to-list-media";
 import { api } from "@/lib/api";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
@@ -126,6 +127,7 @@ export function useCreateListForm({
 				description: description.trim() || undefined,
 				isPublic,
 				isRanked,
+				...(seedMedia ? { kind: addToListListKindQuery(seedMedia) } : {}),
 			});
 			const created = res.data as { id?: string; title?: string } | null;
 			const listId = created?.id;

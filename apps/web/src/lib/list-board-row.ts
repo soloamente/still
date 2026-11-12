@@ -16,6 +16,8 @@ export interface ListBoardRow {
 	coverMovieId?: number | null;
 	updatedAt: string;
 	isPublic: boolean;
+	/** `movies` (default) or `games` catalogue slice. */
+	kind?: "movies" | "games";
 	/** `favorites` = auto-synced from diary hearts; hidden from add-to-list picker. */
 	systemKind?: string | null;
 	/** Present on `GET /api/lists/me?movieId=` or `?tvId=` — title already on list. */
@@ -66,6 +68,7 @@ export function toListBoardRow(raw: unknown): ListBoardRow {
 		coverMovieId: typeof r.coverMovieId === "number" ? r.coverMovieId : null,
 		updatedAt: String(r.updatedAt ?? ""),
 		isPublic: Boolean(r.isPublic ?? true),
+		kind: r.kind === "games" ? "games" : "movies",
 		systemKind:
 			typeof r.systemKind === "string"
 				? r.systemKind

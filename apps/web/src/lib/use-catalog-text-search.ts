@@ -6,7 +6,7 @@ import { fetchMoviesSearch, fetchTvSearch } from "@/lib/still-api-fetch";
 import { tmdbSetupHint } from "@/lib/tmdb-config";
 
 /** Which catalogue TMDb text search hits (movie vs TV). */
-export type CatalogTextSearchListingKind = "movie" | "tv";
+export type CatalogTextSearchListingKind = "movie" | "tv" | "game";
 
 /** Normalized row from `/api/movies/search` or `/api/tv/search` (server maps TV `name` → `title`). */
 export type CatalogTextSearchHit = {

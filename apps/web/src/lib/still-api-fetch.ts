@@ -93,6 +93,30 @@ async function finishStillApiPagedGet(
 	};
 }
 
+/** Local game catalogue search — `GET /api/games/search` (title + cover, not TMDb films). */
+export async function fetchGamesSearch(
+	qRaw: string,
+	init?: Pick<RequestInit, "signal"> & { limit?: number },
+) {
+	const url = new URL("/api/games/search", stillApiOrigin());
+	const q = qRaw.trim();
+	if (q) url.searchParams.set("q", q);
+	const limit = init?.limit;
+	if (limit !== undefined && Number.isFinite(limit) && limit > 0) {
+		url.searchParams.set("limit", String(Math.floor(limit)));
+	}
+	const response = await fetch(url, {
+		credentials: "include",
+		signal: init?.signal,
+	});
+	const data = (await response.json()) as unknown;
+	return {
+		data: response.ok ? data : null,
+		error: response.ok ? null : { status: response.status, raw: data },
+		response,
+	};
+}
+
 export async function fetchMoviesSearch(
 	qRaw: string,
 	init?: Pick<RequestInit, "signal"> & {
@@ -1037,8 +1061,9 @@ export async function fetchMyLogsForTv(
 }
 
 export type FetchListsMeMedia =
-	| { listingKind: "movie"; tmdbId: number }
-	| { listingKind: "tv"; tmdbId: number };
+	| { listingKind: "movie"; tmdbId: number; listKind?: "movies" | "games" }
+	| { listingKind: "tv"; tmdbId: number; listKind?: "movies" | "games" }
+	| { listingKind: "game"; gameId: number; listKind?: "games" };
 
 /** Patron lists — optional media query adds `containsTitle` per row for add-to-list UI. */
 export async function fetchListsMe(
@@ -1050,6 +1075,13 @@ export async function fetchListsMe(
 		url.searchParams.set("movieId", String(media.tmdbId));
 	} else if (media?.listingKind === "tv" && Number.isFinite(media.tmdbId)) {
 		url.searchParams.set("tvId", String(media.tmdbId));
+	} else if (media?.listingKind === "game" && Number.isFinite(media.gameId)) {
+		url.searchParams.set("gameId", String(media.gameId));
+	}
+	if (media?.listKind) {
+		url.searchParams.set("kind", media.listKind);
+	} else if (media?.listingKind === "game") {
+		url.searchParams.set("kind", "games");
 	}
 	const response = await fetch(url, {
 		credentials: "include",

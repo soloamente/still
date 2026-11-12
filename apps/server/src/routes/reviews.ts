@@ -36,6 +36,12 @@ import { reviewEngagementOrderSql } from "../lib/creator-recognition";
 import { makeId } from "../lib/cuid";
 import { detectReviewLanguage } from "../lib/detect-language";
 import {
+	resolveReviewBodyAfterSteamRefresh,
+	reviewListingIdError,
+	reviewPatchFieldsOnBodyEdit,
+	reviewPatchWhenSteamReviewMissing,
+} from "../lib/game-review-route";
+import {
 	areUsersMutualFollows,
 	deliverNotification,
 } from "../lib/notification-delivery";
@@ -105,7 +111,8 @@ const reviewRatingSchema = t.Optional(
 const REVIEW_TRANSLATION_CACHE_TTL_SEC = 24 * 60 * 60;
 
 type CreateReviewBody = {
-	movieId: number;
+	movieId?: number;
+	gameId?: number;
 	logId?: string;
 	title?: string;
 	body: string;
@@ -152,10 +159,13 @@ export const reviewsRoute = new Elysia({
 			if (!hit(`reviews:create:${user.id}`, { limit: 12, windowMs: 60_000 }).ok)
 				return status(429, "Slow down");
 			const body = routeBody<CreateReviewBody>(rawBody);
+			const listingError = reviewListingIdError(body.movieId, body.gameId);
+			if (listingError) return status(400, listingError);
+			const isGameReview = body.gameId != null;
 			let logId = body.logId ?? null;
 			let rating = body.rating ?? null;
 
-			if (rating == null) {
+			if (rating == null && !isGameReview) {
 				if (logId) {
 					const [linkedLog] = await db
 						.select({ rating: log.rating })
@@ -197,7 +207,7 @@ export const reviewsRoute = new Elysia({
 			}
 
 			const stillSlideKey = body.stillSlideKey ?? null;
-			if (stillSlideKey) {
+			if (stillSlideKey && body.movieId != null) {
 				const valid = await assertValidReviewStillSlideKey(
 					body.movieId,
 					stillSlideKey,
@@ -232,7 +242,8 @@ export const reviewsRoute = new Elysia({
 				.values({
 					id,
 					userId: user.id,
-					movieId: body.movieId,
+					movieId: isGameReview ? null : (body.movieId ?? null),
+					gameId: isGameReview ? body.gameId! : null,
 					logId,
 					title: body.title ?? null,
 					body: bodyText,
@@ -240,40 +251,45 @@ export const reviewsRoute = new Elysia({
 					containsSpoilers: body.containsSpoilers ?? false,
 					visibility,
 					rating,
-					stillSlideKey,
+					stillSlideKey: isGameReview ? null : stillSlideKey,
 				})
 				.returning();
 			await db.insert(eventLog).values({
 				id: makeId("evt"),
 				userId: user.id,
 				kind: "review.created",
-				payload: { reviewId: id, movieId: body.movieId },
+				payload: isGameReview
+					? { reviewId: id, gameId: body.gameId }
+					: { reviewId: id, movieId: body.movieId },
 			});
 
-			const [actorProfile] = await db
-				.select({ displayName: profile.displayName })
-				.from(profile)
-				.where(eq(profile.userId, user.id))
-				.limit(1);
-			const [movieRow] = await db
-				.select({ title: movie.title })
-				.from(movie)
-				.where(eq(movie.tmdbId, body.movieId))
-				.limit(1);
-			await notifyPatronMentionsInContent({
-				body: bodyText,
-				actorUserId: user.id,
-				actorDisplayName: actorProfile?.displayName ?? user.name ?? "Someone",
-				reviewId: id,
-				movieId: body.movieId,
-				listingTitle: movieRow?.title ?? null,
-			});
+			if (!isGameReview && body.movieId != null) {
+				const [actorProfile] = await db
+					.select({ displayName: profile.displayName })
+					.from(profile)
+					.where(eq(profile.userId, user.id))
+					.limit(1);
+				const [movieRow] = await db
+					.select({ title: movie.title })
+					.from(movie)
+					.where(eq(movie.tmdbId, body.movieId))
+					.limit(1);
+				await notifyPatronMentionsInContent({
+					body: bodyText,
+					actorUserId: user.id,
+					actorDisplayName: actorProfile?.displayName ?? user.name ?? "Someone",
+					reviewId: id,
+					movieId: body.movieId,
+					listingTitle: movieRow?.title ?? null,
+				});
+			}
 
 			return row;
 		},
 		{
 			body: t.Object({
-				movieId: t.Number(),
+				movieId: t.Optional(t.Number()),
+				gameId: t.Optional(t.Number()),
 				logId: t.Optional(t.String()),
 				title: t.Optional(t.String({ maxLength: 200 })),
 				body: t.String({ maxLength: 20_000 }),
@@ -611,13 +627,20 @@ export const reviewsRoute = new Elysia({
 					return status(400, "Review body too long");
 				}
 			}
-			if (body.stillSlideKey !== undefined && body.stillSlideKey !== null) {
+			if (
+				body.stillSlideKey !== undefined &&
+				body.stillSlideKey !== null &&
+				existing.movieId != null
+			) {
 				const valid = await assertValidReviewStillSlideKey(
 					existing.movieId,
 					body.stillSlideKey,
 				);
 				if (!valid) return status(400, "Invalid still");
 			}
+			const bodyChanged = nextBody !== null && nextBody !== existing.body;
+			const steamSyncPatch =
+				existing.gameId != null ? reviewPatchFieldsOnBodyEdit(bodyChanged) : {};
 			const [updated] = await db
 				.update(review)
 				.set({
@@ -636,6 +659,7 @@ export const reviewsRoute = new Elysia({
 						body.stillSlideKey !== undefined
 							? body.stillSlideKey
 							: existing.stillSlideKey,
+					...steamSyncPatch,
 				})
 				.where(eq(review.id, params.id))
 				.returning();
@@ -645,7 +669,6 @@ export const reviewsRoute = new Elysia({
 			// stale row is simply unreachable. Dropping them on a real text change
 			// (body or title) just keeps dead rows out of the table. Skipped for
 			// visibility/rating-only edits, which do not change what is translated.
-			const bodyChanged = nextBody !== null && nextBody !== existing.body;
 			const titleChanged =
 				body.title !== undefined && body.title !== existing.title;
 			if (bodyChanged || titleChanged) {

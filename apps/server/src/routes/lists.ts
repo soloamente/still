@@ -1,6 +1,8 @@
 import {
 	db,
 	eventLog,
+	game,
+	type ListKind,
 	list,
 	listItem,
 	movie,
@@ -55,6 +57,12 @@ import {
 	removeListCollaborator,
 } from "../lib/list-collaborators";
 import { withCoverPosterPaths } from "../lib/list-cover-posters";
+import {
+	assertListKindImmutable,
+	listItemKindFromAddBody,
+	resolveListKindOnCreate,
+	validateListItemForKind,
+} from "../lib/list-kind-route";
 import { fetchOwnerLogScoresForListItems } from "../lib/list-owner-log-scores";
 import {
 	LIST_DESCRIPTION_DISCOVERABILITY_MIN_CHARS,
@@ -80,6 +88,7 @@ import { ensureTvCached } from "../lib/tv-cache";
 
 type CreateListBody = {
 	title: string;
+	kind?: ListKind;
 	description?: string;
 	isRanked?: boolean;
 	isPublic?: boolean;
@@ -88,6 +97,7 @@ type CreateListBody = {
 
 type PatchListBody = {
 	title?: string;
+	kind?: ListKind;
 	description?: string;
 	isRanked?: boolean;
 	isPublic?: boolean;
@@ -100,6 +110,7 @@ type PatchListBody = {
 type AddListItemBody = {
 	movieId?: number;
 	tvId?: number;
+	gameId?: number;
 	position?: number;
 	note?: string;
 };
@@ -271,11 +282,17 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				(a, b) =>
 					new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
 			);
-			const enriched = await withCoverPosterPaths(libraryRows);
+			let enriched = await withCoverPosterPaths(libraryRows);
+			if (query.kind === "movies" || query.kind === "games") {
+				enriched = enriched.filter(
+					(row) => (row.kind ?? "movies") === query.kind,
+				);
+			}
 
 			const movieIdRaw = query.movieId?.trim();
 			const tvIdRaw = query.tvId?.trim();
-			if (!movieIdRaw && !tvIdRaw) return enriched;
+			const gameIdRaw = query.gameId?.trim();
+			if (!movieIdRaw && !tvIdRaw && !gameIdRaw) return enriched;
 
 			const movieId =
 				movieIdRaw && Number.isFinite(Number(movieIdRaw))
@@ -283,15 +300,26 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 					: null;
 			const tvId =
 				tvIdRaw && Number.isFinite(Number(tvIdRaw)) ? Number(tvIdRaw) : null;
-			if (movieId == null && tvId == null) return enriched;
-			if (movieId != null && tvId != null) return enriched;
+			const gameId =
+				gameIdRaw && Number.isFinite(Number(gameIdRaw))
+					? Number(gameIdRaw)
+					: null;
+			if (movieId == null && tvId == null && gameId == null) return enriched;
+			if (
+				[movieId != null, tvId != null, gameId != null].filter(Boolean).length >
+				1
+			) {
+				return enriched;
+			}
 
 			const titleInList =
 				movieId != null
 					? eq(listItem.movieId, movieId)
 					: tvId != null
 						? eq(listItem.tvId, tvId)
-						: null;
+						: gameId != null
+							? eq(listItem.gameId, gameId)
+							: null;
 			if (titleInList == null) return enriched;
 
 			const listIds = enriched.map((row) => row.id);
@@ -316,6 +344,9 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 			query: t.Object({
 				movieId: t.Optional(t.String()),
 				tvId: t.Optional(t.String()),
+				gameId: t.Optional(t.String()),
+				/** When set, only lists of this kind are returned (add-to-list on games). */
+				kind: t.Optional(t.Union([t.Literal("movies"), t.Literal("games")])),
 			}),
 		},
 	)
@@ -350,12 +381,14 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				}
 			}
 			const id = makeId("lst");
+			const kind = resolveListKindOnCreate(body.kind, null);
 			const [row] = await db
 				.insert(list)
 				.values({
 					id,
 					userId: user.id,
 					title: body.title,
+					kind,
 					description: body.description ?? null,
 					isRanked: body.isRanked ?? false,
 					isPublic: body.isPublic ?? true,
@@ -368,6 +401,7 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 		{
 			body: t.Object({
 				title: t.String({ minLength: 1, maxLength: 120 }),
+				kind: t.Optional(t.Union([t.Literal("movies"), t.Literal("games")])),
 				description: t.Optional(t.String({ maxLength: 4000 })),
 				isRanked: t.Optional(t.Boolean()),
 				isPublic: t.Optional(t.Boolean()),
@@ -445,10 +479,11 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				liked = Boolean(reactionRow);
 			}
 			const items = await db
-				.select({ item: listItem, movie, tv })
+				.select({ item: listItem, movie, tv, game })
 				.from(listItem)
 				.leftJoin(movie, eq(listItem.movieId, movie.tmdbId))
 				.leftJoin(tv, eq(listItem.tvId, tv.tmdbId))
+				.leftJoin(game, eq(listItem.gameId, game.igdbId))
 				.where(
 					and(
 						eq(listItem.listId, params.id),
@@ -557,6 +592,11 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				.limit(1);
 			if (!existing || existing.userId !== user.id)
 				return status(404, "Not found");
+			const kindError = assertListKindImmutable(
+				existing.kind ?? "movies",
+				body.kind,
+			);
+			if (kindError) return status(400, kindError);
 			if (body.isPublic === false && existing.isPublic) {
 				const entitlements = await loadPatronEntitlements(user.id);
 				if (!patronHasPlanFeature(entitlements, "private_lists")) {
@@ -677,6 +717,7 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 			params: t.Object({ id: t.String() }),
 			body: t.Object({
 				title: t.Optional(t.String({ minLength: 1, maxLength: 120 })),
+				kind: t.Optional(t.Union([t.Literal("movies"), t.Literal("games")])),
 				description: t.Optional(t.String({ maxLength: 4000 })),
 				isRanked: t.Optional(t.Boolean()),
 				isPublic: t.Optional(t.Boolean()),
@@ -852,13 +893,9 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 		async ({ params, body: rawBody, user, status }) => {
 			if (!user) return status(401, "Sign in");
 			const body = routeBody<AddListItemBody>(rawBody);
-			const movieId = body.movieId;
-			const tvId = body.tvId;
-			if (movieId != null && tvId != null) {
-				return status(400, "Send exactly one of movieId or tvId");
-			}
-			if (movieId == null && tvId == null) {
-				return status(400, "Send exactly one of movieId or tvId");
+			const itemKind = listItemKindFromAddBody(body);
+			if (itemKind == null) {
+				return status(400, "Send exactly one of movieId, tvId, or gameId");
 			}
 			const [parent] = await db
 				.select()
@@ -870,16 +907,43 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				return status(403, "Cannot edit this list");
 			if (isFavoritesSystemList(parent))
 				return status(403, "This list is synced from your favorites");
+			const kindError = validateListItemForKind(
+				parent.kind ?? "movies",
+				itemKind,
+			);
+			if (kindError) return status(400, kindError);
+			const movieId = body.movieId ?? null;
+			const tvId = body.tvId ?? null;
+			const gameId = body.gameId ?? null;
 			if (tvId != null) {
 				await ensureTvCached(tvId);
+			}
+			if (gameId != null) {
+				const [cached] = await db
+					.select({ igdbId: game.igdbId })
+					.from(game)
+					.where(eq(game.igdbId, gameId))
+					.limit(1);
+				if (!cached) return status(404, "Game not found");
+			}
+			if (gameId != null) {
+				const [existingDup] = await db
+					.select()
+					.from(listItem)
+					.where(
+						and(eq(listItem.listId, params.id), eq(listItem.gameId, gameId)),
+					)
+					.limit(1);
+				if (existingDup) return existingDup;
 			}
 			const [row] = await db
 				.insert(listItem)
 				.values({
 					id: makeId("lit"),
 					listId: params.id,
-					movieId: movieId ?? null,
-					tvId: tvId ?? null,
+					movieId,
+					tvId,
+					gameId,
 					position: body.position ?? parent.itemsCount,
 					note: body.note ?? null,
 					addedById: user.id,
@@ -894,6 +958,7 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 			body: t.Object({
 				movieId: t.Optional(t.Number()),
 				tvId: t.Optional(t.Number()),
+				gameId: t.Optional(t.Number()),
 				position: t.Optional(t.Integer()),
 				note: t.Optional(t.String({ maxLength: 500 })),
 			}),

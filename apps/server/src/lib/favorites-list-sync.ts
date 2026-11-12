@@ -93,6 +93,7 @@ export async function ensureFavoritesList(userId: string): Promise<string> {
 		id,
 		userId,
 		title: "Favorites",
+		kind: "movies",
 		slug: "favorites",
 		// No public blurb — title “Favorites” is enough; avoid second-person diary copy.
 		description: null,
@@ -110,6 +111,7 @@ export async function refreshListAggregates(listId: string): Promise<void> {
 		.select({
 			movieId: listItem.movieId,
 			tvId: listItem.tvId,
+			gameId: listItem.gameId,
 		})
 		.from(listItem)
 		.where(eq(listItem.listId, listId))
@@ -127,17 +129,19 @@ export async function refreshListAggregates(listId: string): Promise<void> {
 		.select({
 			movieItemsCount: sql<number>`count(*) filter (where ${listItem.movieId} is not null)::int`,
 			tvItemsCount: sql<number>`count(*) filter (where ${listItem.tvId} is not null)::int`,
+			gameItemsCount: sql<number>`count(*) filter (where ${listItem.gameId} is not null)::int`,
 		})
 		.from(listItem)
 		.where(eq(listItem.listId, listId));
 
 	const movieItemsCount = counts?.movieItemsCount ?? 0;
 	const tvItemsCount = counts?.tvItemsCount ?? 0;
+	const gameItemsCount = counts?.gameItemsCount ?? 0;
 
 	await db
 		.update(list)
 		.set({
-			itemsCount: movieItemsCount + tvItemsCount,
+			itemsCount: movieItemsCount + tvItemsCount + gameItemsCount,
 			movieItemsCount,
 			tvItemsCount,
 			coverMovieIds,

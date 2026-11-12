@@ -9,6 +9,7 @@ import {
 	LobbyStickyChromeFallback,
 } from "@/components/app/lobby-suspense-fallbacks";
 import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
+import { ListsCatalogKindChips } from "@/components/list/lists-catalog-kind-chips";
 import { ListsCatalogOrderChips } from "@/components/list/lists-catalog-order-chips";
 import { ListsLobbyCatalogue } from "@/components/list/lists-lobby-catalogue";
 import { ListsNewListButton } from "@/components/list/lists-new-list-button";
@@ -16,6 +17,10 @@ import { authServer } from "@/lib/auth-server";
 import type { MeProfile } from "@/lib/fetch-me-profile";
 import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-catalogue-layout";
 import { toListBoardRow } from "@/lib/list-board-row";
+import {
+	filterListsLobbyByKind,
+	parseListsLobbyKind,
+} from "@/lib/lists-lobby-kind";
 import {
 	listBoardRowToLobbySeed,
 	parseListsLobbyOrder,
@@ -31,10 +36,11 @@ export const dynamic = "force-dynamic";
 export default async function ListsPage({
 	searchParams,
 }: {
-	searchParams: Promise<{ order?: string }>;
+	searchParams: Promise<{ order?: string; kind?: string }>;
 }) {
 	const sp = await searchParams;
 	const lobbyOrder = parseListsLobbyOrder(sp.order);
+	const lobbyKind = parseListsLobbyKind(sp.kind);
 
 	const session = await authServer();
 
@@ -100,7 +106,8 @@ export default async function ListsPage({
 	const stickyUser = buildPatronNavUserOrNull(session, profileData);
 
 	const raw = ((mineRes.data as unknown[]) ?? []).map(toListBoardRow);
-	const lobbyRows = sortListsLobbyRows(raw, lobbyOrder);
+	const kindRows = filterListsLobbyByKind(raw, lobbyKind);
+	const lobbyRows = sortListsLobbyRows(kindRows, lobbyOrder);
 	const seeds = lobbyRows.map(listBoardRowToLobbySeed);
 	const hasRows = seeds.length > 0;
 
@@ -121,7 +128,10 @@ export default async function ListsPage({
 						<Suspense fallback={<LobbyCatalogChipFallback />}>
 							<ListsCatalogOrderChips />
 						</Suspense>
-						<div className="flex shrink-0 items-center">
+						<div className="flex shrink-0 items-center gap-2">
+							<Suspense fallback={<LobbyCatalogChipFallback />}>
+								<ListsCatalogKindChips />
+							</Suspense>
 							<ListsNewListButton />
 						</div>
 					</div>

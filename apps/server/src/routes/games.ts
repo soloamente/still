@@ -1,10 +1,19 @@
-import { db, game, log } from "@still/db";
+import {
+	db,
+	game,
+	list,
+	listItem,
+	log,
+	patronSteamConnection,
+	profile,
+} from "@still/db";
 import {
 	and,
 	asc,
 	desc,
 	eq,
 	gt,
+	ilike,
 	isNotNull,
 	isNull,
 	lte,
@@ -27,11 +36,20 @@ import {
 } from "../lib/game-price-cache";
 import { fetchSteamAppDetails } from "../lib/game-steam-fetch";
 import {
+	mapOwnSteamReview,
 	mapSteamAppDetails,
 	resolveGameTrailerUrl,
 	type SteamAppDetailsPayload,
+	type SteamReviewsPage,
 } from "../lib/game-steam-map";
+import {
+	insertGameReviewFromSteam,
+	planManualSteamReviewPublish,
+} from "../lib/game-steam-review-publish";
+import { withCoverPosterPaths } from "../lib/list-cover-posters";
 import { loadPatronPreferences } from "../lib/patron-preferences";
+import { routeBody } from "../lib/route-body";
+import { buildGameSearchHit } from "../lib/search-catalog-results";
 import { readCatalogWatchRegionPrefOrNull } from "../lib/watchlist-streaming-alerts";
 
 type IgdbGameFetchPayload = IgdbGamePayload & {
@@ -429,6 +447,59 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		},
 	)
 	.get(
+		"/search",
+		async ({ query }) => {
+			const q = (query.q ?? "").trim();
+			const limit = Math.min(Number(query.limit ?? 20), 40);
+			const rows = q
+				? await db
+						.select({
+							igdbId: game.igdbId,
+							title: game.title,
+							coverUrl: game.coverUrl,
+						})
+						.from(game)
+						.where(ilike(game.title, `%${q}%`))
+						.orderBy(desc(game.popularity))
+						.limit(limit)
+				: await db
+						.select({
+							igdbId: game.igdbId,
+							title: game.title,
+							coverUrl: game.coverUrl,
+						})
+						.from(game)
+						.orderBy(desc(game.popularity))
+						.limit(limit);
+			return { results: rows.map((row) => buildGameSearchHit(row)) };
+		},
+		{
+			query: t.Object({
+				q: t.Optional(t.String()),
+				limit: t.Optional(t.String()),
+			}),
+		},
+	)
+	.post(
+		"/steam/connect",
+		async ({ body: rawBody, user, status }) => {
+			if (!user) return status(401, "Sign in");
+			const body = routeBody<{ steamId: string }>(rawBody);
+			const steamId = body.steamId?.trim();
+			if (!steamId) return status(400, "steamId required");
+			// Patron-facing Steam link stores the public id only — never credentials.
+			await db
+				.insert(patronSteamConnection)
+				.values({ userId: user.id, steamId })
+				.onConflictDoUpdate({
+					target: patronSteamConnection.userId,
+					set: { steamId, connectedAt: new Date() },
+				});
+			return { ok: true, steamId };
+		},
+		{ body: t.Object({ steamId: t.String({ minLength: 1 }) }) },
+	)
+	.get(
 		"/:id",
 		async ({ params, user, status }) => {
 			const igdbId = Number.parseInt(params.id, 10);
@@ -541,4 +612,83 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			};
 		},
 		{ params: t.Object({ id: t.String() }) },
+	)
+	.get(
+		"/:id/lists",
+		async ({ params }) => {
+			const igdbId = Number.parseInt(params.id, 10);
+			if (!Number.isFinite(igdbId)) return [];
+			const rows = await db
+				.select({ list, ownerHandle: profile.handle })
+				.from(listItem)
+				.innerJoin(list, eq(listItem.listId, list.id))
+				.innerJoin(profile, eq(list.userId, profile.userId))
+				.where(
+					and(
+						eq(listItem.gameId, igdbId),
+						eq(list.kind, "games"),
+						eq(list.isPublic, true),
+						isNull(list.removedAt),
+					),
+				)
+				.orderBy(desc(list.likesCount), desc(list.updatedAt))
+				.limit(24);
+			return withCoverPosterPaths(
+				rows.map((r) => ({ ...r.list, ownerHandle: r.ownerHandle })),
+			);
+		},
+		{ params: t.Object({ id: t.String() }) },
+	)
+	.post(
+		"/:id/reviews/publish-steam",
+		async ({ params, body: rawBody, user, status }) => {
+			if (!user) return status(401, "Sign in");
+			const igdbId = Number.parseInt(params.id, 10);
+			if (!Number.isFinite(igdbId)) return status(404, "Not found");
+			const body = routeBody<{ reviews?: SteamReviewsPage }>(rawBody ?? {});
+			const [conn] = await db
+				.select({ steamId: patronSteamConnection.steamId })
+				.from(patronSteamConnection)
+				.where(eq(patronSteamConnection.userId, user.id))
+				.limit(1);
+			if (!conn) return status(400, "Connect Steam first");
+			const mapped =
+				body.reviews != null
+					? mapOwnSteamReview(body.reviews, conn.steamId)
+					: null;
+			const plan = await planManualSteamReviewPublish(mapped);
+			if (!plan?.shouldInsert) {
+				return {
+					ok: true,
+					inserted: false,
+					steamSync: plan?.steamSync ?? false,
+				};
+			}
+			await insertGameReviewFromSteam({
+				userId: user.id,
+				gameId: igdbId,
+				body: plan.body ?? "",
+				recommendationId: plan.recommendationId ?? "",
+				steamSync: plan.steamSync,
+			});
+			return { ok: true, inserted: true, steamSync: true };
+		},
+		{
+			params: t.Object({ id: t.String() }),
+			body: t.Optional(
+				t.Object({
+					reviews: t.Optional(
+						t.Object({
+							reviews: t.Array(
+								t.Object({
+									recommendationid: t.String(),
+									review: t.String(),
+									author: t.Object({ steamid: t.String() }),
+								}),
+							),
+						}),
+					),
+				}),
+			),
+		},
 	);

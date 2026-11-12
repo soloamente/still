@@ -101,7 +101,7 @@ export function deriveSearchState(tags: SearchTag[]) {
 	return {
 		studioId: studio?.id ?? null,
 		streamingProviderId: streaming?.id ?? null,
-		listingKind: (media?.listingKind ?? "movie") as "movie" | "tv",
+		listingKind: (media?.listingKind ?? "movie") as "movie" | "tv" | "game",
 		resultMode: lists ? ("lists" as const) : ("catalogue" as const),
 	};
 }

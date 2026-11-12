@@ -25,6 +25,7 @@ import {
 	type AddToListMedia,
 	addToListEntityLabel,
 	addToListItemPostBody,
+	addToListListKindQuery,
 } from "@/lib/add-to-list-media";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -77,10 +78,19 @@ export function AddToListControl({
 		const gen = ++fetchGen.current;
 		setListsLoading(true);
 		try {
-			const res = await fetchListsMe({
-				listingKind: media.listingKind,
-				tmdbId: media.tmdbId,
-			});
+			const res = await fetchListsMe(
+				media.listingKind === "game"
+					? {
+							listingKind: "game",
+							gameId: media.gameId,
+							listKind: "games",
+						}
+					: {
+							listingKind: media.listingKind,
+							tmdbId: media.tmdbId,
+							listKind: addToListListKindQuery(media),
+						},
+			);
 			if (gen !== fetchGen.current) return null;
 			const rows = ((res.data as unknown[]) ?? [])
 				.map(toListBoardRow)
@@ -94,7 +104,7 @@ export function AddToListControl({
 		} finally {
 			if (gen === fetchGen.current) setListsLoading(false);
 		}
-	}, [media.listingKind, media.tmdbId]);
+	}, [media]);
 
 	// Warm patron lists once the hero row is interactive (signed-in only).
 	useEffect(() => {

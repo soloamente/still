@@ -14,6 +14,7 @@ import {
 	type AddToListMedia,
 	addToListEntityLabel,
 	addToListItemPostBody,
+	addToListListKindQuery,
 } from "@/lib/add-to-list-media";
 import { api } from "@/lib/api";
 import { type ListBoardRow, toListBoardRow } from "@/lib/list-board-row";
@@ -42,10 +43,19 @@ export function useAddToListRadial(media: AddToListMedia) {
 		const gen = ++fetchGen.current;
 		setListsLoading(true);
 		try {
-			const res = await fetchListsMe({
-				listingKind: media.listingKind,
-				tmdbId: media.tmdbId,
-			});
+			const res = await fetchListsMe(
+				media.listingKind === "game"
+					? {
+							listingKind: "game",
+							gameId: media.gameId,
+							listKind: "games",
+						}
+					: {
+							listingKind: media.listingKind,
+							tmdbId: media.tmdbId,
+							listKind: addToListListKindQuery(media),
+						},
+			);
 			if (gen !== fetchGen.current) return null;
 			const rows = ((res.data as unknown[]) ?? [])
 				.map(toListBoardRow)
@@ -59,7 +69,7 @@ export function useAddToListRadial(media: AddToListMedia) {
 		} finally {
 			if (gen === fetchGen.current) setListsLoading(false);
 		}
-	}, [media.listingKind, media.tmdbId]);
+	}, [media]);
 
 	const handlePickerOpenChange = useCallback((next: boolean) => {
 		setPickerOpen(next);

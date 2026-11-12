@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 import { LobbyStickyChromeFallback } from "@/components/app/lobby-suspense-fallbacks";
 import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
+import type { MovieListForPageTab } from "@/components/movie/movie-detail-list-tile";
 import { authServer } from "@/lib/auth-server";
 import type { MeProfile } from "@/lib/fetch-me-profile";
 import { buildPatronNavUserOrNull } from "@/lib/patron-nav-user";
@@ -68,12 +69,29 @@ export default async function GameDetailPage({
 	}
 	if (!game) notFound();
 
+	const jar = await cookies();
+	let publicLists: MovieListForPageTab[] = [];
+	try {
+		const listsRes = await fetch(
+			`${stillApiOrigin()}/api/games/${igdbId}/lists`,
+			{
+				headers: { cookie: jar.toString() },
+				cache: "no-store",
+			},
+		);
+		if (listsRes.ok) {
+			publicLists = (await listsRes.json()) as MovieListForPageTab[];
+		}
+	} catch {
+		publicLists = [];
+	}
+
 	return (
 		<div className="flex flex-1 flex-col overflow-visible bg-background">
 			<Suspense fallback={<LobbyStickyChromeFallback />}>
 				<HomeStickyChrome user={stickyUser} />
 			</Suspense>
-			<GamesDetailView game={game} />
+			<GamesDetailView game={game} publicLists={publicLists} />
 		</div>
 	);
 }

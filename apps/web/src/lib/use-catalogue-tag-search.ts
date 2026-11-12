@@ -9,6 +9,7 @@ import {
 	type SearchTag,
 } from "@/lib/search-query-tags";
 import {
+	fetchGamesSearch,
 	fetchListsSearch,
 	fetchMoviesDiscover,
 	fetchMoviesSearch,
@@ -121,6 +122,33 @@ export function useCatalogueTagSearch(
 
 				setNeedsSignIn(false);
 				setListResults([]);
+
+				if (listingKind === "game") {
+					const res = await fetchGamesSearch(q, { signal: ctrl.signal });
+					if (ctrl.signal.aborted) return;
+					if (res.error) {
+						setCatalogueResults([]);
+						setCatalogueTotalResults(0);
+						setSetupHint(null);
+						return;
+					}
+					const payload = res.data as {
+						results?: Array<{
+							igdbId: number;
+							title: string;
+							coverUrl: string | null;
+						}>;
+					} | null;
+					const rows = (payload?.results ?? []).map((row) => ({
+						id: row.igdbId,
+						title: row.title,
+						poster_url: row.coverUrl,
+					}));
+					setSetupHint(null);
+					setCatalogueResults(rows);
+					setCatalogueTotalResults(rows.length);
+					return;
+				}
 
 				const plan = planCatalogueTagSearch({
 					q,

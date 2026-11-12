@@ -5,7 +5,9 @@ import Image from "next/image";
 import { useState } from "react";
 
 import { GameDetailPrimaryActions } from "@/components/games/game-detail-primary-actions";
+import { GameDetailPublicLists } from "@/components/games/game-detail-public-lists";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
+import type { MovieListForPageTab } from "@/components/movie/movie-detail-list-tile";
 import { DetailViewSegmentToolbar } from "@/components/ui/detail-view-segment-toolbar";
 import { formatLogRatingDisplay } from "@/lib/log-rating";
 
@@ -59,7 +61,13 @@ const TABS: { id: GameDetailTab; label: string }[] = [
 	{ id: "details", label: "Details" },
 ];
 
-export function GamesDetailView({ game }: { game: GameDetailPayload }) {
+export function GamesDetailView({
+	game,
+	publicLists = [],
+}: {
+	game: GameDetailPayload;
+	publicLists?: MovieListForPageTab[];
+}) {
 	const [tab, setTab] = useState<GameDetailTab>("about");
 
 	return (
@@ -215,20 +223,23 @@ export function GamesDetailView({ game }: { game: GameDetailPayload }) {
 				) : null}
 
 				{tab === "community" ? (
-					<div className="flex flex-col gap-2">
-						{game.community.ratingsCount > 0 &&
-						game.community.averageRating != null ? (
-							<p>
-								Community score{" "}
-								<span className="font-semibold">
-									{formatLogRatingDisplay(game.community.averageRating)}
-								</span>{" "}
-								from {game.community.ratingsCount} public rating
-								{game.community.ratingsCount === 1 ? "" : "s"}
-							</p>
-						) : (
-							<p className="text-muted-foreground">No public ratings yet.</p>
-						)}
+					<div className="flex flex-col gap-6">
+						<div className="flex flex-col gap-2">
+							{game.community.ratingsCount > 0 &&
+							game.community.averageRating != null ? (
+								<p>
+									Community score{" "}
+									<span className="font-semibold">
+										{formatLogRatingDisplay(game.community.averageRating)}
+									</span>{" "}
+									from {game.community.ratingsCount} public rating
+									{game.community.ratingsCount === 1 ? "" : "s"}
+								</p>
+							) : (
+								<p className="text-muted-foreground">No public ratings yet.</p>
+							)}
+						</div>
+						<GameDetailPublicLists lists={publicLists} />
 					</div>
 				) : null}
 

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
+import { AddToListControl } from "@/components/list/add-to-list-control";
 import { authClient } from "@/lib/auth-client";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
@@ -74,6 +75,10 @@ export function GameDetailPrimaryActions({ gameId }: { gameId: number }) {
 			>
 				Wishlist
 			</Button>
+			<AddToListControl
+				media={{ listingKind: "game", gameId }}
+				disabled={busy}
+			/>
 		</div>
 	);
 }

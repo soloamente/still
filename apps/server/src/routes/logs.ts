@@ -52,6 +52,10 @@ import { syncFavoritesListForUserTitle } from "../lib/favorites-list-sync";
 import { filterGameLogsByStatus } from "../lib/game-library";
 import { resolveSteamPublishOnGameLog } from "../lib/game-patron-library";
 import { upsertPatronGameLogDb } from "../lib/game-patron-library-db";
+import {
+	insertGameReviewFromSteam,
+	loadStoredSteamRecommendationIds,
+} from "../lib/game-steam-review-publish";
 import { invalidateCommunityStatsForDiaryLog } from "../lib/listing-community-stats-cache";
 import {
 	LOG_CATEGORY_KEYS,
@@ -276,15 +280,32 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 				}
 
 				const prefs = await loadPatronPreferences(user.id);
+				const existingRecommendationIds =
+					await loadStoredSteamRecommendationIds();
 				const steam = await resolveSteamPublishOnGameLog({
 					publishReviewOnLog: readPublishReviewOnLog(prefs),
 					steamReachable: true,
 					loadSteamReview: () => null,
-					existingRecommendationIds: [],
+					existingRecommendationIds,
 					saveLog: () => {
 						/* persisted above */
 					},
 				});
+				if (
+					steam.insertReview &&
+					steam.body &&
+					steam.recommendationId &&
+					steam.steamSync
+				) {
+					await insertGameReviewFromSteam({
+						userId: user.id,
+						gameId: body.gameId,
+						body: steam.body,
+						recommendationId: steam.recommendationId,
+						steamSync: true,
+						visibility,
+					});
+				}
 
 				const [row] = await db
 					.select()
