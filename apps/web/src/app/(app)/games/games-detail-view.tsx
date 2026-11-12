@@ -91,10 +91,7 @@ export function GamesDetailView({ game }: { game: GameDetailPayload }) {
 						<p className="text-muted-foreground text-sm">{game.year}</p>
 					) : null}
 					<div className="mt-3">
-						<GameDetailPrimaryActions
-							gameId={game.igdbId}
-							platforms={game.about.platforms}
-						/>
+						<GameDetailPrimaryActions gameId={game.igdbId} />
 					</div>
 				</div>
 			</div>

@@ -119,6 +119,45 @@ describe("applyPatronGameLog", () => {
 			}),
 		).toThrow(/platform/i);
 	});
+
+	test("insert with only gameId defaults playing and first platform", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(store, {
+			userId: "user_a",
+			gameId: 42,
+			visibility: "public",
+			platforms,
+		});
+		expect(store.getLog("user_a", 42)).toMatchObject({
+			gameStatus: "playing",
+			gamePlatform: "PC",
+		});
+	});
+
+	test("update with only gameId keeps finished status and stored platform", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(
+			store,
+			baseLogInput({
+				gameStatus: "finished",
+				gamePlatform: "PlayStation 5",
+				gameHours: 40,
+				rating: 95,
+			}),
+		);
+		applyPatronGameLog(store, {
+			userId: "user_a",
+			gameId: 42,
+			visibility: "public",
+			platforms,
+		});
+		expect(store.getLog("user_a", 42)).toMatchObject({
+			gameStatus: "finished",
+			gamePlatform: "PlayStation 5",
+			gameHours: 40,
+			rating: 95,
+		});
+	});
 });
 
 describe("applyPatronGameWishlist", () => {
