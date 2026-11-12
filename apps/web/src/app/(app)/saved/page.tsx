@@ -62,21 +62,20 @@ async function SavedWatchlistData({
 	providers: readonly number[];
 	watchMedia: SavedWatchMedia;
 }) {
-	const payload = await fetchMyWatchlistServer({ order, providers });
-	const seeds =
-		watchMedia === "all"
-			? payload.seeds
-			: payload.seeds.filter(
-					(row) => (row.listingKind ?? "movie") === watchMedia,
-				);
+	const payload = await fetchMyWatchlistServer({
+		order,
+		providers,
+		watchMedia,
+	});
 	return (
 		<WatchlistLobbyCatalogue
 			key={`${order}:${providers.join(",")}:${watchMedia}`}
 			order={order}
 			providers={providers}
-			seeds={seeds}
+			watchMedia={watchMedia}
+			seeds={payload.seeds}
 			totalPages={payload.totalPages}
-			totalResults={seeds.length}
+			totalResults={payload.totalResults}
 			needsRegion={payload.needsRegion}
 			region={payload.region}
 			failed={payload.failed}

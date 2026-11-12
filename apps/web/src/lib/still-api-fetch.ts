@@ -1551,6 +1551,7 @@ export async function fetchMyWatchlist(
 	opts: {
 		order: string;
 		providers?: readonly number[];
+		watchMedia?: "all" | "movie" | "tv";
 		signal?: AbortSignal;
 	},
 ): Promise<
@@ -1562,6 +1563,9 @@ export async function fetchMyWatchlist(
 	const providers = opts.providers ?? [];
 	if (providers.length > 0) {
 		url.searchParams.set("providers", formatWatchlistProviderQuery(providers));
+	}
+	if (opts.watchMedia && opts.watchMedia !== "all") {
+		url.searchParams.set("watchMedia", opts.watchMedia);
 	}
 	const response = await fetch(url, {
 		credentials: "include",

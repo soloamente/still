@@ -214,14 +214,10 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 
 			if (body.gameId != null) {
 				if (
-					!body.gameStatus ||
-					!body.gamePlatform ||
+					body.gamePlatform !== undefined &&
 					body.gamePlatform.trim().length === 0
 				) {
-					return status(
-						400,
-						"gameStatus and gamePlatform are required for game logs",
-					);
+					return status(400, "gamePlatform cannot be empty");
 				}
 
 				let visibility = body.visibility ?? null;
@@ -254,10 +250,16 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 					upsert = await upsertPatronGameLogDb({
 						userId: user.id,
 						gameId: body.gameId,
-						rating: body.rating ?? null,
-						gameStatus: body.gameStatus,
-						gameHours: body.gameHours ?? null,
-						gamePlatform: body.gamePlatform.trim(),
+						...(body.rating !== undefined ? { rating: body.rating } : {}),
+						...(body.gameStatus !== undefined
+							? { gameStatus: body.gameStatus }
+							: {}),
+						...(body.gameHours !== undefined
+							? { gameHours: body.gameHours }
+							: {}),
+						...(body.gamePlatform !== undefined
+							? { gamePlatform: body.gamePlatform.trim() }
+							: {}),
 						watchedAt,
 						visibility,
 					});

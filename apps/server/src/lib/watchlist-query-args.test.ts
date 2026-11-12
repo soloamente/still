@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	parseWatchlistLimit,
+	parseWatchlistListingMedia,
 	parseWatchlistOrder,
 	parseWatchlistPage,
 	WATCHLIST_DEFAULT_LIMIT,
@@ -10,6 +11,17 @@ import {
 	watchlistOffset,
 	watchlistTotalPages,
 } from "./watchlist-query-args";
+
+describe("parseWatchlistListingMedia", () => {
+	test("accepts movie and tv", () => {
+		expect(parseWatchlistListingMedia("movie")).toBe("movie");
+		expect(parseWatchlistListingMedia("tv")).toBe("tv");
+	});
+	test("defaults to all", () => {
+		expect(parseWatchlistListingMedia(undefined)).toBe("all");
+		expect(parseWatchlistListingMedia("nope")).toBe("all");
+	});
+});
 
 describe("parseWatchlistPage", () => {
 	test("defaults to 1 for missing / junk / sub-1 values", () => {

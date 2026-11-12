@@ -28,6 +28,16 @@ export function parseWatchlistLimit(raw: string | undefined): number {
 	return Math.min(Math.floor(n), WATCHLIST_MAX_LIMIT);
 }
 
+/** Movies · TV slice on Saved watchlist — default shows both. */
+export type WatchlistListingMedia = "all" | "movie" | "tv";
+
+export function parseWatchlistListingMedia(
+	raw: string | undefined,
+): WatchlistListingMedia {
+	if (raw === "movie" || raw === "tv") return raw;
+	return "all";
+}
+
 export function parseWatchlistOrder(raw: string | undefined): WatchlistOrder {
 	if (
 		raw === "tonight" ||

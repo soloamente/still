@@ -36,10 +36,13 @@ import {
 } from "../lib/watchlist-provider-filter";
 import {
 	parseWatchlistLimit,
+	parseWatchlistListingMedia,
 	parseWatchlistOrder,
 	parseWatchlistPage,
+	type WatchlistListingMedia,
 	watchlistLookaheadPageMeta,
 	watchlistOffset,
+	watchlistTotalPages,
 } from "../lib/watchlist-query-args";
 import {
 	readWatchlistRanked,
@@ -183,6 +186,23 @@ function toWatchlistRow(
  * log (hide-watched, Letterbox-shaped) and adult titles unless opted in.
  * As a SQL clause so LIMIT/OFFSET apply *after* filtering.
  */
+function watchlistListingMediaClause(
+	media: WatchlistListingMedia,
+): SQL | undefined {
+	if (media === "movie") return isNotNull(watchlistItem.movieId);
+	if (media === "tv") return isNotNull(watchlistItem.tvId);
+	return undefined;
+}
+
+function combineWatchlistWhere(
+	base: SQL | undefined,
+	extra: SQL | undefined,
+): SQL | undefined {
+	if (!base) return extra;
+	if (!extra) return base;
+	return and(base, extra);
+}
+
 function watchlistVisibleWhere(userId: string, showAdultContent: boolean) {
 	const notWatched = notExists(
 		db
@@ -386,6 +406,7 @@ export const watchlistRoute = new Elysia({
 			const limit = parseWatchlistLimit(query.limit);
 			const order = parseWatchlistOrder(query.order);
 			const providerIds = parseWatchlistProviderIds(query.providers);
+			const listingMedia = parseWatchlistListingMedia(query.watchMedia);
 			const offset = watchlistOffset(page, limit);
 
 			const prefs = await loadPatronPreferences(user.id);
@@ -397,7 +418,10 @@ export const watchlistRoute = new Elysia({
 			const region = readCatalogWatchRegionSignal(prefs);
 
 			// Hide-watched (Letterbox-shaped): drop any saved title with a diary log.
-			const whereClause = watchlistVisibleWhere(user.id, showAdultContent);
+			const whereClause = combineWatchlistWhere(
+				watchlistVisibleWhere(user.id, showAdultContent),
+				watchlistListingMediaClause(listingMedia),
+			);
 
 			// Deterministic tiebreaker so pages never overlap or skip.
 			const tiebreak = sql`coalesce(${watchlistItem.movieId}, ${watchlistItem.tvId})`;
@@ -549,12 +573,29 @@ export const watchlistRoute = new Elysia({
 					.offset(offset),
 			);
 
-			const { visibleCount, totalPages } = watchlistLookaheadPageMeta({
+			const pageMeta = watchlistLookaheadPageMeta({
 				page,
 				limit,
 				fetchedCount: fetched.length,
 			});
-			const rows = fetched.slice(0, visibleCount);
+			const rows = fetched.slice(0, pageMeta.visibleCount);
+			let totalResults = offset + rows.length;
+			let totalPages = pageMeta.totalPages;
+			if (listingMedia !== "all") {
+				const [countRow] = await traceTiming(
+					"db",
+					"watchlist.media.count",
+					() =>
+						db
+							.select({ count: sql<number>`count(*)::int` })
+							.from(watchlistItem)
+							.leftJoin(movie, eq(watchlistItem.movieId, movie.tmdbId))
+							.leftJoin(tv, eq(watchlistItem.tvId, tv.tmdbId))
+							.where(whereClause),
+				);
+				totalResults = countRow?.count ?? 0;
+				totalPages = watchlistTotalPages(totalResults, limit);
+			}
 			return {
 				results: rows.map((row) => {
 					// `watchRegion` === `chosenRegion` whenever one is chosen, so the
@@ -579,7 +620,7 @@ export const watchlistRoute = new Elysia({
 					});
 				}),
 				total_pages: totalPages,
-				total_results: offset + rows.length,
+				total_results: totalResults,
 				region,
 			};
 		},
@@ -590,6 +631,8 @@ export const watchlistRoute = new Elysia({
 				order: t.Optional(t.String()),
 				/** Comma-separated TMDb provider ids — AND flatrate filter in chosen region. */
 				providers: t.Optional(t.String()),
+				/** Saved Movies · TV filter — `movie`, `tv`, or omitted for both. */
+				watchMedia: t.Optional(t.String()),
 			}),
 		},
 	)

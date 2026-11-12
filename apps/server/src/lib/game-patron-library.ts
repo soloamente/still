@@ -1,9 +1,6 @@
 import type { ContentVisibility } from "@still/db";
 import { makeId } from "./cuid";
-import {
-	type GameLogStatus as LibGameLogStatus,
-	nextLibraryState,
-} from "./game-library";
+import type { GameLogStatus as LibGameLogStatus } from "./game-library";
 import { steamPublishOutcome } from "./game-review-sync";
 
 /** Patron game log fields accepted on create/update. */
@@ -11,9 +8,9 @@ export type PatronGameLogInput = {
 	userId: string;
 	gameId: number;
 	rating?: number | null;
-	gameStatus: LibGameLogStatus;
+	gameStatus?: LibGameLogStatus;
 	gameHours?: number | null;
-	gamePlatform: string;
+	gamePlatform?: string;
 	watchedAt?: Date;
 	visibility: ContentVisibility;
 	/** Platform names from the cached `game` row — used to validate `gamePlatform`. */
@@ -103,58 +100,63 @@ function assertGamePlatform(
 	}
 }
 
-/** Upsert one current game log and clear wishlist when `nextLibraryState` requires it. */
+/** Upsert one current game log and always clear wishlist for that title. */
 export function applyPatronGameLog(
 	store: GamePatronLibraryStore,
 	input: PatronGameLogInput,
 ): { logId: string; updated: boolean } {
-	assertGamePlatform(input.gamePlatform, input.platforms);
 	const watchedAt = input.watchedAt ?? new Date();
 	const existing = store.getLog(input.userId, input.gameId);
-	const state = {
-		hasLog: existing != null,
-		hasWishlist: store.hasWishlist(input.userId, input.gameId),
-	};
-	const next = nextLibraryState("log", state);
-	if (next.hasWishlist === false && state.hasWishlist) {
-		store.deleteWishlist(input.userId, input.gameId);
-	}
-
-	const payload = {
-		rating: input.rating ?? null,
-		gameStatus: input.gameStatus,
-		gameHours: input.gameHours ?? null,
-		gamePlatform: input.gamePlatform,
-		watchedAt,
-		visibility: input.visibility,
-	};
 
 	if (existing) {
-		store.updateLog(existing.id, payload);
+		const gamePlatform = input.gamePlatform ?? existing.gamePlatform ?? "";
+		if (input.gamePlatform) {
+			assertGamePlatform(gamePlatform, input.platforms);
+		}
+		store.updateLog(existing.id, {
+			rating: input.rating !== undefined ? input.rating : existing.rating,
+			gameStatus: input.gameStatus ?? existing.gameStatus,
+			gameHours:
+				input.gameHours !== undefined ? input.gameHours : existing.gameHours,
+			gamePlatform,
+			watchedAt,
+			visibility: input.visibility,
+		});
+		store.deleteWishlist(input.userId, input.gameId);
 		return { logId: existing.id, updated: true };
 	}
+
+	const gamePlatform = input.gamePlatform ?? input.platforms[0] ?? "";
+	const gameStatus = input.gameStatus ?? "playing";
+	assertGamePlatform(gamePlatform, input.platforms);
 
 	const logId = makeId("log");
 	store.insertLog({
 		id: logId,
 		userId: input.userId,
 		gameId: input.gameId,
-		...payload,
+		rating: input.rating ?? null,
+		gameStatus,
+		gameHours: input.gameHours ?? null,
+		gamePlatform,
+		watchedAt,
+		visibility: input.visibility,
 	});
+	store.deleteWishlist(input.userId, input.gameId);
 	return { logId, updated: false };
 }
 
-/** Insert wishlist only when library rules allow it. */
+/** Insert wishlist only when no current log exists (checked at insert time). */
 export function applyPatronGameWishlist(
 	store: GamePatronLibraryStore,
 	input: { userId: string; gameId: number },
 ): { inserted: boolean } {
-	const state = {
-		hasLog: store.getLog(input.userId, input.gameId) != null,
-		hasWishlist: store.hasWishlist(input.userId, input.gameId),
-	};
-	const next = nextLibraryState("wishlist", state);
-	if (!next.hasWishlist) return { inserted: false };
+	if (store.getLog(input.userId, input.gameId) != null) {
+		return { inserted: false };
+	}
+	if (store.hasWishlist(input.userId, input.gameId)) {
+		return { inserted: false };
+	}
 	store.insertWishlist(input.userId, input.gameId);
 	return { inserted: true };
 }

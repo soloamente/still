@@ -38,6 +38,7 @@ import {
 export function WatchlistLobbyCatalogue({
 	order,
 	providers,
+	watchMedia = "all",
 	seeds,
 	totalPages,
 	totalResults,
@@ -48,6 +49,8 @@ export function WatchlistLobbyCatalogue({
 	order: WatchlistLobbyOrder;
 	/** Active AND streaming filter — forwarded to `fetchMyWatchlist`. */
 	providers: readonly number[];
+	/** Movies · TV slice from Saved — forwarded on every scroll page. */
+	watchMedia?: "all" | "movie" | "tv";
 	seeds: PopularMovieSeed[];
 	totalPages: number;
 	totalResults: number;
@@ -83,9 +86,9 @@ export function WatchlistLobbyCatalogue({
 		): Promise<
 			{ results: PopularMovieSeed[]; total_pages: number } | { error: true }
 		> => {
-			return fetchMyWatchlist(page, { order, providers, signal });
+			return fetchMyWatchlist(page, { order, providers, watchMedia, signal });
 		},
-		[order, providers],
+		[order, providers, watchMedia],
 	);
 
 	if (seeds.length === 0 || failed) {

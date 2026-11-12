@@ -20,9 +20,12 @@ import { formatWatchlistProviderQuery } from "@/lib/watchlist-provider-filter";
  * empty page flagged `needs_region`). `failed` — request errored; the lobby shows a
  * retry state instead of the empty-watchlist copy.
  */
+export type FetchWatchlistMedia = "all" | "movie" | "tv";
+
 export async function fetchMyWatchlistServer(opts: {
 	order: string;
 	providers?: readonly number[];
+	watchMedia?: FetchWatchlistMedia;
 }): Promise<{
 	seeds: PopularMovieSeed[];
 	totalPages: number;
@@ -42,6 +45,9 @@ export async function fetchMyWatchlistServer(opts: {
 				order: opts.order,
 				...(providers.length > 0
 					? { providers: formatWatchlistProviderQuery(providers) }
+					: {}),
+				...(opts.watchMedia && opts.watchMedia !== "all"
+					? { watchMedia: opts.watchMedia }
 					: {}),
 			},
 		});

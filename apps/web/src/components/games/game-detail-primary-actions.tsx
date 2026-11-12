@@ -11,15 +11,15 @@ import { stillApiOrigin } from "@/lib/still-api-origin";
 /** Hero actions on `/games/[id]` — Quick Log and wishlist (guest dialog when unsigned). */
 export function GameDetailPrimaryActions({
 	gameId,
-	platforms,
+	platforms: _platforms,
 }: {
 	gameId: number;
+	/** Used by the server to default the first log's platform. */
 	platforms: readonly string[];
 }) {
 	const { data: session } = authClient.useSession();
 	const signedIn = Boolean(session?.user);
 	const [busy, setBusy] = useState(false);
-	const platform = platforms[0] ?? "PC";
 
 	async function postLog() {
 		if (!signedIn) {
@@ -32,11 +32,7 @@ export function GameDetailPrimaryActions({
 				method: "POST",
 				credentials: "include",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					gameId,
-					gameStatus: "playing",
-					gamePlatform: platform,
-				}),
+				body: JSON.stringify({ gameId }),
 			});
 			if (!res.ok) throw new Error("log failed");
 			const data = (await res.json()) as { note?: string | null };

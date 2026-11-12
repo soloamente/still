@@ -21,11 +21,7 @@ export function DiaryGameStatusChips() {
 		<SegmentedPillToolbar
 			layoutId="diary-game-status-pill"
 			aria-label="Game log status"
-			value={
-				gameStatus === "all" || gameStatus === "playing"
-					? "playing"
-					: gameStatus
-			}
+			value={gameStatus === "all" ? "all" : gameStatus}
 			onChange={(next) => selectGameStatus(next as DiaryGameStatusFilter)}
 			options={STATUS_OPTIONS}
 			compact

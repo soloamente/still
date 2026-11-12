@@ -62,6 +62,37 @@ describe("applyPatronGameLog", () => {
 			applyPatronGameLog(store, baseLogInput({ gamePlatform: "Dreamcast" })),
 		).toThrow(/platform/i);
 	});
+
+	test("clears wishlist after log even when pre-read missed the row", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		store.seedWishlist("user_a", 42);
+		store.hasWishlist = () => false;
+		applyPatronGameLog(store, baseLogInput());
+		expect(store.wishlists).toHaveLength(0);
+	});
+
+	test("omitted fields on update keep rating, status, and hours", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(
+			store,
+			baseLogInput({
+				rating: 90,
+				gameStatus: "finished",
+				gameHours: 24,
+			}),
+		);
+		applyPatronGameLog(store, {
+			userId: "user_a",
+			gameId: 42,
+			visibility: "public",
+			platforms,
+		});
+		expect(store.getLog("user_a", 42)).toMatchObject({
+			rating: 90,
+			gameStatus: "finished",
+			gameHours: 24,
+		});
+	});
 });
 
 describe("applyPatronGameWishlist", () => {
@@ -86,6 +117,17 @@ describe("applyPatronGameWishlist", () => {
 		});
 		expect(result.inserted).toBe(true);
 		expect(store.hasWishlist("user_a", 42)).toBe(true);
+	});
+
+	test("does not insert when a log exists at insert time", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(store, baseLogInput());
+		const result = applyPatronGameWishlist(store, {
+			userId: "user_a",
+			gameId: 42,
+		});
+		expect(result.inserted).toBe(false);
+		expect(store.hasWishlist("user_a", 42)).toBe(false);
 	});
 });
 
