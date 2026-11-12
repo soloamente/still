@@ -60,17 +60,29 @@ describe("parsePatronSteamRecommendedHttpBody", () => {
 		).toBe("unusable");
 	});
 
-	test("explicit empty patron review JSON is no review", () => {
-		expect(
-			parsePatronSteamRecommendedHttpBody(JSON.stringify({ success: 0 }), "9")
-				.kind,
-		).toBe("none");
+	test("only an explicit empty reviews array means no review", () => {
 		expect(
 			parsePatronSteamRecommendedHttpBody(
 				JSON.stringify({ success: 1, reviews: [] }),
 				"9",
 			).kind,
 		).toBe("none");
+		expect(
+			parsePatronSteamRecommendedHttpBody(JSON.stringify({ success: 0 }), "9")
+				.kind,
+		).toBe("unusable");
+		expect(
+			parsePatronSteamRecommendedHttpBody(
+				JSON.stringify({ success: false }),
+				"9",
+			).kind,
+		).toBe("unusable");
+		expect(
+			parsePatronSteamRecommendedHttpBody(JSON.stringify({}), "9").kind,
+		).toBe("unusable");
+		expect(
+			parsePatronSteamRecommendedHttpBody(JSON.stringify([]), "9").kind,
+		).toBe("unusable");
 	});
 });
 

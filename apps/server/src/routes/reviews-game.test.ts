@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-
+import { resolveSteamPublishOnGameLog } from "../lib/game-patron-library";
 import {
 	manualSteamReviewPublishPlan,
 	resolveReviewBodyAfterSteamRefresh,
@@ -93,5 +93,45 @@ describe("game reviews — Steam sync", () => {
 			recommendationId: "9",
 			body: "Steam text",
 		});
+	});
+
+	test("publish after game log: null Steam lookup vs unreachable Steam", async () => {
+		expect(
+			parsePatronSteamRecommendedHttpBody(JSON.stringify({ reviews: [] }), "9")
+				.kind,
+		).toBe("none");
+		expect(reviewPatchWhenSteamReviewMissing()).toEqual({
+			steamSync: false,
+			keepSenseCopy: true,
+		});
+
+		const noSteamReview = await resolveSteamPublishOnGameLog({
+			publishReviewOnLog: true,
+			steamReachable: true,
+			loadSteamReview: () => null,
+			existingRecommendationIds: [],
+			saveLog: () => {
+				/* log saved elsewhere */
+			},
+		});
+		expect(noSteamReview).toMatchObject({
+			insertReview: false,
+			note: null,
+			steamSync: false,
+		});
+
+		const steamDown = await resolveSteamPublishOnGameLog({
+			publishReviewOnLog: true,
+			steamReachable: true,
+			loadSteamReview: () => {
+				throw new Error("ECONNRESET");
+			},
+			existingRecommendationIds: [],
+			saveLog: () => {
+				/* log saved elsewhere */
+			},
+		});
+		expect(steamDown.note).toBe("Steam review was not brought over");
+		expect(steamDown.insertReview).toBe(false);
 	});
 });

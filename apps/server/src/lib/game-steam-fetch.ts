@@ -32,13 +32,14 @@ export function parsePatronSteamRecommendedJson(
 	json: unknown,
 	steamId: string,
 ): PatronSteamReviewLookup {
-	if (!json || typeof json !== "object") {
+	if (json == null || typeof json !== "object") {
+		return { kind: "unusable" };
+	}
+	// Only `{ reviews: [] }` means "no review"; a bare array is not that shape.
+	if (Array.isArray(json)) {
 		return { kind: "unusable" };
 	}
 	const record = json as Record<string, unknown>;
-	if (record.success === false || record.success === 0) {
-		return { kind: "none" };
-	}
 	if (Array.isArray(record.reviews)) {
 		if (record.reviews.length === 0) {
 			return { kind: "none" };
@@ -51,9 +52,7 @@ export function parsePatronSteamRecommendedJson(
 	}
 	const page = steamPatronRecommendedJsonToPage(record);
 	if (!page) {
-		return Object.keys(record).length === 0
-			? { kind: "none" }
-			: { kind: "unusable" };
+		return { kind: "unusable" };
 	}
 	const mapped = mapOwnSteamReview(page, steamId);
 	if (!mapped) return { kind: "unusable" };
