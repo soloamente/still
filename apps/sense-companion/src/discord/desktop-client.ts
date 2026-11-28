@@ -1,6 +1,5 @@
 import {
 	buildClearActivity,
-	buildHandshake,
 	buildSetWatchingActivity,
 	DISCORD_PAUSE_TIMESTAMP_DRIFT_MS,
 	type DiscordPlaybackTimestamps,
@@ -10,70 +9,82 @@ import {
 } from "../../../sense-companion-host/src/discord-presence";
 import type { CompanionActivityMessage } from "../presence/activity-log";
 import { readSenseDiscordClientId } from "./application-id";
-import {
-	DISCORD_IPC_FRAME,
-	DISCORD_IPC_HANDSHAKE,
-	DISCORD_IPC_PING,
-	DISCORD_IPC_PONG,
-	decodeDiscordIpcFrames,
-	encodeDiscordIpcFrame,
-} from "./ipc-frame";
 
 /** Discord desktop listens here. The first open port is the running client. */
 export const DISCORD_DESKTOP_PORTS = [
 	6463, 6464, 6465, 6466, 6467, 6468, 6469, 6470, 6471, 6472,
 ] as const;
 
-export function discordDesktopSocketUrl(port: number): string {
-	return `ws://127.0.0.1:${port}/?v=1&encoding=json`;
+/**
+ * Discord's local RPC websocket. Unlike the named pipe there is no handshake
+ * frame: the client id goes in the URL, and every message is JSON text.
+ * Without `client_id` Discord closes at once with 4000 "No Client ID Specified".
+ */
+export function discordDesktopSocketUrl(
+	port: number,
+	clientId: string,
+): string {
+	return `ws://127.0.0.1:${port}/?v=1&client_id=${encodeURIComponent(clientId)}&encoding=json`;
 }
 
 type DiscordSocket = {
-	binaryType: BinaryType;
 	onopen: ((event: Event) => void) | null;
 	onmessage: ((event: MessageEvent) => void) | null;
-	onclose: ((event: Event) => void) | null;
+	onclose: ((event: CloseEvent) => void) | null;
 	onerror: ((event: Event) => void) | null;
-	send(data: Uint8Array<ArrayBufferLike>): void;
+	send(data: string): void;
 	close(): void;
 };
 
 type DiscordSocketFactory = (url: string) => DiscordSocket;
 
+export type DiscordDesktopConnectionStatus =
+	| "connected"
+	| "closed"
+	| "refused"
+	| "missing";
+
+/** Why Discord closed the socket before READY. Codes are Discord RPC close codes. */
+export type DiscordDesktopRefusal = {
+	code: number | null;
+	reason: string;
+};
+
+type ReadyResult =
+	| { ready: true }
+	| { ready: false; refusal: DiscordDesktopRefusal };
+
 const OPEN_TIMEOUT_MS = 400;
+/** Discord checks the origin against the app's RPC origins over the network. It took up to ~15s in testing. */
+const READY_TIMEOUT_MS = 20_000;
+/** After a refusal, playback ticks wait this long before asking Discord again. */
+const REFUSAL_RETRY_MS = 5 * 60_000;
 
 /**
- * One Discord desktop session over the local websocket.
- * Handshake on connect, answer pings, and skip repeat writes.
+ * One Discord desktop session over the local websocket, created only after
+ * Discord sent READY. Skips repeat writes.
  */
 export class DiscordDesktopSession {
-	private buffer: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
 	private nonce = 0;
 	private lastKey: string | null = null;
 	private lastTimestamps: DiscordPlaybackTimestamps | null = null;
-	private opened = false;
+	private opened = true;
 
 	constructor(
 		private readonly socket: DiscordSocket,
-		private readonly clientId: string,
 		private readonly pid: number,
 	) {
-		// The scanner only hands over a socket that has already opened.
-		this.socket.binaryType = "arraybuffer";
 		this.socket.onmessage = (event) => {
-			this.onMessage(event.data);
+			logDiscordError(event.data);
 		};
-		this.opened = true;
-		this.socket.send(
-			encodeDiscordIpcFrame(
-				DISCORD_IPC_HANDSHAKE,
-				buildHandshake(this.clientId),
-			),
-		);
 	}
 
 	get isOpen(): boolean {
 		return this.opened;
+	}
+
+	markClosed(): void {
+		this.opened = false;
 	}
 
 	apply(decision: DiscordPresenceDecision): void {
@@ -140,35 +151,21 @@ export class DiscordDesktopSession {
 
 	private sendFrame(payload: unknown): void {
 		if (!this.opened) return;
-		this.socket.send(encodeDiscordIpcFrame(DISCORD_IPC_FRAME, payload));
-	}
-
-	private onMessage(data: unknown): void {
-		const chunk = bytesFromSocket(data);
-		if (!chunk) return;
-		this.buffer = concatBytes(this.buffer, chunk);
-		const decoded = decodeDiscordIpcFrames(this.buffer);
-		this.buffer = decoded.rest;
-		for (const frame of decoded.frames) {
-			if (frame.opcode === DISCORD_IPC_PING) {
-				this.socket.send(
-					encodeDiscordIpcFrame(DISCORD_IPC_PONG, frame.payload),
-				);
-			}
-		}
+		this.socket.send(JSON.stringify(payload));
 	}
 }
 
 /** First Discord desktop port that accepts a socket, or null when Discord is closed. */
-export function openDiscordDesktopSocket(input?: {
+export function openDiscordDesktopSocket(input: {
+	clientId: string;
 	ports?: readonly number[];
 	timeoutMs?: number;
 	createSocket?: DiscordSocketFactory;
 }): Promise<DiscordSocket | null> {
-	const ports = input?.ports ?? DISCORD_DESKTOP_PORTS;
-	const timeoutMs = input?.timeoutMs ?? OPEN_TIMEOUT_MS;
+	const ports = input.ports ?? DISCORD_DESKTOP_PORTS;
+	const timeoutMs = input.timeoutMs ?? OPEN_TIMEOUT_MS;
 	const createSocket =
-		input?.createSocket ??
+		input.createSocket ??
 		((url) => new WebSocket(url) as unknown as DiscordSocket);
 	return new Promise((resolve) => {
 		let index = 0;
@@ -180,7 +177,9 @@ export function openDiscordDesktopSocket(input?: {
 			}
 			index += 1;
 			let settled = false;
-			const socket = createSocket(discordDesktopSocketUrl(port));
+			const socket = createSocket(
+				discordDesktopSocketUrl(port, input.clientId),
+			);
 			const timer = setTimeout(() => {
 				finish(false);
 			}, timeoutMs);
@@ -200,9 +199,7 @@ export function openDiscordDesktopSocket(input?: {
 				}
 				tryNext();
 			};
-			const previousOpen = socket.onopen;
-			socket.onopen = (event) => {
-				previousOpen?.call(socket, event);
+			socket.onopen = () => {
 				finish(true);
 			};
 			socket.onerror = () => {
@@ -213,40 +210,117 @@ export function openDiscordDesktopSocket(input?: {
 	});
 }
 
+/**
+ * An open socket is not acceptance: Discord checks the client id and the
+ * page origin first, then sends READY or closes (4000 no client id,
+ * 4001 invalid origin, 4002 rate limited).
+ */
+export function waitForDiscordReady(
+	socket: DiscordSocket,
+	timeoutMs: number = READY_TIMEOUT_MS,
+): Promise<ReadyResult> {
+	return new Promise((resolve) => {
+		let settled = false;
+		const settle = (result: ReadyResult) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			socket.onmessage = null;
+			socket.onclose = null;
+			resolve(result);
+		};
+		const timer = setTimeout(() => {
+			settle({
+				ready: false,
+				refusal: { code: null, reason: "Discord did not answer" },
+			});
+			try {
+				socket.close();
+			} catch {
+				// Already closing.
+			}
+		}, timeoutMs);
+		socket.onmessage = (event) => {
+			const message = parseDiscordMessage(event.data);
+			if (message?.cmd === "DISPATCH" && message.evt === "READY") {
+				settle({ ready: true });
+			}
+		};
+		socket.onclose = (event) => {
+			settle({
+				ready: false,
+				refusal: { code: event.code ?? null, reason: event.reason ?? "" },
+			});
+		};
+	});
+}
+
 let session: DiscordDesktopSession | null = null;
 let pausedSince: number | null = null;
-let opening: Promise<DiscordDesktopSession | null> | null = null;
+let opening: Promise<DiscordDesktopConnectionStatus> | null = null;
+let refusedUntil: number | null = null;
+let lastRefusal: DiscordDesktopRefusal | null = null;
 
-/** Connect once and reuse the socket. A closed Discord comes back as null. */
+/**
+ * Connect once and reuse the session. After a refusal, playback ticks skip
+ * Discord for a while; `force` (the popup's Check again) always asks again.
+ */
 export async function ensureDiscordDesktop(input?: {
 	clientId?: string | null;
 	createSocket?: DiscordSocketFactory;
 	ports?: readonly number[];
-}): Promise<DiscordDesktopSession | null> {
-	if (session?.isOpen) return session;
+	force?: boolean;
+}): Promise<DiscordDesktopConnectionStatus> {
+	if (session?.isOpen) return "connected";
 	if (opening) return opening;
-	const clientId = input?.clientId ?? readSenseDiscordClientId();
-	if (!clientId) return null;
-	opening = openDiscordDesktopSocket({
-		ports: input?.ports,
-		createSocket: input?.createSocket,
-	}).then((socket) => {
+	const clientId =
+		input?.clientId === undefined ? readSenseDiscordClientId() : input.clientId;
+	if (!clientId) return "missing";
+	if (!input?.force && refusedUntil != null && Date.now() < refusedUntil) {
+		return "refused";
+	}
+	opening = connectDiscordDesktop(clientId, input).finally(() => {
 		opening = null;
-		if (!socket) {
-			session = null;
-			return null;
-		}
-		const created = new DiscordDesktopSession(socket, clientId, 1);
-		socket.onclose = () => {
-			if (session === created) session = null;
-		};
-		session = created;
-		return created;
 	});
 	return opening;
 }
 
-/** Push one playback message to Discord desktop. False when Discord is closed. */
+async function connectDiscordDesktop(
+	clientId: string,
+	input?: { createSocket?: DiscordSocketFactory; ports?: readonly number[] },
+): Promise<DiscordDesktopConnectionStatus> {
+	const socket = await openDiscordDesktopSocket({
+		clientId,
+		ports: input?.ports,
+		createSocket: input?.createSocket,
+	});
+	if (!socket) {
+		session = null;
+		return "closed";
+	}
+	const result = await waitForDiscordReady(socket);
+	if (!result.ready) {
+		session = null;
+		refusedUntil = Date.now() + REFUSAL_RETRY_MS;
+		lastRefusal = result.refusal;
+		console.info(
+			"Sense Companion: Discord refused the local connection",
+			result.refusal,
+		);
+		return "refused";
+	}
+	refusedUntil = null;
+	lastRefusal = null;
+	const created = new DiscordDesktopSession(socket, 1);
+	socket.onclose = () => {
+		created.markClosed();
+		if (session === created) session = null;
+	};
+	session = created;
+	return "connected";
+}
+
+/** Push one playback message to Discord desktop. False when Discord is closed or refused. */
 export async function publishDiscordDesktopActivity(
 	message: CompanionActivityMessage & {
 		profileButtonUrl?: string | null;
@@ -259,8 +333,9 @@ export async function publishDiscordDesktopActivity(
 		ports?: readonly number[];
 	},
 ): Promise<boolean> {
-	const active = await ensureDiscordDesktop(input);
-	if (!active) return false;
+	const status = await ensureDiscordDesktop(input);
+	const active = session;
+	if (status !== "connected" || !active) return false;
 	const now = input?.now ?? Date.now();
 	const next = decideDiscordPresence({
 		message,
@@ -272,20 +347,18 @@ export async function publishDiscordDesktopActivity(
 	return true;
 }
 
-/** Popup status. Connected means Discord desktop accepted the local socket. */
+/** Popup status. Connected means Discord desktop sent READY for this client. */
 export async function requestDiscordDesktopStatus(input?: {
 	clientId?: string | null;
 	createSocket?: DiscordSocketFactory;
 	ports?: readonly number[];
-}): Promise<"connected" | "closed" | "missing"> {
-	if (
-		input?.clientId === null ||
-		(input?.clientId == null && !readSenseDiscordClientId())
-	) {
-		return "missing";
-	}
-	const active = await ensureDiscordDesktop(input);
-	return active ? "connected" : "closed";
+}): Promise<DiscordDesktopConnectionStatus> {
+	return ensureDiscordDesktop({ ...input, force: true });
+}
+
+/** Last refusal from Discord, for diagnostics. Null after a good connection. */
+export function lastDiscordDesktopRefusal(): DiscordDesktopRefusal | null {
+	return lastRefusal;
 }
 
 /** Test hook. The next publish opens a fresh socket. */
@@ -293,20 +366,33 @@ export function resetDiscordDesktopSession(): void {
 	session = null;
 	pausedSince = null;
 	opening = null;
+	refusedUntil = null;
+	lastRefusal = null;
 }
 
-function bytesFromSocket(data: unknown): Uint8Array | null {
-	if (data instanceof Uint8Array) return data;
-	if (data instanceof ArrayBuffer) return new Uint8Array(data);
-	return null;
+type DiscordRpcMessage = {
+	cmd?: unknown;
+	evt?: unknown;
+	nonce?: unknown;
+	data?: unknown;
+};
+
+function parseDiscordMessage(data: unknown): DiscordRpcMessage | null {
+	if (typeof data !== "string") return null;
+	try {
+		const parsed: unknown = JSON.parse(data);
+		return parsed && typeof parsed === "object"
+			? (parsed as DiscordRpcMessage)
+			: null;
+	} catch {
+		return null;
+	}
 }
 
-function concatBytes(
-	left: Uint8Array<ArrayBufferLike>,
-	right: Uint8Array<ArrayBufferLike>,
-): Uint8Array<ArrayBuffer> {
-	const merged = new Uint8Array(left.length + right.length);
-	merged.set(left, 0);
-	merged.set(right, left.length);
-	return merged;
+/** Discord answers each command; an ERROR reply means the activity was not set. */
+function logDiscordError(data: unknown): void {
+	const message = parseDiscordMessage(data);
+	if (message?.evt === "ERROR") {
+		console.info("Sense Companion: Discord rejected a command", message.data);
+	}
 }

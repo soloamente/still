@@ -8,9 +8,10 @@ export type DiscordDesktopStatus =
 	| "checking"
 	| "connected"
 	| "closed"
+	| "refused"
 	| "missing";
 
-/** Connected is green. Closed Discord and a missing app id are both red. */
+/** Connected is green. Closed, refused and a missing app id are all red. */
 export function discordStatusTone(
 	status: DiscordDesktopStatus,
 ): "checking" | "connected" | "disconnected" {
@@ -20,6 +21,7 @@ export function discordStatusTone(
 		case "connected":
 			return "connected";
 		case "closed":
+		case "refused":
 		case "missing":
 			return "disconnected";
 		default: {
@@ -37,6 +39,8 @@ export function discordStatusCopy(status: DiscordDesktopStatus): string {
 			return "Discord is connected.";
 		case "closed":
 			return "Open the Discord desktop app, then check again.";
+		case "refused":
+			return "Discord is open but blocked this browser from setting your status.";
 		case "missing":
 			return "Discord is not configured in this extension build.";
 		default: {
@@ -47,8 +51,8 @@ export function discordStatusCopy(status: DiscordDesktopStatus): string {
 }
 
 /**
- * Whether Discord desktop accepted a local socket. Store builds use the
- * extension only — no separate helper install.
+ * Whether Discord desktop accepted the extension (sent READY), not just
+ * opened a socket. Store builds use the extension only — no helper install.
  */
 export async function requestDiscordStatus(): Promise<DiscordDesktopStatus> {
 	const status = await requestDiscordDesktopStatus();

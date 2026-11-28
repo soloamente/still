@@ -289,13 +289,17 @@ export function buildSetWatchingActivity(input: {
 	};
 }
 
+/**
+ * Discord has no CLEAR_ACTIVITY command (it answers 4002 "Invalid command").
+ * SET_ACTIVITY with no activity is what clears the status.
+ */
 export function buildClearActivity(input: { pid: number; nonce: string }): {
-	cmd: "CLEAR_ACTIVITY";
+	cmd: "SET_ACTIVITY";
 	nonce: string;
 	args: { pid: number };
 } {
 	return {
-		cmd: "CLEAR_ACTIVITY",
+		cmd: "SET_ACTIVITY",
 		nonce: input.nonce,
 		args: { pid: input.pid },
 	};

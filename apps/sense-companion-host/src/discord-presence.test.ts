@@ -189,7 +189,9 @@ describe("Discord IPC frames", () => {
 		});
 	});
 
-	test("clear uses CLEAR_ACTIVITY", () => {
+	// Discord has no CLEAR_ACTIVITY command: it answers "Invalid command" (4002).
+	// SET_ACTIVITY without an activity is how Discord clears the status.
+	test("clear is SET_ACTIVITY without an activity", () => {
 		const decoded = decodeDiscordFrames(
 			encodeDiscordFrame(
 				DISCORD_IPC_FRAME,
@@ -197,7 +199,7 @@ describe("Discord IPC frames", () => {
 			),
 		);
 		expect(decoded.frames[0]?.payload).toEqual({
-			cmd: "CLEAR_ACTIVITY",
+			cmd: "SET_ACTIVITY",
 			nonce: "n2",
 			args: { pid: 42 },
 		});

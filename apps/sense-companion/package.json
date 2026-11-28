@@ -9,7 +9,7 @@
 		"build": "wxt build",
 		"zip": "bun scripts/zip-store.mjs",
 		"compile": "tsc --noEmit && tsc -p tsconfig.activities.json --noEmit",
-		"test": "bun test src/presence src/pairing src/popup",
+		"test": "bun test src/presence src/pairing src/popup src/discord",
 		"postinstall": "wxt prepare"
 	},
 	"dependencies": {
