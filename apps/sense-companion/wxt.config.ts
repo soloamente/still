@@ -11,7 +11,9 @@ export default defineConfig({
 	manifest: {
 		name: "Sense Companion",
 		description: "Show what you are watching on Sense and Discord.",
-		permissions: ["storage", "scripting", "activeTab"],
+		// nativeMessaging reaches the Discord helper (apps/sense-companion-host).
+		// Discord refuses the extension's own websocket (4001 Invalid Origin).
+		permissions: ["storage", "scripting", "activeTab", "nativeMessaging"],
 		action: {
 			default_title: "Sense Companion",
 		},

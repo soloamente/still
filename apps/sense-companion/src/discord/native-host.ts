@@ -1,17 +1,24 @@
 import type { CompanionActivityMessage } from "../presence/activity-log";
 import {
+	type DiscordDesktopConnectionStatus,
 	publishDiscordDesktopActivity,
 	requestDiscordDesktopStatus,
 } from "./desktop-client";
+import {
+	createNativeDiscordHost,
+	type NativeDiscordHost,
+	readNativeRuntime,
+} from "./native-port";
 
 export type DiscordDesktopStatus =
 	| "checking"
 	| "connected"
 	| "closed"
 	| "refused"
-	| "missing";
+	| "missing"
+	| "no-helper";
 
-/** Connected is green. Closed, refused and a missing app id are all red. */
+/** Connected is green. Every other settled state is red. */
 export function discordStatusTone(
 	status: DiscordDesktopStatus,
 ): "checking" | "connected" | "disconnected" {
@@ -23,6 +30,7 @@ export function discordStatusTone(
 		case "closed":
 		case "refused":
 		case "missing":
+		case "no-helper":
 			return "disconnected";
 		default: {
 			const neverStatus: never = status;
@@ -43,6 +51,8 @@ export function discordStatusCopy(status: DiscordDesktopStatus): string {
 			return "Discord is open but blocked this browser from setting your status.";
 		case "missing":
 			return "Discord is not configured in this extension build.";
+		case "no-helper":
+			return "Install the Sense Discord helper on this PC, then check again.";
 		default: {
 			const neverStatus: never = status;
 			return neverStatus;
@@ -50,32 +60,69 @@ export function discordStatusCopy(status: DiscordDesktopStatus): string {
 	}
 }
 
+type DiscordHostMessage = CompanionActivityMessage & {
+	profileToken?: string;
+	sourceId?: string;
+	profileButtonUrl?: string | null;
+	titleButtonUrl?: string | null;
+	discordFields?: {
+		name?: string | null;
+		details?: string | null;
+		state?: string | null;
+		largeText?: string | null;
+	};
+};
+
 /**
- * Whether Discord desktop accepted the extension (sent READY), not just
- * opened a socket. Store builds use the extension only — no helper install.
+ * Discord refuses the extension's own websocket (4001 Invalid Origin), so the
+ * native helper is the path that works. The websocket stays as a fallback in
+ * case Discord ever accepts the extension's origin.
  */
-export async function requestDiscordStatus(): Promise<DiscordDesktopStatus> {
-	const status = await requestDiscordDesktopStatus();
-	return status;
+export function routeDiscordPublish<Message extends { type: string }>(
+	message: Message,
+	input: {
+		native: Pick<NativeDiscordHost, "publish">;
+		publishWebsocket: (message: Message) => Promise<boolean>;
+	},
+): void {
+	if (input.native.publish(message)) return;
+	void input.publishWebsocket(message).catch((error: unknown) => {
+		console.info("Sense Companion Discord publish failed", error);
+	});
 }
 
-/** Push playback to Discord desktop over the local websocket IPC. */
-export function postDiscordHostMessage(
-	message: CompanionActivityMessage & {
-		profileToken?: string;
-		sourceId?: string;
-		profileButtonUrl?: string | null;
-		titleButtonUrl?: string | null;
-		discordFields?: {
-			name?: string | null;
-			details?: string | null;
-			state?: string | null;
-			largeText?: string | null;
-		};
-	},
-): boolean {
-	void publishDiscordDesktopActivity(message).catch((error: unknown) => {
-		console.info("Sense Companion Discord publish failed", error);
+export async function routeDiscordStatus(input: {
+	native: Pick<NativeDiscordHost, "status">;
+	websocketStatus: () => Promise<DiscordDesktopConnectionStatus>;
+}): Promise<Exclude<DiscordDesktopStatus, "checking">> {
+	const native = await input.native.status();
+	if (native !== "no-helper") return native;
+	const websocket = await input.websocketStatus();
+	// Without the helper a refusal is the expected answer: say what fixes it.
+	return websocket === "refused" ? "no-helper" : websocket;
+}
+
+let nativeHost: NativeDiscordHost | null = null;
+
+/** One helper connection per extension context (background, popup). */
+function sharedNativeHost(): NativeDiscordHost {
+	nativeHost ??= createNativeDiscordHost({ runtime: readNativeRuntime() });
+	return nativeHost;
+}
+
+/** Whether Discord will show the status: the helper reached Discord, or Discord accepted the websocket. */
+export async function requestDiscordStatus(): Promise<DiscordDesktopStatus> {
+	return routeDiscordStatus({
+		native: sharedNativeHost(),
+		websocketStatus: () => requestDiscordDesktopStatus(),
+	});
+}
+
+/** Push playback to Discord desktop: native helper first, local websocket as fallback. */
+export function postDiscordHostMessage(message: DiscordHostMessage): boolean {
+	routeDiscordPublish(message, {
+		native: sharedNativeHost(),
+		publishWebsocket: (next) => publishDiscordDesktopActivity(next),
 	});
 	return true;
 }

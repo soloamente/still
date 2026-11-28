@@ -2,6 +2,13 @@
 # Discord desktop must be running. The Application ID is not a secret:
 # paste it into discord-application.json as "clientId", then run this script again
 # if the host was already started (reload the extension after).
+#
+#   .\install-windows.ps1                       # allows the unpacked build in ..\sense-companion\.output\chrome-mv3
+#   .\install-windows.ps1 -ExtensionId <id>     # also allows a store or other unpacked id (chrome://extensions)
+param(
+	[string[]]$ExtensionId = @(),
+	[string]$UnpackedPath = (Join-Path $PSScriptRoot "..\sense-companion\.output\chrome-mv3")
+)
 $ErrorActionPreference = "Stop"
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -49,15 +56,40 @@ Copy-Item (Join-Path $here "discord-application.json") $installedConfig -Force
 
 $exePath = (Resolve-Path $exePath).Path
 $manifestPath = Join-Path $dist "com.sense.companion.json"
-# This id matches the public key in the extension manifest. Both browsers use it.
-$extensionOrigin = "chrome-extension://lgpholiafjmbbnpnfcopdkiocaeicmcp/"
+
+# Chrome only starts the helper for extension ids listed here. The manifest
+# has no `key` (the Web Store rejects it), so an unpacked build's id comes from
+# its folder path: SHA-256 of the path as UTF-16LE (drive letter uppercased),
+# first 16 bytes, each hex digit mapped to a-p. Store builds: pass -ExtensionId.
+function Get-UnpackedExtensionId([string]$folder) {
+	$full = [System.IO.Path]::GetFullPath($folder).TrimEnd('\')
+	if ($full -match '^[a-z]:') { $full = $full.Substring(0, 1).ToUpper() + $full.Substring(1) }
+	$sha = [System.Security.Cryptography.SHA256]::Create()
+	$hash = $sha.ComputeHash([System.Text.Encoding]::Unicode.GetBytes($full))
+	$hex = -join ($hash[0..15] | ForEach-Object { $_.ToString("x2") })
+	return -join ($hex.ToCharArray() | ForEach-Object { [char](97 + [Convert]::ToInt32([string]$_, 16)) })
+}
+
+$ids = [System.Collections.Generic.List[string]]::new()
+# Legacy id from when the manifest still carried a public key.
+$ids.Add("lgpholiafjmbbnpnfcopdkiocaeicmcp")
+if ($UnpackedPath -and (Test-Path $UnpackedPath)) {
+	$unpackedId = Get-UnpackedExtensionId $UnpackedPath
+	$ids.Add($unpackedId)
+	Write-Output "Unpacked build at $UnpackedPath -> extension id $unpackedId"
+}
+foreach ($id in $ExtensionId) {
+	if ($id -notmatch '^[a-p]{32}$') { throw "Not an extension id: $id" }
+	$ids.Add($id)
+}
+$origins = ($ids | Select-Object -Unique | ForEach-Object { "`"chrome-extension://$_/`"" }) -join ", "
 $manifest = @"
 {
   "name": "com.sense.companion",
   "description": "Sense Companion Discord presence",
   "path": "$($exePath.Replace('\', '\\'))",
   "type": "stdio",
-  "allowed_origins": ["$extensionOrigin"]
+  "allowed_origins": [$origins]
 }
 "@
 Set-Content -Path $manifestPath -Value $manifest -Encoding ascii
