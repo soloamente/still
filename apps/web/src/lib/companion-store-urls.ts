@@ -12,12 +12,15 @@ export function companionEdgeStoreUrl(): string | null {
 	return value && value.length > 0 ? value : null;
 }
 
+/** Published by apps/sense-discord-helper/build.ps1 -Publish into public/downloads. */
+export const COMPANION_DISCORD_HELPER_PATH =
+	"/downloads/sense-discord-helper.exe";
+
 /**
- * Sense Discord Helper download (apps/sense-discord-helper, published to
- * public/downloads by its build.ps1 -Publish). Until set, the page says the
- * helper is coming soon instead of linking a file that is not there.
+ * Sense Discord Helper download. Served from this site by default; set
+ * NEXT_PUBLIC_COMPANION_DISCORD_HELPER_URL to host it elsewhere.
  */
-export function companionDiscordHelperUrl(): string | null {
+export function companionDiscordHelperUrl(): string {
 	const value = process.env.NEXT_PUBLIC_COMPANION_DISCORD_HELPER_URL?.trim();
-	return value && value.length > 0 ? value : null;
+	return value && value.length > 0 ? value : COMPANION_DISCORD_HELPER_PATH;
 }

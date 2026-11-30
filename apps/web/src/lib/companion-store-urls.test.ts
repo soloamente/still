@@ -11,17 +11,21 @@ afterEach(() => {
 });
 
 describe("companionDiscordHelperUrl", () => {
-	test("stays hidden until a release is published", () => {
+	test("defaults to the helper published in public/downloads", () => {
 		delete process.env[KEY];
-		expect(companionDiscordHelperUrl()).toBeNull();
-		process.env[KEY] = "   ";
-		expect(companionDiscordHelperUrl()).toBeNull();
-	});
-
-	test("returns the published download", () => {
-		process.env[KEY] = " /downloads/sense-discord-helper.exe ";
 		expect(companionDiscordHelperUrl()).toBe(
 			"/downloads/sense-discord-helper.exe",
+		);
+		process.env[KEY] = "   ";
+		expect(companionDiscordHelperUrl()).toBe(
+			"/downloads/sense-discord-helper.exe",
+		);
+	});
+
+	test("an override can point at another host", () => {
+		process.env[KEY] = " https://cdn.example/sense-discord-helper.exe ";
+		expect(companionDiscordHelperUrl()).toBe(
+			"https://cdn.example/sense-discord-helper.exe",
 		);
 	});
 });
