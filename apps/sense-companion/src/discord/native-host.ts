@@ -1,4 +1,6 @@
+import { SENSE_COMPANION_ORIGIN } from "../pairing/origin";
 import type { CompanionActivityMessage } from "../presence/activity-log";
+import { readSenseDiscordClientId } from "./application-id";
 import {
 	type DiscordDesktopConnectionStatus,
 	publishDiscordDesktopActivity,
@@ -9,6 +11,9 @@ import {
 	type NativeDiscordHost,
 	readNativeRuntime,
 } from "./native-port";
+
+/** Where patrons download Sense Discord Helper (apps/sense-discord-helper). */
+export const DISCORD_HELPER_DOWNLOAD_URL = `${SENSE_COMPANION_ORIGIN}/companion#discord-helper`;
 
 export type DiscordDesktopStatus =
 	| "checking"
@@ -78,7 +83,9 @@ type DiscordHostMessage = CompanionActivityMessage & {
  * native helper is the path that works. The websocket stays as a fallback in
  * case Discord ever accepts the extension's origin.
  */
-export function routeDiscordPublish<Message extends { type: string }>(
+export function routeDiscordPublish<
+	Message extends Parameters<NativeDiscordHost["publish"]>[0],
+>(
 	message: Message,
 	input: {
 		native: Pick<NativeDiscordHost, "publish">;
@@ -106,7 +113,10 @@ let nativeHost: NativeDiscordHost | null = null;
 
 /** One helper connection per extension context (background, popup). */
 function sharedNativeHost(): NativeDiscordHost {
-	nativeHost ??= createNativeDiscordHost({ runtime: readNativeRuntime() });
+	nativeHost ??= createNativeDiscordHost({
+		runtime: readNativeRuntime(),
+		clientId: readSenseDiscordClientId(),
+	});
 	return nativeHost;
 }
 

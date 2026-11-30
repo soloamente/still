@@ -95,6 +95,12 @@ main {
 	color: #a39b90;
 }
 
+.helper-hint a {
+	color: #f4efe8;
+	font-weight: 600;
+	text-underline-offset: 2px;
+}
+
 .now-watching {
 	display: flex;
 	align-items: center;

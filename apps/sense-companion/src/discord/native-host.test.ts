@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+	DISCORD_HELPER_DOWNLOAD_URL,
 	discordStatusCopy,
 	discordStatusTone,
 	routeDiscordPublish,
@@ -83,5 +84,11 @@ describe("Discord routing", () => {
 	test("a missing helper is red and says what to install", () => {
 		expect(discordStatusTone("no-helper")).toBe("disconnected");
 		expect(discordStatusCopy("no-helper")).toContain("Discord helper");
+	});
+
+	test("the helper download lives on the public Companion page", () => {
+		expect(DISCORD_HELPER_DOWNLOAD_URL).toBe(
+			"https://sense.fans/companion#discord-helper",
+		);
 	});
 });

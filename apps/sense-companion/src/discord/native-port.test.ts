@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { CompanionActivityMessage } from "../presence/activity-log";
 import {
 	createNativeDiscordHost,
 	NATIVE_DISCORD_HOST_NAME,
@@ -6,15 +7,17 @@ import {
 	type NativeRuntime,
 } from "./native-port";
 
+const CLIENT_ID = "123456789012345678";
+
 type FakePort = NativePort & {
-	posted: unknown[];
+	posted: Array<Record<string, unknown>>;
 	disconnected: boolean;
 	fireDisconnect(): void;
 };
 
 type Timer = { at: number; run: () => void; id: number };
 
-/** Chrome's runtime as the extension sees it, with a host that is or is not installed. */
+/** Chrome's runtime as the extension sees it, with a helper that is or is not installed. */
 function fakeRuntime(options: { installed: boolean; statusReply?: unknown }) {
 	const ports: FakePort[] = [];
 	const statusCalls: Array<{ host: string; message: unknown }> = [];
@@ -27,7 +30,7 @@ function fakeRuntime(options: { installed: boolean; statusReply?: unknown }) {
 				posted: [],
 				disconnected: false,
 				postMessage(message) {
-					this.posted.push(message);
+					this.posted.push(message as Record<string, unknown>);
 				},
 				disconnect() {
 					this.disconnected = true;
@@ -67,7 +70,7 @@ function fakeRuntime(options: { installed: boolean; statusReply?: unknown }) {
 	return { runtime, ports, statusCalls };
 }
 
-function fakeClock(start = 1_000_000) {
+function fakeClock(start = 1_700_000_030_000) {
 	let now = start;
 	let nextId = 1;
 	let timers: Timer[] = [];
@@ -90,83 +93,107 @@ function fakeClock(start = 1_000_000) {
 	};
 }
 
-const ACTIVITY = {
-	type: "sense-companion:activity" as const,
+const PLAYING = {
+	type: "sense-companion:activity",
 	service: "netflix",
 	activity: {
 		name: "Stranger Things",
 		details: "Chapter One",
 		state: null,
-		largeImageText: null,
+		largeImageKey: "https://image.tmdb.org/poster.jpg",
+		largeImageText: "Stranger Things",
 		smallImageKey: null,
 		smallImageText: null,
-		startTimestamp: null,
-		endTimestamp: null,
+		startTimestamp: 1_700_000_000,
+		endTimestamp: 1_700_003_600,
 		type: 3,
 	},
-	senseMedia: null,
+	senseMedia: {
+		provider: "netflix",
+		kind: "episode",
+		title: "Stranger Things",
+		season: 4,
+		episode: 1,
+		positionSec: 30,
+		durationSec: 3600,
+	},
 	profileToken: "secret-pairing-token",
 	sourceId: "browser-a",
+} satisfies CompanionActivityMessage & Record<string, unknown>;
+
+const CLEAR: CompanionActivityMessage = {
+	type: "sense-companion:clear",
+	service: "Sense",
 };
 
-const CLEAR = { type: "sense-companion:clear" as const, service: "Sense" };
+function host(
+	runtime: NativeRuntime | null,
+	clock = fakeClock(),
+	clientId: string | null = CLIENT_ID,
+) {
+	return createNativeDiscordHost({ runtime, clientId, ...clock });
+}
 
-describe("native Discord host", () => {
-	test("activity goes to com.sense.companion without the pairing token", () => {
+describe("native Discord helper", () => {
+	test("the helper gets the finished Discord activity, never the pairing token", () => {
 		const { runtime, ports } = fakeRuntime({ installed: true });
-		const host = createNativeDiscordHost({ runtime, ...fakeClock() });
-		expect(host.publish(ACTIVITY)).toBe(true);
-		expect(host.publish(ACTIVITY)).toBe(true);
+		expect(host(runtime).publish(PLAYING)).toBe(true);
 		expect(ports).toHaveLength(1);
 		expect(ports[0]?.name).toBe(NATIVE_DISCORD_HOST_NAME);
-		// The host would post Now Watching to Sense with a token. The
-		// background already does that, so the host only sets Discord.
-		expect(ports[0]?.posted[0]).not.toHaveProperty("profileToken");
-		expect(ports[0]?.posted[0]).not.toHaveProperty("sourceId");
 		expect(ports[0]?.posted[0]).toMatchObject({
-			type: "sense-companion:activity",
-			service: "netflix",
+			type: "sense-companion:discord-activity",
+			clientId: CLIENT_ID,
+			activity: {
+				type: 3,
+				name: "with Sense",
+				details: "Stranger Things",
+				state: "S4 E1 - Chapter One",
+			},
 		});
+		expect(JSON.stringify(ports[0]?.posted)).not.toContain("secret");
 	});
 
-	test("a missing host is remembered so playback falls back quietly", async () => {
-		const { runtime, ports } = fakeRuntime({ installed: false });
-		const clock = fakeClock();
-		const host = createNativeDiscordHost({ runtime, ...clock });
-		host.publish(ACTIVITY);
-		await Promise.resolve();
-		expect(host.publish(ACTIVITY)).toBe(false);
-		expect(ports).toHaveLength(1);
-		// After the back-off it tries again, so a fresh install is picked up.
-		clock.advance(5 * 60_000);
-		host.publish(ACTIVITY);
-		expect(ports).toHaveLength(2);
-	});
-
-	test("after a clear the helper is let go, so it does not run all day", () => {
+	test("the same title on the next tick is not sent again", () => {
 		const { runtime, ports } = fakeRuntime({ installed: true });
 		const clock = fakeClock();
-		const host = createNativeDiscordHost({ runtime, ...clock });
-		host.publish(ACTIVITY);
-		host.publish(CLEAR);
-		expect(ports[0]?.posted.at(-1)).toEqual(CLEAR);
+		const helper = host(runtime, clock);
+		helper.publish(PLAYING);
+		clock.advance(5_000);
+		helper.publish(PLAYING);
+		expect(ports[0]?.posted).toHaveLength(1);
+	});
+
+	test("a clear sends a null activity, then lets the helper go after a minute", () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const clock = fakeClock();
+		const helper = host(runtime, clock);
+		helper.publish(PLAYING);
+		helper.publish(CLEAR);
+		expect(ports[0]?.posted.at(-1)).toEqual({
+			type: "sense-companion:discord-activity",
+			clientId: CLIENT_ID,
+			activity: null,
+		});
 		clock.advance(59_000);
 		expect(ports[0]?.disconnected).toBe(false);
 		clock.advance(1_000);
 		expect(ports[0]?.disconnected).toBe(true);
-		// The next title starts a fresh helper.
-		host.publish(ACTIVITY);
+		// The next title starts a fresh helper and is sent again in full.
+		helper.publish(PLAYING);
 		expect(ports).toHaveLength(2);
+		expect(ports[1]?.posted[0]).toMatchObject({
+			activity: { details: "Stranger Things" },
+		});
 	});
 
 	test("a new title before the idle timeout keeps the same helper", () => {
 		const { runtime, ports } = fakeRuntime({ installed: true });
 		const clock = fakeClock();
-		const host = createNativeDiscordHost({ runtime, ...clock });
-		host.publish(ACTIVITY);
-		host.publish(CLEAR);
+		const helper = host(runtime, clock);
+		helper.publish(PLAYING);
+		helper.publish(CLEAR);
 		clock.advance(30_000);
-		host.publish(ACTIVITY);
+		helper.publish(PLAYING);
 		clock.advance(60_000);
 		expect(ports[0]?.disconnected).toBe(false);
 		expect(ports).toHaveLength(1);
@@ -174,64 +201,64 @@ describe("native Discord host", () => {
 
 	test("a clear with no helper running does not start one", () => {
 		const { runtime, ports } = fakeRuntime({ installed: true });
-		const host = createNativeDiscordHost({ runtime, ...fakeClock() });
-		expect(host.publish(CLEAR)).toBe(true);
+		expect(host(runtime).publish(CLEAR)).toBe(true);
 		expect(ports).toHaveLength(0);
 	});
 
-	test("status maps the helper's reply", async () => {
+	test("a missing helper is remembered so playback falls back quietly", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: false });
+		const clock = fakeClock();
+		const helper = host(runtime, clock);
+		helper.publish(PLAYING);
+		await Promise.resolve();
+		expect(helper.publish(PLAYING)).toBe(false);
+		expect(ports).toHaveLength(1);
+		// After the back-off it tries again, so a fresh install is picked up.
+		clock.advance(5 * 60_000);
+		helper.publish(PLAYING);
+		expect(ports).toHaveLength(2);
+	});
+
+	test("status sends the client id and maps the helper's reply", async () => {
 		const connected = fakeRuntime({
 			installed: true,
-			statusReply: {
-				type: "sense-companion:discord-status",
-				connected: true,
-				reason: "connected",
-			},
+			statusReply: { connected: true, reason: "connected" },
 		});
-		expect(
-			await createNativeDiscordHost({
-				runtime: connected.runtime,
-				...fakeClock(),
-			}).status(),
-		).toBe("connected");
+		expect(await host(connected.runtime).status()).toBe("connected");
 		expect(connected.statusCalls[0]).toEqual({
 			host: NATIVE_DISCORD_HOST_NAME,
-			message: { type: "sense-companion:discord-status" },
+			message: { type: "sense-companion:discord-status", clientId: CLIENT_ID },
 		});
 
 		const closed = fakeRuntime({
 			installed: true,
 			statusReply: { connected: false, reason: "closed" },
 		});
-		expect(
-			await createNativeDiscordHost({
-				runtime: closed.runtime,
-				...fakeClock(),
-			}).status(),
-		).toBe("closed");
+		expect(await host(closed.runtime).status()).toBe("closed");
 
 		const noClient = fakeRuntime({
 			installed: true,
 			statusReply: { connected: false, reason: "missing-client" },
 		});
-		expect(
-			await createNativeDiscordHost({
-				runtime: noClient.runtime,
-				...fakeClock(),
-			}).status(),
-		).toBe("missing");
+		expect(await host(noClient.runtime).status()).toBe("missing");
 	});
 
 	test("status says the helper is missing when it is not installed", async () => {
 		const { runtime } = fakeRuntime({ installed: false });
-		expect(
-			await createNativeDiscordHost({ runtime, ...fakeClock() }).status(),
-		).toBe("no-helper");
+		expect(await host(runtime).status()).toBe("no-helper");
+	});
+
+	test("no client id in this build means nothing to send", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const helper = host(runtime, fakeClock(), null);
+		expect(helper.publish(PLAYING)).toBe(false);
+		expect(ports).toHaveLength(0);
+		expect(await helper.status()).toBe("missing");
 	});
 
 	test("no native messaging API means no helper", async () => {
-		const host = createNativeDiscordHost({ runtime: null, ...fakeClock() });
-		expect(host.publish(ACTIVITY)).toBe(false);
-		expect(await host.status()).toBe("no-helper");
+		const helper = host(null);
+		expect(helper.publish(PLAYING)).toBe(false);
+		expect(await helper.status()).toBe("no-helper");
 	});
 });

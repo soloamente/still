@@ -1,14 +1,6 @@
-import {
-	buildClearActivity,
-	buildSetWatchingActivity,
-	DISCORD_PAUSE_TIMESTAMP_DRIFT_MS,
-	type DiscordPlaybackTimestamps,
-	type DiscordPresenceDecision,
-	decideDiscordPresence,
-	playbackTimestampsStable,
-} from "../../../sense-companion-host/src/discord-presence";
 import type { CompanionActivityMessage } from "../presence/activity-log";
 import { readSenseDiscordClientId } from "./application-id";
+import { DiscordPresenceWriter } from "./presence-writer";
 
 /** Discord desktop listens here. The first open port is the running client. */
 export const DISCORD_DESKTOP_PORTS = [
@@ -62,18 +54,17 @@ const REFUSAL_RETRY_MS = 5 * 60_000;
 
 /**
  * One Discord desktop session over the local websocket, created only after
- * Discord sent READY. Skips repeat writes.
+ * Discord sent READY. The writer skips repeat writes.
  */
 export class DiscordDesktopSession {
-	private nonce = 0;
-	private lastKey: string | null = null;
-	private lastTimestamps: DiscordPlaybackTimestamps | null = null;
+	private readonly writer: DiscordPresenceWriter;
 	private opened = true;
 
 	constructor(
 		private readonly socket: DiscordSocket,
-		private readonly pid: number,
+		pid: number,
 	) {
+		this.writer = new DiscordPresenceWriter(pid);
 		this.socket.onmessage = (event) => {
 			logDiscordError(event.data);
 		};
@@ -87,71 +78,13 @@ export class DiscordDesktopSession {
 		this.opened = false;
 	}
 
-	apply(decision: DiscordPresenceDecision): void {
-		switch (decision.action) {
-			case "hold":
-				return;
-			case "clear": {
-				if (this.lastKey === "clear") return;
-				this.lastKey = "clear";
-				this.lastTimestamps = null;
-				this.sendFrame(
-					buildClearActivity({ pid: this.pid, nonce: this.nextNonce() }),
-				);
-				return;
-			}
-			case "set": {
-				const key = `${decision.activityType}\0${decision.title}\0${decision.details ?? ""}\0${decision.state ?? ""}\0${decision.largeText ?? ""}\0${decision.largeImage ?? ""}\0${decision.smallImage ?? ""}\0${decision.smallText ?? ""}\0${decision.profileButtonUrl ?? ""}\0${decision.titleButtonUrl ?? ""}`;
-				const drift =
-					decision.smallText === "Paused"
-						? DISCORD_PAUSE_TIMESTAMP_DRIFT_MS
-						: undefined;
-				if (
-					this.lastKey === key &&
-					playbackTimestampsStable(
-						this.lastTimestamps,
-						decision.timestamps,
-						drift,
-					)
-				) {
-					return;
-				}
-				this.lastKey = key;
-				this.lastTimestamps = decision.timestamps;
-				this.sendFrame(
-					buildSetWatchingActivity({
-						pid: this.pid,
-						nonce: this.nextNonce(),
-						activityType: decision.activityType,
-						title: decision.title,
-						details: decision.details,
-						largeImage: decision.largeImage,
-						largeText: decision.largeText,
-						smallImage: decision.smallImage,
-						smallText: decision.smallText,
-						state: decision.state,
-						timestamps: decision.timestamps,
-						profileButtonUrl: decision.profileButtonUrl,
-						titleButtonUrl: decision.titleButtonUrl,
-					}),
-				);
-				return;
-			}
-			default: {
-				const unreachable: never = decision;
-				throw new Error(`Unknown Discord presence action: ${unreachable}`);
-			}
-		}
-	}
-
-	private nextNonce(): string {
-		this.nonce += 1;
-		return String(this.nonce);
-	}
-
-	private sendFrame(payload: unknown): void {
-		if (!this.opened) return;
-		this.socket.send(JSON.stringify(payload));
+	publish(
+		message: Parameters<DiscordPresenceWriter["next"]>[0],
+		now: number,
+	): void {
+		const command = this.writer.next(message, now);
+		if (!command || !this.opened) return;
+		this.socket.send(JSON.stringify(command));
 	}
 }
 
@@ -256,7 +189,6 @@ export function waitForDiscordReady(
 }
 
 let session: DiscordDesktopSession | null = null;
-let pausedSince: number | null = null;
 let opening: Promise<DiscordDesktopConnectionStatus> | null = null;
 let refusedUntil: number | null = null;
 let lastRefusal: DiscordDesktopRefusal | null = null;
@@ -336,14 +268,7 @@ export async function publishDiscordDesktopActivity(
 	const status = await ensureDiscordDesktop(input);
 	const active = session;
 	if (status !== "connected" || !active) return false;
-	const now = input?.now ?? Date.now();
-	const next = decideDiscordPresence({
-		message,
-		now,
-		pausedSince,
-	});
-	pausedSince = next.pausedSince;
-	active.apply(next.decision);
+	active.publish(message, input?.now ?? Date.now());
 	return true;
 }
 
@@ -364,7 +289,6 @@ export function lastDiscordDesktopRefusal(): DiscordDesktopRefusal | null {
 /** Test hook. The next publish opens a fresh socket. */
 export function resetDiscordDesktopSession(): void {
 	session = null;
-	pausedSince = null;
 	opening = null;
 	refusedUntil = null;
 	lastRefusal = null;

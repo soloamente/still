@@ -1,12 +1,18 @@
 /**
- * Discord over the native messaging helper (`apps/sense-companion-host`).
+ * Discord over the native messaging helper (`apps/sense-discord-helper`).
  *
  * Discord desktop refuses the extension's own websocket (4001 Invalid Origin:
  * the Sense app has no RPC origins), so the extension cannot set Watching by
  * itself. The helper talks to Discord over the named pipe, which has no
  * origin check. Chrome starts it for `com.sense.companion` and stops it when
- * the port closes; closing the pipe clears the status in Discord.
+ * the port closes; closing the pipe clears the status in Discord. Patrons
+ * install it from sense.fans/companion.
  */
+
+import {
+	type DiscordActivityCommand,
+	DiscordPresenceWriter,
+} from "./presence-writer";
 
 export const NATIVE_DISCORD_HOST_NAME = "com.sense.companion";
 
@@ -35,28 +41,46 @@ export type NativeDiscordStatus =
 	| "missing"
 	| "no-helper";
 
+type PlaybackMessage = Parameters<DiscordPresenceWriter["next"]>[0];
+
 export type NativeDiscordHost = {
 	/** False when the helper is not installed, so the caller can fall back. */
-	publish(message: { type: string }): boolean;
+	publish(message: PlaybackMessage): boolean;
 	status(): Promise<NativeDiscordStatus>;
 };
 
-/** Fields the helper would use to post to Sense itself. The background already posts. */
-const SENSE_ONLY_FIELDS = new Set(["profileToken", "sourceId"]);
+/**
+ * The extension builds the finished Discord activity and the helper only
+ * relays it. Nothing else reaches the helper: no pairing token, no page URL.
+ */
+export type NativeDiscordMessage =
+	| {
+			type: "sense-companion:discord-activity";
+			clientId: string;
+			activity: Record<string, unknown> | null;
+	  }
+	| { type: "sense-companion:discord-status"; clientId: string };
 
-function discordOnly(message: { type: string }): Record<string, unknown> {
-	return Object.fromEntries(
-		Object.entries(message).filter(([key]) => !SENSE_ONLY_FIELDS.has(key)),
-	);
+function activityMessage(
+	clientId: string,
+	command: DiscordActivityCommand,
+): NativeDiscordMessage {
+	const args = command.args as { activity?: Record<string, unknown> };
+	return {
+		type: "sense-companion:discord-activity",
+		clientId,
+		activity: args.activity ?? null,
+	};
 }
 
 export function createNativeDiscordHost(input: {
 	runtime: NativeRuntime | null;
+	clientId: string | null;
 	now?: () => number;
 	setTimer?: (run: () => void, ms: number) => unknown;
 	clearTimer?: (id: unknown) => void;
 }): NativeDiscordHost {
-	const runtime = input.runtime;
+	const { runtime, clientId } = input;
 	const now = input.now ?? Date.now;
 	const setTimer =
 		input.setTimer ?? ((run: () => void, ms: number) => setTimeout(run, ms));
@@ -64,6 +88,8 @@ export function createNativeDiscordHost(input: {
 		input.clearTimer ??
 		((id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>));
 
+	// The helper sets its own pid; this one is never sent.
+	const writer = new DiscordPresenceWriter(0);
 	let port: NativePort | null = null;
 	let missingUntil: number | null = null;
 	let idleTimer: unknown = null;
@@ -96,6 +122,8 @@ export function createNativeDiscordHost(input: {
 				console.info("Sense Companion: Discord helper disconnected", reason);
 			}
 		});
+		// A fresh helper has a fresh Discord session that shows nothing yet.
+		writer.reset();
 		port = opened;
 		missingUntil = null;
 		return opened;
@@ -103,10 +131,12 @@ export function createNativeDiscordHost(input: {
 
 	return {
 		publish(message) {
+			if (!clientId) return false;
 			if (message.type === "sense-companion:clear") {
 				// Nothing is showing when the helper is not running.
 				if (!port) return runtime != null;
-				port.postMessage(discordOnly(message));
+				const command = writer.next(message, now());
+				if (command) port.postMessage(activityMessage(clientId, command));
 				cancelIdle();
 				idleTimer = setTimer(() => {
 					idleTimer = null;
@@ -119,15 +149,21 @@ export function createNativeDiscordHost(input: {
 			const active = connect();
 			if (!active) return false;
 			cancelIdle();
-			active.postMessage(discordOnly(message));
+			const command = writer.next(message, now());
+			if (command) active.postMessage(activityMessage(clientId, command));
 			return true;
 		},
 		async status() {
 			if (!runtime) return "no-helper";
+			if (!clientId) return "missing";
 			try {
+				const request: NativeDiscordMessage = {
+					type: "sense-companion:discord-status",
+					clientId,
+				};
 				const reply = (await runtime.sendNativeMessage(
 					NATIVE_DISCORD_HOST_NAME,
-					{ type: "sense-companion:discord-status" },
+					request,
 				)) as { connected?: unknown; reason?: unknown } | undefined;
 				if (reply?.connected === true) return "connected";
 				if (reply?.reason === "missing-client") return "missing";

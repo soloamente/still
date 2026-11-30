@@ -20,6 +20,7 @@ import { APP_NAME } from "@/lib/app-brand";
 import {
 	COMPANION_BEATS,
 	COMPANION_CLOSING,
+	COMPANION_DISCORD_HELPER,
 	COMPANION_FAQ_ITEMS,
 	COMPANION_HERO,
 	COMPANION_PROBLEM,
@@ -31,6 +32,7 @@ import {
 } from "@/lib/companion-page-copy";
 import {
 	companionChromeStoreUrl,
+	companionDiscordHelperUrl,
 	companionEdgeStoreUrl,
 } from "@/lib/companion-store-urls";
 import { tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
@@ -40,6 +42,35 @@ const PRIMARY_PILL =
 
 const SECONDARY_PILL =
 	"inline-flex h-11 select-none items-center justify-center rounded-full bg-card px-5 font-sans font-medium text-foreground text-sm [@media(hover:hover)]:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+/** Download pill on the install card: canvas fill on `bg-card`, like other controls there. */
+const DOWNLOAD_PILL =
+	"inline-flex h-10 select-none items-center justify-center rounded-full bg-background px-4 font-sans font-semibold text-foreground text-sm [@media(hover:hover)]:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+/** Windows helper download under the Discord setup step, or an honest "soon". */
+function CompanionDiscordHelperDownload({ href }: { href: string | null }) {
+	return (
+		<div className="mt-3 flex flex-col items-start gap-2">
+			{href ? (
+				<a href={href} download className={DOWNLOAD_PILL}>
+					{COMPANION_DISCORD_HELPER.downloadLabel}
+				</a>
+			) : (
+				<p className="font-medium text-foreground text-sm">
+					{COMPANION_DISCORD_HELPER.soonLabel}
+				</p>
+			)}
+			<p className="text-pretty text-muted-foreground text-xs leading-relaxed">
+				{COMPANION_DISCORD_HELPER.note}
+			</p>
+			{href ? (
+				<p className="text-pretty text-muted-foreground text-xs leading-relaxed">
+					{COMPANION_DISCORD_HELPER.smartScreenNote}
+				</p>
+			) : null}
+		</div>
+	);
+}
 
 /** transitions.dev page-slide tokens (match globals.css). */
 const PAGE_EASE = [0.22, 1, 0.36, 1] as const;
@@ -556,6 +587,7 @@ export function HeroIconSlot({
 export function CompanionPage() {
 	const chromeUrl = companionChromeStoreUrl();
 	const edgeUrl = companionEdgeStoreUrl();
+	const helperUrl = companionDiscordHelperUrl();
 	const hasStore = Boolean(chromeUrl || edgeUrl);
 	const primaryLabel = hasStore
 		? COMPANION_HERO.storeCtaLabel
@@ -708,7 +740,15 @@ export function CompanionPage() {
 
 						<ol className="mt-10 flex flex-col gap-6">
 							{COMPANION_SETUP.steps.map((step, index) => (
-								<li key={step.id} className="flex gap-4">
+								<li
+									key={step.id}
+									id={
+										step.id === "discord"
+											? COMPANION_DISCORD_HELPER.anchorId
+											: undefined
+									}
+									className="flex scroll-mt-28 gap-4"
+								>
 									<span
 										className="flex size-9 shrink-0 select-none items-center justify-center rounded-full bg-background font-sans font-semibold text-foreground text-sm tabular-nums"
 										aria-hidden
@@ -722,6 +762,9 @@ export function CompanionPage() {
 										<p className="mt-1 text-pretty text-muted-foreground text-sm leading-relaxed">
 											{step.body}
 										</p>
+										{step.id === "discord" ? (
+											<CompanionDiscordHelperDownload href={helperUrl} />
+										) : null}
 									</div>
 								</li>
 							))}

@@ -117,12 +117,12 @@ export const COMPANION_SETUP = {
 		{
 			id: "install",
 			title: "Install Companion",
-			body: "Add it from the Chrome Web Store or Edge Add-ons. You only need the extension — no separate helper app.",
+			body: "Add it from the Chrome Web Store or Edge Add-ons.",
 		},
 		{
 			id: "discord",
-			title: "Open Discord desktop",
-			body: "Needed for Discord Watching on this PC. Sense pairing still works if Discord is closed.",
+			title: "Add Discord Watching",
+			body: "Keep Discord desktop open and install Sense Discord Helper on this PC. Discord only lets desktop apps set your status, so the helper passes it along. Sense pairing works without it.",
 		},
 		{
 			id: "pair",
@@ -130,6 +130,16 @@ export const COMPANION_SETUP = {
 			body: "In Settings → Profile → Browser extension, copy the code into the Companion popup.",
 		},
 	],
+} as const;
+
+/** The small Windows helper that hands Watching to Discord desktop. */
+export const COMPANION_DISCORD_HELPER = {
+	anchorId: "discord-helper",
+	downloadLabel: "Download for Windows",
+	soonLabel: "Windows download coming soon",
+	note: "Windows 10 and 11. One small file, installed for your Windows user only. Remove it any time from Settings → Apps → Installed apps.",
+	smartScreenNote:
+		"Windows may not recognise the app yet. Choose More info, then Run anyway.",
 } as const;
 
 export type CompanionFaqItem = {
@@ -148,7 +158,7 @@ export const COMPANION_FAQ_ITEMS: readonly CompanionFaqItem[] = [
 		id: "discord-required",
 		question: "Do I need Discord?",
 		answer:
-			"Only for Discord Watching. Pairing with Sense and auto-log work without it. For Watching status, Discord desktop must be open on the same computer.",
+			"Only for Discord Watching. Pairing with Sense and auto-log work without it. For Watching status, Discord desktop must be open on the same computer, with Sense Discord Helper installed (Windows for now).",
 	},
 	{
 		id: "sites",

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 
 import {
+	DISCORD_HELPER_DOWNLOAD_URL,
 	type DiscordDesktopStatus,
 	discordStatusCopy,
 	discordStatusTone,
@@ -108,6 +109,18 @@ function App() {
 					</div>
 				</section>
 				<PairingPanel quiet onStatus={setStatus} />
+				{discord === "no-helper" ? (
+					<p className="hint helper-hint">
+						Discord needs the Sense Discord helper on this PC.{" "}
+						<a
+							href={DISCORD_HELPER_DOWNLOAD_URL}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Get the helper
+						</a>
+					</p>
+				) : null}
 				<button
 					type="button"
 					className="secondary"
