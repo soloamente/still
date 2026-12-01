@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { AppPatronAudioScope } from "@/components/app/app-patron-audio-scope";
 import { AppShell } from "@/components/app/app-shell";
 import { AppThemeShell } from "@/components/app/app-theme-shell";
@@ -24,10 +24,22 @@ import { isAccountRequiredPath } from "@/lib/guest-browse-paths";
 import { patronNeedsOnboarding } from "@/lib/onboarding-gate";
 import { buildPatronNavUser } from "@/lib/patron-nav-user";
 import { isShareableAppPath } from "@/lib/shareable-app-paths";
+import { AppLayoutFallback } from "./app-layout-fallback";
 
-export const dynamic = "force-dynamic";
+/**
+ * Cache Components: the session, pathname header and `/profiles/me` are
+ * request data, so the gate streams inside `<Suspense>` while the static
+ * fallback shell paints first. Nothing in here is ever `"use cache"`d.
+ */
+export default function AppLayout({ children }: { children: ReactNode }) {
+	return (
+		<Suspense fallback={<AppLayoutFallback />}>
+			<AppLayoutGate>{children}</AppLayoutGate>
+		</Suspense>
+	);
+}
 
-export default async function AppLayout({ children }: { children: ReactNode }) {
+async function AppLayoutGate({ children }: { children: ReactNode }) {
 	const session = await authServer();
 	const pathname =
 		(await headers()).get("x-still-pathname")?.split("?")[0] ?? "";

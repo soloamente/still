@@ -46,7 +46,6 @@ import {
 	parseProfileShowcaseResolved,
 } from "@/lib/profile-showcase";
 import { parseTasteSignatureJson } from "@/lib/sense-taste-signature";
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
 	params,

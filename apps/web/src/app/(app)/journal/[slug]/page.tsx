@@ -14,8 +14,6 @@ import {
 	ogJournalPath,
 } from "@/lib/og/og-image-metadata";
 
-export const revalidate = 300;
-
 export async function generateMetadata({
 	params,
 }: {

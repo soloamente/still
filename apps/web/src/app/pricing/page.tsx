@@ -1,7 +1,9 @@
 import type { PlanTierId } from "@still/plans";
+import { Skeleton } from "@still/ui/components/skeleton";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { PricingPageClient } from "@/components/pricing/pricing-page-client";
 import { InviteEarnDialogRoot } from "@/components/referrals/invite-earn-dialog-root";
@@ -31,12 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 	};
 }
 
-export const revalidate = 3600;
-
-/** Always read fresh catalogue — tier purchasability must match Polar env. */
-export const dynamic = "force-dynamic";
-
-export default async function PricingPage() {
+async function PricingBody() {
 	const { tiers } = await fetchPublicPlans({ cache: "no-store" });
 	const session = await authServer();
 	let viewerEffectiveTier: PlanTierId | null = null;
@@ -65,7 +62,7 @@ export default async function PricingPage() {
 	const faqJsonLd = buildPricingFaqJsonLd(getSiteOrigin(await headers()));
 
 	return (
-		<div className="min-h-svh bg-background text-foreground">
+		<main>
 			<script
 				type="application/ld+json"
 				// biome-ignore lint/security/noDangerouslySetInnerHtml: static FAQPage JSON-LD
@@ -73,6 +70,38 @@ export default async function PricingPage() {
 					__html: JSON.stringify(faqJsonLd).replace(/</g, "\\u003c"),
 				}}
 			/>
+			<PricingPageClient
+				tiers={tiers}
+				viewerEffectiveTier={viewerEffectiveTier}
+				canManagePolarBilling={canManageBilling}
+				isSignedIn={isSignedIn}
+			/>
+			{isSignedIn ? <InviteEarnDialogRoot /> : null}
+		</main>
+	);
+}
+
+const PRICING_FALLBACK_KEYS = ["still", "attuned", "immersed", "devoted"];
+
+function PricingFallback() {
+	return (
+		<main aria-busy="true" aria-label="Loading plans">
+			<div className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
+				{PRICING_FALLBACK_KEYS.map((key) => (
+					<Skeleton key={key} className="h-96 w-full rounded-3xl" />
+				))}
+			</div>
+		</main>
+	);
+}
+
+/**
+ * Header paints from the prerendered shell; plans (fresh — must match Polar
+ * config) and the viewer's tier stream in under `<Suspense>`.
+ */
+export default function PricingPage() {
+	return (
+		<div className="min-h-svh bg-background text-foreground">
 			<header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-6 sm:px-6 lg:px-8">
 				<Link
 					href="/"
@@ -96,15 +125,9 @@ export default async function PricingPage() {
 				</nav>
 			</header>
 
-			<main>
-				<PricingPageClient
-					tiers={tiers}
-					viewerEffectiveTier={viewerEffectiveTier}
-					canManagePolarBilling={canManageBilling}
-					isSignedIn={isSignedIn}
-				/>
-				{isSignedIn ? <InviteEarnDialogRoot /> : null}
-			</main>
+			<Suspense fallback={<PricingFallback />}>
+				<PricingBody />
+			</Suspense>
 		</div>
 	);
 }

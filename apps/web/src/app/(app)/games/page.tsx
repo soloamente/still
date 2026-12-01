@@ -11,7 +11,6 @@ import { serverApi } from "@/lib/server-api";
 import { GamesLobbyCatalogue } from "./games-lobby-catalogue";
 
 export const metadata: Metadata = { title: "Games" };
-export const dynamic = "force-dynamic";
 
 export default async function GamesPage() {
 	const session = await authServer();

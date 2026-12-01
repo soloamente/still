@@ -24,7 +24,6 @@ import {
 import { serverApi } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Diary" };
-export const dynamic = "force-dynamic";
 
 function toEndpointOrder(
 	o: ReturnType<typeof parseDiaryLobbyOrder>,

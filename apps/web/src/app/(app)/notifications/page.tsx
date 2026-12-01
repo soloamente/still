@@ -5,7 +5,6 @@ import { Section } from "@/components/ui/section";
 import { serverApi } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Notifications" };
-export const dynamic = "force-dynamic";
 
 type NotificationRow = {
 	id: string;

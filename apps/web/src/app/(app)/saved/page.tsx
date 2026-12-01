@@ -29,7 +29,6 @@ import { parseWatchlistProviderIds } from "@/lib/watchlist-provider-filter";
 import QuotesSavedBody from "./saved-quotes-body";
 
 export const metadata: Metadata = { title: "Saved" };
-export const dynamic = "force-dynamic";
 
 type SavedWatchMedia = "all" | "movie" | "tv";
 

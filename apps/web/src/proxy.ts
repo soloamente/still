@@ -33,7 +33,29 @@ function withReferralCapture(
 // `/sign-in` instead of `/home?account=1`.
 const PROTECTED_PREFIXES: readonly string[] = [];
 
-export function proxy(req: NextRequest) {
+/**
+ * Validated session check for `/` only. The landing page is a cached static
+ * page (Cache Components), so the signed-in → `/home` bounce lives here.
+ * Never trusts cookie presence alone: a stale token after account deletion
+ * returns no user and the visitor simply sees the landing (no redirect loop).
+ */
+async function hasValidSession(req: NextRequest): Promise<boolean> {
+	const cookie = req.headers.get("cookie");
+	if (!cookie) return false;
+	try {
+		const res = await fetch(
+			new URL("/api/auth/get-session", resolveApiRewriteOrigin()),
+			{ headers: { cookie }, cache: "no-store" },
+		);
+		if (!res.ok) return false;
+		const data = (await res.json()) as { user?: { id?: string } } | null;
+		return Boolean(data?.user?.id);
+	} catch {
+		return false;
+	}
+}
+
+export async function proxy(req: NextRequest) {
 	const { pathname } = req.nextUrl;
 
 	// `/api/*` rewrites run here so explicit Next route handlers win over Elysia.
@@ -61,6 +83,12 @@ export function proxy(req: NextRequest) {
 	}
 
 	const hasSession = SESSION_COOKIE_NAMES.some((name) => req.cookies.has(name));
+
+	if (pathname === "/" && hasSession && (await hasValidSession(req))) {
+		const url = req.nextUrl.clone();
+		url.pathname = "/home";
+		return withReferralCapture(req, NextResponse.redirect(url));
+	}
 
 	// Cold personal URLs → home with account dialog; signed-in requests pass through.
 	const accountRedirect = guestAccountRedirect(pathname, hasSession);

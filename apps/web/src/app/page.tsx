@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { APP_METADATA_DEFAULT_TITLE, APP_NAME } from "@/lib/app-brand";
-import { authServer } from "@/lib/auth-server";
-import { fetchMeProfile, PROFILE_FETCH_FAILED } from "@/lib/fetch-me-profile";
+import { fetchLandingPopularRows } from "@/lib/fetch-landing-hero-posters";
 import {
 	OG_HOME_PATH,
 	ogImageMetadataFields,
 } from "@/lib/og/og-image-metadata";
-import { patronNeedsOnboarding } from "@/lib/onboarding-gate";
-import { serverApi } from "@/lib/server-api";
 import { getSiteOrigin } from "@/lib/site-origin";
 import {
 	LANDING_METADATA_DESCRIPTION,
@@ -45,34 +41,13 @@ export async function generateMetadata(): Promise<Metadata> {
 	};
 }
 
-export const dynamic = "force-dynamic";
-
+/**
+ * Static, cached marketing page. Signed-in visitors never reach it: `proxy.ts`
+ * validates the session (not mere cookie presence) and redirects to `/home`,
+ * where the `(app)` layout sends un-onboarded patrons on to `/onboarding`.
+ */
 export default async function LandingPage() {
-	// Validate the session server-side — a stale cookie after account deletion
-	// must not bounce patrons into the authenticated `/home` shell.
-	const session = await authServer();
-	if (session) {
-		const profileResult = await fetchMeProfile();
-		if (
-			profileResult !== PROFILE_FETCH_FAILED &&
-			patronNeedsOnboarding(profileResult)
-		) {
-			redirect("/onboarding");
-		}
-		redirect("/home");
-	}
-
-	const api = await serverApi();
-	const popular = await api.api.movies.popular
-		.get()
-		.catch(() => ({ data: null }));
-	const posters = pickLandingHeroPosters(
-		(
-			popular.data as {
-				results?: { poster_url?: string | null; title?: string | null }[];
-			} | null
-		)?.results,
-	);
+	const posters = pickLandingHeroPosters(await fetchLandingPopularRows());
 
 	return (
 		<div className="min-h-dvh bg-background text-foreground">

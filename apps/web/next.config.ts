@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
 	// `/api/*` proxying lives in `src/proxy.ts` so explicit `app/api/.../route.ts`
 	// handlers (taste hero media, multipart uploads, SSE) are not rewritten to Elysia.
 	reactCompiler: true,
+	/** Partial prerendering + `"use cache"`; route segment `dynamic`/`revalidate`/`runtime` are not allowed with it. */
+	cacheComponents: true,
 	/** View Transitions for `<Link transitionTypes>` when React exposes the API — CSS above is ready. */
 	experimental: {
 		viewTransition: true,

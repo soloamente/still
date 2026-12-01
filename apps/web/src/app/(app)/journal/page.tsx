@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
+import { cacheLife, cacheTag } from "next/cache";
 
 import { JournalCatalogueGrid } from "@/components/journal/journal-catalogue-grid";
 import { APP_NAME } from "@/lib/app-brand";
-import { fetchJournalPosts } from "@/lib/fetch-journal";
+import { fetchJournalPosts, JOURNAL_CACHE_TAG } from "@/lib/fetch-journal";
 import {
 	OG_DEFAULT_PATH,
 	ogImageMetadataFields,
 } from "@/lib/og/og-image-metadata";
-
-export const revalidate = 300;
 
 export const metadata: Metadata = {
 	title: "Journal",
@@ -28,7 +27,14 @@ export const metadata: Metadata = {
 	},
 };
 
+/**
+ * Public and identical for every visitor — cached whole, so the relative
+ * "x ago" labels (`Date.now()`) are computed once per cache window.
+ */
 export default async function JournalIndexPage() {
+	"use cache";
+	cacheLife({ stale: 300, revalidate: 300, expire: 86_400 });
+	cacheTag(JOURNAL_CACHE_TAG);
 	const data = await fetchJournalPosts({ page: 1, limit: 24, revalidate: 300 });
 	const items = data?.items ?? [];
 

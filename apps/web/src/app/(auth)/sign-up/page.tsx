@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { ReferralRefCapture } from "@/components/auth/referral-ref-capture";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { APP_NAME } from "@/lib/app-brand";
@@ -16,7 +17,7 @@ type SignUpPageProps = {
 	searchParams: Promise<{ ref?: string }>;
 };
 
-export default async function SignUpPage({ searchParams }: SignUpPageProps) {
+async function SignUpPageContent({ searchParams }: SignUpPageProps) {
 	const session = await authServer();
 	const { ref: referralCode } = await searchParams;
 	if (session) {
@@ -35,5 +36,16 @@ export default async function SignUpPage({ searchParams }: SignUpPageProps) {
 			<ReferralRefCapture referralCode={referralCode} />
 			<SignUpForm />
 		</>
+	);
+}
+
+/** Cache Components: session / params are request data — stream them under `<Suspense>`. */
+export default function SignUpPage(
+	props: Parameters<typeof SignUpPageContent>[0],
+) {
+	return (
+		<Suspense fallback={null}>
+			<SignUpPageContent {...props} />
+		</Suspense>
 	);
 }

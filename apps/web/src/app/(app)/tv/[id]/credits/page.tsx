@@ -10,8 +10,6 @@ import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-ca
 import { buildCrewRows } from "@/lib/movie-detail-tmdb";
 import { serverApi } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
-
 type Params = { id: string };
 
 type TmdbJsonShape = {

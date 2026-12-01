@@ -27,6 +27,10 @@ export function useListingDetailScrollReset(args: {
 		previousRestorationRef.current = window.history.scrollRestoration;
 		window.history.scrollRestoration = "manual";
 		return () => {
+			// Cache Components keeps left routes alive in a hidden `<Activity>`:
+			// effects tear down on hide and re-run on reveal, but refs persist.
+			// Forget the last key so re-opening the same title lands at the top.
+			resetKeyRef.current = null;
 			if (previousRestorationRef.current != null) {
 				window.history.scrollRestoration = previousRestorationRef.current;
 			}

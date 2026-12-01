@@ -2,8 +2,6 @@ import { redirect } from "next/navigation";
 
 import { legacyWatchlistRedirect } from "@/lib/saved-page";
 
-export const dynamic = "force-dynamic";
-
 type WatchlistSearchParams = Record<string, string | string[] | undefined>;
 
 function toUrlSearchParams(sp: WatchlistSearchParams): URLSearchParams {

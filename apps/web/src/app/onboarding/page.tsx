@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { authServer } from "@/lib/auth-server";
@@ -8,7 +9,6 @@ import { patronNeedsOnboarding } from "@/lib/onboarding-gate";
 import { serverApi } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Welcome" };
-export const dynamic = "force-dynamic";
 
 type OnboardingPageProfile = NonNullable<OnboardingGateProfile> & {
 	bio?: string | null;
@@ -16,7 +16,7 @@ type OnboardingPageProfile = NonNullable<OnboardingGateProfile> & {
 	isPro?: boolean | null;
 };
 
-export default async function OnboardingPage() {
+async function OnboardingPageContent() {
 	const session = await authServer({ fresh: true });
 	if (!session) redirect("/sign-in");
 
@@ -51,5 +51,14 @@ export default async function OnboardingPage() {
 			isPro={Boolean(profile?.isPro)}
 			userEmail={session.user.email ?? ""}
 		/>
+	);
+}
+
+/** Cache Components: session / params are request data — stream them under `<Suspense>`. */
+export default function OnboardingPage() {
+	return (
+		<Suspense fallback={<div className="min-h-svh bg-background" />}>
+			<OnboardingPageContent />
+		</Suspense>
 	);
 }

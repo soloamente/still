@@ -108,7 +108,6 @@ import {
 	type TodayPickReads,
 } from "@/lib/today-on-sense-reads";
 import { traceTiming } from "@/lib/trace-timing";
-export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
 	...ogImageMetadataFields(OG_HOME_PATH),

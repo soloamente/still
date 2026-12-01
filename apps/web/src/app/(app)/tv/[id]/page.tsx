@@ -54,8 +54,6 @@ import {
 import { readCatalogTmdbWatchRegionPref } from "@/lib/profile-preferences";
 import { TV_DETAIL_SECTION } from "@/lib/tv-detail-sections";
 
-export const dynamic = "force-dynamic";
-
 type Params = { id: string };
 
 /** SQL aggregates may deserialize as strings — normalize before display. */

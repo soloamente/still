@@ -16,8 +16,6 @@ import type { PersonFilmographyRow } from "@/lib/person-filmography";
 import { sortFilmographyByYearDesc } from "@/lib/person-filmography";
 import { serverApi } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
-
 type PersonPayload = {
 	code?: "TMDB_UNCONFIGURED";
 	hint?: string;

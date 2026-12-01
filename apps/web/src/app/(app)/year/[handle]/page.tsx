@@ -16,8 +16,6 @@ import {
 	yearInReviewSharePath,
 } from "@/lib/year-in-review-share";
 
-export const dynamic = "force-dynamic";
-
 type Params = { handle: string };
 
 /**

@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { CopyrightYear } from "@/components/app/copyright-year";
 import { APP_NAME } from "@/lib/app-brand";
 import { LandingConvert } from "./landing-convert";
 import { LANDING_FOOTER_LINKS } from "./landing-copy";
@@ -8,8 +9,6 @@ const FOOTER_LINK_CLASS =
 	"font-sans text-muted-foreground text-sm [@media(hover:hover)]:text-foreground";
 
 export function LandingFooter() {
-	const year = new Date().getFullYear();
-
 	return (
 		<footer className="bg-background">
 			<LandingConvert />
@@ -31,7 +30,7 @@ export function LandingFooter() {
 					</nav>
 				</div>
 				<p className="mx-auto mt-10 w-full max-w-mobbin-page font-sans text-muted-foreground text-xs">
-					© {year} {APP_NAME}.
+					© <CopyrightYear /> {APP_NAME}.
 				</p>
 			</div>
 		</footer>

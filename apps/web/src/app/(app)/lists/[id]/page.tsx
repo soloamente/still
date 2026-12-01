@@ -41,7 +41,6 @@ import {
 	ogImageMetadataFields,
 	ogListPath,
 } from "@/lib/og/og-image-metadata";
-export const dynamic = "force-dynamic";
 
 /** SEO canonical for public lists — guests and crawlers use `/l/[id]`. */
 function listSharePath(list: ListDetailRecord): string {

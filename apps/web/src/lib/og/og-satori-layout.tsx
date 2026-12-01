@@ -119,3 +119,19 @@ export function OgBackdropCard({ backdropUrl, variant }: OgBackdropCardProps) {
 		</div>
 	);
 }
+
+/**
+ * CDN lifetime for public-catalogue OG images. These routes used to rely on
+ * segment `revalidate` (refused under Cache Components), so the shared cache
+ * now comes from `s-maxage` instead — the PNG renders once per window per edge
+ * rather than on every crawler hit. Never use on privacy-gated images
+ * (taste, compare, year): a profile going private must take effect at once.
+ */
+export function ogPublicCacheOptions(seconds: number) {
+	return {
+		...OG_IMAGE_RESPONSE_SIZE,
+		headers: {
+			"Cache-Control": `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=${seconds}`,
+		},
+	};
+}

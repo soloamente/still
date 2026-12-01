@@ -23,7 +23,6 @@ import {
 	readRealtimeStreamBatch,
 } from "@/lib/realtime-stream-read";
 
-export const runtime = "nodejs";
 /** Long-lived SSE — match import proxy routes on Vercel Fluid. */
 export const maxDuration = 300;
 

@@ -12,7 +12,6 @@ import { serverApi } from "@/lib/server-api";
 import { fetchAchievementsChallengesCatalog } from "@/lib/still-api-fetch";
 
 export const metadata: Metadata = { title: "Achievements" };
-export const dynamic = "force-dynamic";
 
 type UserAchievementMeRow = {
 	userAchievement: {

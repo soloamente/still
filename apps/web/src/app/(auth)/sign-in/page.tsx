@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { APP_NAME } from "@/lib/app-brand";
 import { authServer } from "@/lib/auth-server";
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 	description: `Sign in to ${APP_NAME} — your cinema diary and watchlist.`,
 };
 
-export default async function SignInPage({
+async function SignInPageContent({
 	searchParams,
 }: {
 	searchParams: Promise<{ from?: string }>;
@@ -35,4 +36,15 @@ export default async function SignInPage({
 	}
 
 	return <SignInForm redirectTo={redirectTo} />;
+}
+
+/** Cache Components: session / params are request data — stream them under `<Suspense>`. */
+export default function SignInPage(
+	props: Parameters<typeof SignInPageContent>[0],
+) {
+	return (
+		<Suspense fallback={null}>
+			<SignInPageContent {...props} />
+		</Suspense>
+	);
 }

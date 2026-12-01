@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { APP_NAME } from "@/lib/app-brand";
 import { authServer } from "@/lib/auth-server";
@@ -51,11 +52,11 @@ export async function generateMetadata({
 	};
 }
 
-export default async function YearInReviewSharePage({
+async function YearInReviewSharePageContent({
 	params,
 }: {
 	params: Promise<Params>;
-}) {
+}): Promise<never> {
 	const { handle, year: yearRaw } = await params;
 	const normalized = handle.toLowerCase();
 	const year = parseYearInReviewYearParam(yearRaw);
@@ -74,4 +75,17 @@ export default async function YearInReviewSharePage({
 	}
 
 	redirect(`/profile/${normalized}`);
+}
+
+/** Cache Components: session / params are request data — stream them under `<Suspense>`. */
+export default function YearInReviewSharePage(
+	props: Parameters<typeof YearInReviewSharePageContent>[0],
+) {
+	return (
+		<Suspense
+			fallback={<div aria-busy="true" className="min-h-svh bg-background" />}
+		>
+			<YearInReviewSharePageContent {...props} />
+		</Suspense>
+	);
 }

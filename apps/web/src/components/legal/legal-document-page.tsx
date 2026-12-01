@@ -4,8 +4,8 @@ import { cn } from "@still/ui/lib/utils";
 import { useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { LandingMarkPill } from "@/app/_marketing/landing-mark-pill";
+import { CopyrightYear } from "@/components/app/copyright-year";
 import { LegalPolicyContent } from "@/components/legal/legal-policy-content";
 import { LegalRouteSlide } from "@/components/legal/legal-route-slide";
 import { LegalTrustContent } from "@/components/legal/legal-trust-content";
@@ -165,7 +165,7 @@ export function LegalDocumentPage({
 						))}
 					</ul>
 					<p className="mt-6">
-						© {new Date().getFullYear()} {APP_NAME}.
+						© <CopyrightYear /> {APP_NAME}.
 					</p>
 				</footer>
 			</main>

@@ -10,8 +10,8 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-
 import { LandingMarkPill } from "@/app/_marketing/landing-mark-pill";
+import { CopyrightYear } from "@/components/app/copyright-year";
 import {
 	PricingFaqMinusIcon,
 	PricingFaqPlusIcon,
@@ -851,7 +851,7 @@ export function CompanionPage() {
 						</li>
 					</ul>
 					<p className="mt-6">
-						© {new Date().getFullYear()} {APP_NAME}.
+						© <CopyrightYear /> {APP_NAME}.
 					</p>
 				</footer>
 			</main>

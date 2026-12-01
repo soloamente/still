@@ -4,8 +4,6 @@ import { APP_NAME } from "@/lib/app-brand";
 import { parseTasteCompareResponse } from "@/lib/sense-taste-overlap";
 import { serverApi } from "@/lib/server-api";
 
-export const runtime = "edge";
-
 const flexCol = {
 	display: "flex",
 	flexDirection: "column" as const,

@@ -1,6 +1,7 @@
 import { cn } from "@still/ui/lib/utils";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { ListDetailCollaboratorsByline } from "@/components/list/list-detail-collaborators-byline";
 import { ListDetailFilmsGrid } from "@/components/list/list-detail-films-grid";
@@ -28,8 +29,6 @@ import {
 	MOVIE_DETAIL_SECTION_SCROLL_MARGIN_CLASS,
 } from "@/lib/movie-detail-sections";
 import { ogImageMetadataFields, ogListPath } from "@/lib/og/og-image-metadata";
-
-export const dynamic = "force-dynamic";
 
 const publicListSharePath = (listId: string) => `/l/${listId}`;
 
@@ -72,7 +71,7 @@ export async function generateMetadata({
 	};
 }
 
-export default async function PublicListDetailPage({
+async function PublicListDetailPageContent({
 	params,
 }: {
 	params: Promise<{ id: string }>;
@@ -206,5 +205,16 @@ export default async function PublicListDetailPage({
 				</article>
 			</section>
 		</div>
+	);
+}
+
+/** Cache Components: session / params are request data — stream them under `<Suspense>`. */
+export default function PublicListDetailPage(
+	props: Parameters<typeof PublicListDetailPageContent>[0],
+) {
+	return (
+		<Suspense fallback={<div aria-busy="true" className="min-h-svh bg-card" />}>
+			<PublicListDetailPageContent {...props} />
+		</Suspense>
 	);
 }

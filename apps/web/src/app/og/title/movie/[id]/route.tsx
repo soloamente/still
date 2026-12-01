@@ -2,14 +2,10 @@ import { ImageResponse } from "next/og";
 
 import { fetchOgMovieBackdropUrl } from "@/lib/og/fetch-og-backdrops";
 import {
-	OG_IMAGE_RESPONSE_SIZE,
 	OgBackdropCard,
 	OgDefaultCard,
+	ogPublicCacheOptions,
 } from "@/lib/og/og-satori-layout";
-
-export const runtime = "edge";
-
-export const revalidate = 86_400;
 
 /** Film detail share card — backdrop + corner Sense mark. */
 export async function GET(
@@ -22,9 +18,9 @@ export async function GET(
 	if (backdropUrl) {
 		return new ImageResponse(
 			<OgBackdropCard backdropUrl={backdropUrl} variant="title" />,
-			OG_IMAGE_RESPONSE_SIZE,
+			ogPublicCacheOptions(86_400),
 		);
 	}
 
-	return new ImageResponse(<OgDefaultCard />, OG_IMAGE_RESPONSE_SIZE);
+	return new ImageResponse(<OgDefaultCard />, ogPublicCacheOptions(86_400));
 }

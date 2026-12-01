@@ -13,8 +13,6 @@ import {
 	parseYearInReviewYearParam,
 } from "@/lib/year-in-review-display";
 
-export const runtime = "edge";
-
 const flexCol = {
 	display: "flex",
 	flexDirection: "column" as const,

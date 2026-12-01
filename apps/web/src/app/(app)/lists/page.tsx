@@ -31,7 +31,6 @@ import { readCatalogMonochromePeersOnHoverPref } from "@/lib/profile-preferences
 import { serverApi } from "@/lib/server-api";
 
 export const metadata: Metadata = { title: "Lists" };
-export const dynamic = "force-dynamic";
 
 export default async function ListsPage({
 	searchParams,

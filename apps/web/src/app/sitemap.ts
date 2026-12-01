@@ -5,9 +5,6 @@ import { fetchJournalSitemapEntries } from "@/lib/fetch-journal";
 import { fetchSitemapLists } from "@/lib/fetch-sitemap-lists";
 import { getSiteOrigin } from "@/lib/site-origin";
 
-/** Regenerate sitemap hourly — public list corpus changes slowly. */
-export const revalidate = 3600;
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 	const origin = getSiteOrigin(await headers());
 	const lists = await fetchSitemapLists();

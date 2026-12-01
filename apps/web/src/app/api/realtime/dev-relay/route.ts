@@ -5,8 +5,6 @@ import {
 	shouldUseRealtimeDevBus,
 } from "@/lib/realtime-dev-bus";
 
-export const runtime = "nodejs";
-
 /**
  * Dev-only bridge: Elysia publishes here when Upstash is unset so SSE works locally.
  * Production always uses Upstash Redis Streams.

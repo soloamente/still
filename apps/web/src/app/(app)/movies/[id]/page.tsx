@@ -54,8 +54,6 @@ import {
 } from "@/lib/og/og-image-metadata";
 import { readCatalogTmdbWatchRegionPref } from "@/lib/profile-preferences";
 
-export const dynamic = "force-dynamic";
-
 type Params = { id: string };
 
 export async function generateMetadata({

@@ -14,8 +14,6 @@ import { stillApiOrigin } from "@/lib/still-api-origin";
 
 import { type GameDetailPayload, GamesDetailView } from "../games-detail-view";
 
-export const dynamic = "force-dynamic";
-
 async function fetchGameDetail(id: number): Promise<GameDetailPayload | null> {
 	const jar = await cookies();
 	const res = await fetch(`${stillApiOrigin()}/api/games/${id}`, {

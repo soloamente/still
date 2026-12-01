@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { APP_NAME } from "@/lib/app-brand";
 import {
@@ -41,11 +42,22 @@ export async function generateMetadata({
 	};
 }
 
-export default async function CompareSharePage({
+async function CompareSharePageContent({
 	params,
 }: {
 	params: Promise<Params>;
-}) {
+}): Promise<never> {
 	const { target } = await params;
 	redirect(`/profile/${target.toLowerCase()}?tasteCompare=1`);
+}
+
+/** Cache Components: session / params are request data — stream them under `<Suspense>`. */
+export default function CompareSharePage(
+	props: Parameters<typeof CompareSharePageContent>[0],
+) {
+	return (
+		<Suspense fallback={null}>
+			<CompareSharePageContent {...props} />
+		</Suspense>
+	);
 }

@@ -3,8 +3,6 @@ import { redirect } from "next/navigation";
 import { buildMovieReviewHref } from "@/lib/review-deep-link";
 import { serverApi } from "@/lib/server-api";
 
-export const dynamic = "force-dynamic";
-
 type ReviewDetail = {
 	review: { id: string; movieId: number };
 };

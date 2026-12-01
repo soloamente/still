@@ -7,8 +7,6 @@ import {
 } from "@/lib/sense-taste-signature";
 import { serverApi } from "@/lib/server-api";
 
-export const runtime = "edge";
-
 /** Satori requires `display: flex` on any element with multiple children (including whitespace). */
 const flexCol = {
 	display: "flex",
