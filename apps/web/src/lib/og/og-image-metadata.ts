@@ -17,6 +17,14 @@ export function ogTitleTvPath(id: string | number): string {
 	return `/og/title/tv/${id}`;
 }
 
+export function ogTitleGamePath(id: string | number): string {
+	return `/og/title/game/${id}`;
+}
+
+export function ogPersonPath(id: string | number): string {
+	return `/og/person/${id}`;
+}
+
 export function ogTastePath(handle: string): string {
 	return `/og/taste/${encodeURIComponent(handle.toLowerCase())}`;
 }

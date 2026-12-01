@@ -9,6 +9,6 @@ export const SHEET_FIELD_CLASS =
 export const SHEET_FIELD_LABEL_CLASS =
 	"w-full justify-center text-center text-muted-foreground text-xs";
 
-/** Primary pill — matches review composer **Publish** / quick-log **Add movie**. */
+/** Primary pill — matches review composer **Publish** / quick-log **Save rating**. */
 export const SHEET_PRIMARY_PILL_CLASS =
 	"h-auto min-h-10 min-w-[8.5rem] bg-foreground px-5 py-2.5 text-base text-background hover:!bg-foreground hover:!text-background [@media(hover:hover)]:hover:bg-foreground [@media(hover:hover)]:hover:text-background";

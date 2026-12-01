@@ -19,9 +19,38 @@ export type PersonFilmographyPayload = {
 		knownForDepartment?: string;
 		profilePath: string | null;
 		profileUrl: string | null;
+		biography?: string | null;
+		birthday?: string | null;
+		deathday?: string | null;
+		placeOfBirth?: string | null;
 	} | null;
+	/** Tagged film/TV frames + extra headshots (person page About rail). */
+	screenshots?: {
+		key: string;
+		src: string;
+		label?: string;
+		aspectRatio?: number;
+	}[];
 	filmography: PersonFilmographyRow[];
 };
+
+/**
+ * Biography split for the drawer: the first sentence (two when the first is
+ * very short) as the bold lead, the rest as body text.
+ */
+export function splitPersonBiography(raw: string | null | undefined): {
+	lead: string | null;
+	body: string | null;
+} {
+	const text = raw?.replace(/\s+/g, " ").trim();
+	if (!text) return { lead: null, body: null };
+	const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/);
+	let leadCount = 1;
+	if ((sentences[0]?.length ?? 0) < 60 && sentences.length > 1) leadCount = 2;
+	const lead = sentences.slice(0, leadCount).join(" ").trim();
+	const body = sentences.slice(leadCount).join(" ").trim();
+	return { lead: lead || null, body: body || null };
+}
 
 /** Seed shown instantly while TMDb filmography loads in a drawer. */
 export type PersonFilmographySeed = {

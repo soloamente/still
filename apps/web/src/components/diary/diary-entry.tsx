@@ -85,7 +85,7 @@ export function DiaryEntry({
 				>
 					{listing.title}
 					{listing.year != null ? (
-						<span className="font-[family-name:var(--font-inter)] font-normal text-[0.72em] text-white/65">
+						<span className="font-[family-name:var(--font-allo)] font-normal text-[0.72em] text-white/65">
 							{" "}
 							({listing.year})
 						</span>

@@ -6,10 +6,15 @@ import {
 	PopoverTrigger,
 } from "@still/ui/components/popover";
 import { cn } from "@still/ui/lib/utils";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import {
+	LOG_RATING_MORPH_TRANSITION,
+	logRatingBlurSwap,
+} from "@/lib/log-rating-motion";
 import {
 	buildWatchedDateMonthGrid,
 	defaultBirthDatePickerAnchorYmd,
@@ -27,6 +32,27 @@ import {
 
 const triggerClass =
 	"flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-2xl border-transparent bg-background px-3.5 py-2 text-left text-base text-foreground shadow-none outline-none transition-colors duration-200 ease-out [@media(hover:hover)]:hover:bg-foreground/10 focus-visible:border-transparent focus-visible:bg-background focus-visible:ring-0 focus-visible:outline-none";
+
+/** Compact "Today ▾" pill — Quick Log rating card. */
+const pillTriggerClass =
+	"inline-flex h-9 min-w-0 items-center gap-1 rounded-full border-transparent bg-background px-3 font-medium text-foreground text-sm shadow-none outline-none transition-colors duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
+/** Short relative label for the pill trigger: Today · Yesterday · Nov 3 · Nov 3, 2024. */
+function formatPillLabel(ymd: string, todayYmd: string): string {
+	if (ymd === todayYmd) return "Today";
+	const date = ymdToLocalDate(ymd);
+	const today = ymdToLocalDate(todayYmd);
+	const yesterday = new Date(today);
+	yesterday.setDate(today.getDate() - 1);
+	if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+	return new Intl.DateTimeFormat("en-US", {
+		month: "short",
+		day: "numeric",
+		...(date.getFullYear() === today.getFullYear()
+			? {}
+			: { year: "numeric" as const }),
+	}).format(date);
+}
 
 const dayButtonClass =
 	"inline-flex size-9 items-center justify-center rounded-full text-sm font-medium tabular-nums transition-colors duration-200 ease-out motion-reduce:transition-none";
@@ -58,6 +84,8 @@ interface LogWatchedDatePickerProps {
 	triggerClassName?: string;
 	/** Override calendar popover surface — settings birth-date matches field depth. */
 	popoverContentClassName?: string;
+	/** `pill` = compact relative label with a chevron (Quick Log rating card). */
+	variant?: "field" | "pill";
 }
 
 /**
@@ -74,8 +102,10 @@ export function LogWatchedDatePicker({
 	popoverPositionerClassName,
 	triggerClassName,
 	popoverContentClassName,
+	variant = "field",
 }: LogWatchedDatePickerProps) {
 	const monthGridId = useId();
+	const reduceMotion = useReducedMotion() ?? false;
 	const selectedYearRef = useRef<HTMLButtonElement | null>(null);
 	const [open, setOpen] = useState(false);
 	const [panelView, setPanelView] = useState<CalendarPanelView>("days");
@@ -163,8 +193,8 @@ export function LogWatchedDatePicker({
 				id={id}
 				type="button"
 				className={cn(
-					triggerClass,
-					DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+					variant === "pill" ? pillTriggerClass : triggerClass,
+					variant === "field" && DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 					triggerClassName,
 				)}
 				aria-haspopup="dialog"
@@ -176,12 +206,34 @@ export function LogWatchedDatePicker({
 						allowEmpty && !hasValue && "text-muted-foreground",
 					)}
 				>
-					{hasValue ? formatWatchedDateLabel(value) : emptyPlaceholder}
+					{!hasValue ? (
+						emptyPlaceholder
+					) : variant === "pill" ? (
+						<AnimatePresence initial={false} mode="popLayout">
+							<motion.span
+								key={value}
+								className="inline-block"
+								{...(reduceMotion ? {} : logRatingBlurSwap)}
+								transition={LOG_RATING_MORPH_TRANSITION}
+							>
+								{formatPillLabel(value, maxYmd)}
+							</motion.span>
+						</AnimatePresence>
+					) : (
+						formatWatchedDateLabel(value)
+					)}
 				</span>
-				<Calendar
-					className="size-4 shrink-0 text-muted-foreground"
-					aria-hidden
-				/>
+				{variant === "pill" ? (
+					<ChevronDown
+						className="size-3.5 shrink-0 text-muted-foreground"
+						aria-hidden
+					/>
+				) : (
+					<Calendar
+						className="size-4 shrink-0 text-muted-foreground"
+						aria-hidden
+					/>
+				)}
 			</PopoverTrigger>
 			<PopoverContent
 				side={popoverSide}

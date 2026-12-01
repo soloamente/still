@@ -58,12 +58,19 @@ export function MovieCastCrewArc({
 			>
 				{cast.length ? <MovieCastCrewArcRow cards={cast} row="cast" /> : null}
 
-				<div className="relative z-20 -my-1 flex shrink-0 items-center justify-center sm:-my-4">
-					<CastCrewViewAllDrawer
-						title={creditsCatalog.title}
-						cast={creditsCatalog.cast}
-						crewRows={creditsCatalog.crewRows}
-					/>
+				{/*
+				 * Negative margin pulls this row into the arc gap; z-20 keeps the pill above
+				 * portrait scrims. `pointer-events-none` on the row so portrait taps still
+				 * reach the filmography opener — only the pill re-enables hits.
+				 */}
+				<div className="pointer-events-none relative z-20 -my-1 flex shrink-0 items-center justify-center sm:-my-4">
+					<div className="pointer-events-auto">
+						<CastCrewViewAllDrawer
+							title={creditsCatalog.title}
+							cast={creditsCatalog.cast}
+							crewRows={creditsCatalog.crewRows}
+						/>
+					</div>
 				</div>
 
 				{crew.length ? <MovieCastCrewArcRow cards={crew} row="crew" /> : null}

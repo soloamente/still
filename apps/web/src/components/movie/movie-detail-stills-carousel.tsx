@@ -1,17 +1,18 @@
 "use client";
 
 import { cn } from "@still/ui/lib/utils";
-import { Download, Loader2 } from "lucide-react";
+import { motion } from "motion/react";
 import Image from "next/image";
-import type { KeyboardEvent, MouseEvent } from "react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
+import {
+	DetailImageLightbox,
+	detailImageLayoutId,
+} from "@/components/detail/detail-image-lightbox";
 import { DetailEditorialRailFooterControls } from "@/components/movie/detail-editorial-rail-controls";
-import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
+import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import type { MovieDetailHeroSlide } from "@/components/movie/movie-detail-hero-media";
 import {
-	DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_LEFT_CLASS,
-	DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_RIGHT_CLASS,
 	DETAIL_EDITORIAL_RAIL_SCROLLPORT_CLASS,
 	DETAIL_EDITORIAL_RAIL_SLIDE_SNAP_CLASS,
 	DETAIL_EDITORIAL_RAIL_X_FADE_CLASS,
@@ -22,10 +23,7 @@ import {
 	DETAIL_EDITORIAL_STILL_SLIDE_WIDTH_CLASS,
 } from "@/lib/detail-editorial-rail-chrome";
 import { useDetailEditorialRailSnap } from "@/lib/detail-editorial-rail-snap";
-import {
-	downloadTmdbImage,
-	tmdbImageDownloadFilename,
-} from "@/lib/download-tmdb-image";
+import { isIgdbCdnUrl } from "@/lib/igdb-image-url";
 import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
 
 /** Inset image edge — pure black/white at 10% (not tinted neutrals). */
@@ -67,54 +65,28 @@ export type DetailStillsImageFit = "cover" | "contain";
 
 function MovieDetailStillSlide({
 	slide,
-	slideIndex,
-	titleSlug,
 	isActive,
 	onSelect,
+	onOpen,
 	shouldSuppressRailClick,
+	layoutScope,
 	imageFit = "cover",
 	className,
 }: {
 	slide: MovieDetailHeroSlide;
-	slideIndex: number;
-	titleSlug: string;
 	isActive: boolean;
 	onSelect: () => void;
+	/** Opens the full-screen viewer on this slide. */
+	onOpen: () => void;
 	shouldSuppressRailClick: () => boolean;
+	layoutScope: string;
 	imageFit?: DetailStillsImageFit;
 	className?: string;
 }) {
-	const [downloading, setDownloading] = useState(false);
-	const downloadUrl = slide.srcFull ?? slide.src;
-
-	const handleDownload = useCallback(
-		async (event: MouseEvent<HTMLButtonElement>) => {
-			event.stopPropagation();
-			if (downloading) return;
-			setDownloading(true);
-			try {
-				await downloadTmdbImage(
-					downloadUrl,
-					tmdbImageDownloadFilename(titleSlug, slideIndex + 1),
-				);
-			} finally {
-				setDownloading(false);
-			}
-		},
-		[downloadUrl, downloading, slideIndex, titleSlug],
-	);
-
-	const handleSlideClick = (event: MouseEvent<HTMLLIElement>) => {
-		if (isActive || shouldSuppressRailClick()) return;
-		if ((event.target as HTMLElement).closest("button")) return;
-		onSelect();
-	};
-
-	const handleSlideKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
-		if (isActive) return;
-		if (event.key !== "Enter" && event.key !== " ") return;
-		event.preventDefault();
-		onSelect();
+	const handleSlideClick = () => {
+		if (shouldSuppressRailClick()) return;
+		if (!isActive) onSelect();
+		onOpen();
 	};
 
 	// Person gallery sends TMDb aspect_ratio so each card matches the image format.
@@ -141,60 +113,43 @@ function MovieDetailStillSlide({
 				DETAIL_EDITORIAL_RAIL_SLIDE_SNAP_CLASS,
 				"group/still shrink-0 list-none transition-[opacity,filter,transform] duration-(--page-fade-dur) ease-(--page-fade-ease) motion-reduce:transition-none",
 				!isActive && STILL_SLIDE_INACTIVE_CLASS,
-				!isActive && "cursor-pointer",
 				className,
 			)}
-			tabIndex={isActive ? -1 : 0}
-			aria-label={isActive ? undefined : `Show still: ${slide.label}`}
-			onClick={handleSlideClick}
-			onKeyDown={handleSlideKeyDown}
 		>
-			<figure
-				className={cn(
-					"relative overflow-hidden rounded-[1.5rem] bg-background shadow-[0_12px_40px_-16px_rgba(0,0,0,0.55)] sm:rounded-[1.5rem] md:rounded-[1.75rem]",
-					aspectRatio == null && "aspect-video",
-				)}
-				style={
-					aspectRatio != null ? { aspectRatio: String(aspectRatio) } : undefined
-				}
+			<button
+				type="button"
+				className="block w-full cursor-zoom-in rounded-[1.5rem] text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card md:rounded-[1.75rem]"
+				aria-label={`Open ${slide.label} full screen`}
+				onClick={handleSlideClick}
 			>
-				<Image
-					src={slide.src}
-					alt={slide.label}
-					fill
-					className={cn(objectFitClass, STILL_IMAGE_OUTLINE_CLASS)}
-					sizes={
-						isPortraitCard
-							? "(max-width: 768px) 70vw, 20rem"
-							: "(max-width: 768px) 92vw, 56rem"
+				<motion.figure
+					data-detail-image={detailImageLayoutId(layoutScope, slide.key)}
+					className={cn(
+						"relative overflow-hidden rounded-[1.5rem] bg-background shadow-[0_12px_40px_-16px_rgba(0,0,0,0.55)] sm:rounded-[1.5rem] md:rounded-[1.75rem]",
+						aspectRatio == null && "aspect-video",
+					)}
+					style={
+						aspectRatio != null
+							? { aspectRatio: String(aspectRatio) }
+							: undefined
 					}
-					draggable={false}
-					// TMDb stills/backdrops — skip Vercel Image Optimization.
-					unoptimized={isTmdbCdnUrl(slide.src)}
-				/>
-				{isActive ? (
-					<DetailMotionButton
-						type="button"
-						iconSwapKey={downloading ? "loading" : "idle"}
-						className={cn(
-							// Overlay on stills — opaque wash; inset from rounded frame (concentric spacing).
-							"absolute right-3.5 bottom-3.5 z-10 inline-flex min-h-10 select-none items-center gap-1.5 rounded-full bg-background/92 px-3.5 py-2 font-medium text-foreground text-xs backdrop-blur-sm [-webkit-tap-highlight-color:transparent]",
-							"disabled:opacity-70 [@media(hover:hover)]:hover:bg-background",
-						)}
-						disabled={downloading}
-						aria-label="Download full resolution"
-						onPointerDown={(event) => event.stopPropagation()}
-						onClick={handleDownload}
-					>
-						{downloading ? (
-							<Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
-						) : (
-							<Download className="size-3.5 shrink-0" aria-hidden />
-						)}
-						<span className="hidden sm:inline">Full resolution</span>
-					</DetailMotionButton>
-				) : null}
-			</figure>
+				>
+					<Image
+						src={slide.src}
+						alt={slide.label}
+						fill
+						className={cn(objectFitClass, STILL_IMAGE_OUTLINE_CLASS)}
+						sizes={
+							isPortraitCard
+								? "(max-width: 768px) 70vw, 20rem"
+								: "(max-width: 768px) 92vw, 56rem"
+						}
+						draggable={false}
+						// Catalogue stills are already sized on the CDN.
+						unoptimized={isTmdbCdnUrl(slide.src) || isIgdbCdnUrl(slide.src)}
+					/>
+				</motion.figure>
+			</button>
 		</li>
 	);
 }
@@ -207,12 +162,25 @@ export function MovieDetailStillsCarousel({
 	screenshots,
 	titleSlug,
 	imageFit = "cover",
+	showDownload = true,
+	ariaLabel = "Backgrounds",
+	controlsAriaLabel = "Background slides",
+	layoutScope = "stills",
+	kindLabel = "Still",
 	className,
 }: {
 	screenshots: MovieDetailHeroSlide[];
+	/** Shared-layout namespace so stills and posters rails never collide. */
+	layoutScope?: string;
+	/** Viewer noun for screen readers (“Still”, “Photo”). */
+	kindLabel?: string;
 	/** Film/show title for download filenames. */
 	titleSlug: string;
 	imageFit?: DetailStillsImageFit;
+	/** Film stills can be saved. Logo slides leave this off. */
+	showDownload?: boolean;
+	ariaLabel?: string;
+	controlsAriaLabel?: string;
 	className?: string;
 }) {
 	const {
@@ -228,6 +196,7 @@ export function MovieDetailStillsCarousel({
 		slideCount: screenshots.length,
 		slideSelector: "[data-still-slide]",
 	});
+	const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
 	if (screenshots.length === 0) return null;
 
@@ -246,19 +215,11 @@ export function MovieDetailStillsCarousel({
 					"-mx-2.5 w-[calc(100%+1.25rem)] sm:-mx-4 sm:w-[calc(100%+2rem)] md:-mx-5 md:w-[calc(100%+2.5rem)]",
 					"xl:-mx-28 xl:w-[calc(100%+14rem)] 2xl:-mx-32 2xl:w-[calc(100%+16rem)]",
 				)}
-				aria-label="Backgrounds"
+				aria-label={ariaLabel}
 			>
-				<div
-					aria-hidden
-					className={DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_LEFT_CLASS}
-				/>
-				<div
-					aria-hidden
-					className={DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_RIGHT_CLASS}
-				/>
-
-				<div
+				<motion.div
 					ref={railRef}
+					layoutScroll
 					className={cn(
 						DETAIL_EDITORIAL_RAIL_SCROLLPORT_CLASS,
 						isDragging && "cursor-grabbing",
@@ -273,11 +234,11 @@ export function MovieDetailStillsCarousel({
 							<MovieDetailStillSlide
 								key={slide.key}
 								slide={slide}
-								slideIndex={index}
-								titleSlug={titleSlug}
 								isActive={index === activeSlideIndex}
 								onSelect={() => gotoSlide(index)}
+								onOpen={() => setViewerIndex(index)}
 								shouldSuppressRailClick={shouldSuppressRailClick}
+								layoutScope={layoutScope}
 								imageFit={imageFit}
 								className={
 									index > 0 ? DETAIL_EDITORIAL_STILL_SLIDE_GAP_CLASS : undefined
@@ -286,7 +247,7 @@ export function MovieDetailStillsCarousel({
 						))}
 						<StillsRailEdgeSpacer portrait={lastIsPortrait} />
 					</ul>
-				</div>
+				</motion.div>
 			</section>
 
 			<DetailEditorialRailFooterControls
@@ -295,7 +256,21 @@ export function MovieDetailStillsCarousel({
 				onPrev={prevSlide}
 				onNext={nextSlide}
 				onGoto={gotoSlide}
-				ariaLabel="Background slides"
+				ariaLabel={controlsAriaLabel}
+			/>
+
+			<DetailImageLightbox
+				slides={screenshots}
+				index={viewerIndex}
+				onIndexChange={(next) => {
+					setViewerIndex(next);
+					gotoSlide(next);
+				}}
+				onClose={() => setViewerIndex(null)}
+				layoutScope={layoutScope}
+				titleSlug={titleSlug}
+				showDownload={showDownload}
+				kindLabel={kindLabel}
 			/>
 		</div>
 	);
@@ -305,23 +280,59 @@ export function MovieDetailStillsCarousel({
 export function MovieDetailStillsSection({
 	screenshots,
 	title,
+	heading,
+	sectionId,
+	kindLabel = "Still",
 	imageFit = "cover",
+	showDownload = true,
+	ariaLabel = "Backgrounds",
+	controlsAriaLabel = "Background slides",
 	className,
 }: {
 	screenshots: MovieDetailHeroSlide[];
 	title: string;
+	/** Visible section title (film/TV About: “Stills”); omit for a headerless rail. */
+	heading?: string;
+	/** Scroll anchor for the right-rail section legend. */
+	sectionId?: string;
+	/** Viewer noun (“Still”, “Screenshot”) — also used in the subtitle count. */
+	kindLabel?: string;
 	/** Person galleries pass `contain` so portrait/poster tags are not cropped. */
 	imageFit?: DetailStillsImageFit;
+	showDownload?: boolean;
+	ariaLabel?: string;
+	controlsAriaLabel?: string;
 	className?: string;
 }) {
 	if (screenshots.length === 0) return null;
 
-	return (
+	const carousel = (
 		<MovieDetailStillsCarousel
 			screenshots={screenshots}
 			titleSlug={title}
 			imageFit={imageFit}
+			showDownload={showDownload}
+			ariaLabel={ariaLabel}
+			controlsAriaLabel={controlsAriaLabel}
+			kindLabel={kindLabel}
 			className={className}
 		/>
+	);
+
+	if (!heading) return carousel;
+
+	const noun = kindLabel.toLowerCase();
+	const countLabel = `${screenshots.length} ${screenshots.length === 1 ? noun : `${noun}s`}`;
+
+	return (
+		<MovieDetailBodySection
+			id={sectionId}
+			title={heading}
+			subtitle={`${countLabel} · tap one to view it full size`}
+			className="pt-2 pb-2"
+			contentClassName="mt-8"
+		>
+			{carousel}
+		</MovieDetailBodySection>
 	);
 }

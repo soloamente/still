@@ -17,6 +17,7 @@ import { DetailWatchlistButton } from "@/components/movie/detail-watchlist-butto
 import { useTvDetailWatchContext } from "@/components/tv/tv-detail-watch-context";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import {
+	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	DETAIL_MOTION_PRESSABLE_CLASS,
 	DETAIL_MOTION_SWAP_CLASS,
 	useDetailActionMotion,
@@ -96,8 +97,13 @@ export function TvDetailPrimaryActions() {
 		"disabled:pointer-events-none disabled:opacity-40",
 	);
 
+	/** Leading “Watch trailer” text pill — canvas fill on the hero, same height as the primary. */
+	const trailerPill = cn(
+		"inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-background px-4 font-medium text-foreground text-sm sm:px-5 sm:text-base",
+		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+	);
 	const primaryPill = cn(
-		"inline-flex shrink-0 items-center justify-center rounded-full bg-foreground px-5 py-3 font-semibold text-background text-sm sm:text-base",
+		"inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground px-4 py-3 font-semibold text-background text-sm sm:px-5 sm:text-base",
 		"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 		"disabled:pointer-events-none disabled:opacity-45",
 	);
@@ -159,7 +165,7 @@ export function TvDetailPrimaryActions() {
 				<LayoutGroup id={`tv-detail-actions-${tvId}`}>
 					<motion.div
 						layout
-						className="flex w-full max-w-md origin-center items-center justify-center gap-3"
+						className="flex w-full max-w-md origin-center items-center justify-center gap-2 sm:gap-3"
 					>
 						<AnimatePresence mode="popLayout" initial={false}>
 							{showWatchlistSlot ? (
@@ -190,7 +196,8 @@ export function TvDetailPrimaryActions() {
 								>
 									<ListingDetailTrailerCircleButton
 										title={title}
-										circleClassName={circle}
+										circleClassName={trailerPill}
+										label="Watch trailer"
 										disabled={!hydrated}
 										onOpen={() => setTrailerOpen(true)}
 										layout

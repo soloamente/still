@@ -121,17 +121,20 @@ export function ListingDetailTrailerCircleButton({
 	disabled,
 	onOpen,
 	layout,
+	label,
 }: {
 	title: string;
 	circleClassName: string;
 	disabled?: boolean;
 	onOpen: () => void;
 	layout?: boolean;
+	/** Text pill (e.g. “Watch trailer”) instead of the icon-only circle. */
+	label?: string;
 }) {
 	const motionProps = useDetailActionMotion();
 
 	return (
-		<DetailIconTooltip label="Trailer">
+		<DetailIconTooltip label={label ? null : "Trailer"}>
 			<motion.button
 				type="button"
 				className={cn(
@@ -151,11 +154,15 @@ export function ListingDetailTrailerCircleButton({
 				disabled={disabled}
 				aria-label={`Watch trailer for ${title}`}
 			>
-				<IconMediaPlayFilled
-					size="22px"
-					className="shrink-0 opacity-90"
-					aria-hidden
-				/>
+				{label ? (
+					<span>{label}</span>
+				) : (
+					<IconMediaPlayFilled
+						size="22px"
+						className="shrink-0 opacity-90"
+						aria-hidden
+					/>
+				)}
 			</motion.button>
 		</DetailIconTooltip>
 	);

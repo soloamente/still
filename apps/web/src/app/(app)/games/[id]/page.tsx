@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-
-import { LobbyStickyChromeFallback } from "@/components/app/lobby-suspense-fallbacks";
-import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
+import { ListingDetailCircleAsync } from "@/components/detail/listing-detail-circle-async";
 import type { MovieListForPageTab } from "@/components/movie/movie-detail-list-tile";
-import { authServer } from "@/lib/auth-server";
-import type { MeProfile } from "@/lib/fetch-me-profile";
-import { buildPatronNavUserOrNull } from "@/lib/patron-nav-user";
-import { serverApi } from "@/lib/server-api";
+import {
+	ogImageMetadataFields,
+	ogTitleGamePath,
+} from "@/lib/og/og-image-metadata";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
 import { type GameDetailPayload, GamesDetailView } from "../games-detail-view";
@@ -36,7 +34,17 @@ export async function generateMetadata({
 	try {
 		const game = await fetchGameDetail(igdbId);
 		if (!game) return { title: "Game not found" };
-		return { title: game.title };
+		const share = ogImageMetadataFields(ogTitleGamePath(igdbId), game.title);
+		return {
+			title: game.title,
+			openGraph: {
+				...share.openGraph,
+				title: game.title,
+				url: `/games/${igdbId}`,
+				type: "website",
+			},
+			twitter: { ...share.twitter, title: game.title },
+		};
 	} catch {
 		return { title: "Game" };
 	}
@@ -50,14 +58,6 @@ export default async function GameDetailPage({
 	const { id } = await params;
 	const igdbId = Number.parseInt(id, 10);
 	if (!Number.isFinite(igdbId)) notFound();
-
-	const session = await authServer();
-	const api = await serverApi();
-	const profileRes = session
-		? await api.api.profiles.me.get().catch(() => ({ data: null }))
-		: { data: null };
-	const profileData = profileRes.data as Exclude<MeProfile, null> | null;
-	const stickyUser = buildPatronNavUserOrNull(session, profileData);
 
 	let game: GameDetailPayload | null = null;
 	try {
@@ -86,10 +86,15 @@ export default async function GameDetailPage({
 
 	return (
 		<div className="flex flex-1 flex-col overflow-visible bg-background">
-			<Suspense fallback={<LobbyStickyChromeFallback />}>
-				<HomeStickyChrome user={stickyUser} />
-			</Suspense>
-			<GamesDetailView game={game} publicLists={publicLists} />
+			<GamesDetailView
+				game={game}
+				publicLists={publicLists}
+				circle={
+					<Suspense fallback={null}>
+						<ListingDetailCircleAsync listingKind="game" id={String(igdbId)} />
+					</Suspense>
+				}
+			/>
 		</div>
 	);
 }

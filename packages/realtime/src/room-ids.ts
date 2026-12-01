@@ -8,6 +8,11 @@ export function listingTvRoomId(tmdbId: number | string): string {
 	return `listing:tv:${tmdbId}`;
 }
 
+/** Listing channel id — game detail presence heartbeats (IGDB id). */
+export function listingGameRoomId(igdbId: number | string): string {
+	return `listing:game:${igdbId}`;
+}
+
 /** Parse a movie listing room id back to TMDb id, or null when malformed. */
 export function parseListingMovieRoomId(roomId: string): number | null {
 	const match = /^listing:movie:(\d+)$/.exec(roomId);
@@ -20,11 +25,18 @@ export function parseListingTvRoomId(roomId: string): number | null {
 	return match ? Number(match[1]) : null;
 }
 
-/** True for `listing:movie:{id}` and `listing:tv:{id}` room ids. */
+/** Parse a game listing room id back to IGDB id, or null when malformed. */
+export function parseListingGameRoomId(roomId: string): number | null {
+	const match = /^listing:game:(\d+)$/.exec(roomId);
+	return match ? Number(match[1]) : null;
+}
+
+/** True for `listing:movie|tv|game:{id}` room ids. */
 export function isListingRoomId(roomId: string): boolean {
 	return (
 		parseListingMovieRoomId(roomId) != null ||
-		parseListingTvRoomId(roomId) != null
+		parseListingTvRoomId(roomId) != null ||
+		parseListingGameRoomId(roomId) != null
 	);
 }
 

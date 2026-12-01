@@ -1,6 +1,10 @@
 "use client";
 
-import { listingMovieRoomId, listingTvRoomId } from "@still/realtime";
+import {
+	listingGameRoomId,
+	listingMovieRoomId,
+	listingTvRoomId,
+} from "@still/realtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRegisterRealtimeRoom } from "@/components/realtime/realtime-root-provider";
@@ -13,12 +17,14 @@ import {
 	useRealtimeHeartbeat,
 } from "@/hooks/use-realtime-connection";
 import { useRealtimeSubscription } from "@/hooks/use-realtime-subscription";
+import { isDocumentHidden, startVisiblePoll } from "@/lib/document-visibility";
 import {
 	fetchListingPresenceSnapshot,
 	type ListingPresenceSnapshot,
 	leaveListingPresenceClient,
 	touchListingPresenceClient,
 } from "@/lib/fetch-listing-presence";
+import { shouldRefetchListingSnapshotAfterHeartbeat } from "@/lib/listing-presence-refetch";
 import { createPresenceHeartbeatScheduler } from "@/lib/presence-heartbeat-scheduler";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
 
@@ -32,7 +38,7 @@ const POLL_MS = 30_000;
  */
 const REFETCH_THROTTLE_MS = 8_000;
 
-export type ListingPresenceSurface = "movie" | "tv";
+export type ListingPresenceSurface = "movie" | "tv" | "game";
 
 const EMPTY_SNAPSHOT: ListingPresenceSnapshot = {
 	viewerCount: 0,
@@ -48,9 +54,18 @@ export function resolveListingPresenceRoomId(
 	listingKind: ListingPresenceSurface,
 	listingId: number | string,
 ): string {
-	return listingKind === "movie"
-		? listingMovieRoomId(listingId)
-		: listingTvRoomId(listingId);
+	switch (listingKind) {
+		case "movie":
+			return listingMovieRoomId(listingId);
+		case "tv":
+			return listingTvRoomId(listingId);
+		case "game":
+			return listingGameRoomId(listingId);
+		default: {
+			const unhandled: never = listingKind;
+			return unhandled;
+		}
+	}
 }
 
 /**
@@ -87,11 +102,18 @@ export function useListingPresence({
 	const leftRef = useRef(false);
 	const refetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const lastRefetchRef = useRef(0);
+	// Read inside the heartbeat closure without restarting the heartbeat loop.
+	const connectedRef = useRef(connected);
+	useEffect(() => {
+		connectedRef.current = connected;
+	}, [connected]);
+	const lastSnapshotAtRef = useRef(0);
 
 	const refetchSnapshot = useCallback(
 		async (signal?: AbortSignal) => {
 			const next = await fetchListingPresenceSnapshot(roomId, signal);
 			if (!next) return;
+			lastSnapshotAtRef.current = Date.now();
 			setSnapshot(next);
 		},
 		[roomId],
@@ -100,6 +122,8 @@ export function useListingPresence({
 	// Throttle (not debounce): one refetch per REFETCH_THROTTLE_MS regardless of how
 	// many presence.updated events arrive, guaranteeing a hard ceiling on refetch rate.
 	const scheduleRefetch = useCallback(() => {
+		// Hidden tabs ignore the event stream; the visible poll catches up on return.
+		if (isDocumentHidden()) return;
 		if (refetchTimerRef.current) return;
 		const elapsed = Date.now() - lastRefetchRef.current;
 		const delay = Math.max(0, REFETCH_THROTTLE_MS - elapsed);
@@ -156,6 +180,8 @@ export function useListingPresence({
 		}
 
 		leftRef.current = false;
+		// New room: the first heartbeat must load its snapshot.
+		lastSnapshotAtRef.current = 0;
 		let unmounted = false;
 		const abort = new AbortController();
 
@@ -178,7 +204,17 @@ export function useListingPresence({
 					});
 				}
 
-				await refetchSnapshot(abort.signal);
+				// First beat always loads the snapshot; after that, connected tabs
+				// rely on presence.updated and hidden tabs skip it entirely.
+				if (
+					shouldRefetchListingSnapshotAfterHeartbeat({
+						hidden: isDocumentHidden(),
+						connected: connectedRef.current,
+						msSinceLastSnapshot: Date.now() - lastSnapshotAtRef.current,
+					})
+				) {
+					await refetchSnapshot(abort.signal);
+				}
 				return true;
 			},
 		);
@@ -229,11 +265,9 @@ export function useListingPresence({
 	useEffect(() => {
 		if (!active || connected) return;
 
-		const pollTimer = setInterval(() => {
+		return startVisiblePoll(() => {
 			void refetchSnapshot();
 		}, POLL_MS);
-
-		return () => clearInterval(pollTimer);
 	}, [active, connected, refetchSnapshot]);
 
 	return snapshot;

@@ -2,8 +2,18 @@
 
 import { cn } from "@still/ui/lib/utils";
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import {
+	ListingDetailBackdrop,
+	type ListingDetailBackdropSlide,
+} from "@/components/detail/listing-detail-backdrop";
+import {
+	LISTING_DETAIL_HERO_GEOMETRY_CLASS,
+	ListingDetailAdaptiveTheme,
+	ListingDetailHeroArtProvider,
+	ListingDetailHeroTint,
+} from "@/components/detail/listing-detail-hero-art";
 import { LobbyNavigationProvider } from "@/components/lobby/lobby-navigation-provider";
 import { MovieDetailSectionNav } from "@/components/movie/movie-detail-section-nav";
 import { MovieDetailStreaming } from "@/components/movie/movie-detail-streaming";
@@ -37,6 +47,7 @@ export function MovieDetailViewShell({
 	listingKind = "movie",
 	sectionNavItems,
 	hero,
+	backdropSlides = [],
 	watchProviders,
 	theatricalOnly = false,
 	catalogWatchRegion = null,
@@ -52,6 +63,8 @@ export function MovieDetailViewShell({
 	listingKind?: MovieDetailListingKind;
 	sectionNavItems: MovieDetailSectionNavItem[];
 	hero: ReactNode;
+	/** Info-tab hero backdrop stills; empty → no backdrop (poster hero). */
+	backdropSlides?: ListingDetailBackdropSlide[];
 	watchProviders: MovieWatchProvidersViewModel;
 	/** Empty Streaming tab — cinema-only message when no at-home providers. */
 	theatricalOnly?: boolean;
@@ -73,6 +86,7 @@ export function MovieDetailViewShell({
 				listingKind={listingKind}
 				sectionNavItems={sectionNavItems}
 				hero={hero}
+				backdropSlides={backdropSlides}
 				watchProviders={watchProviders}
 				theatricalOnly={theatricalOnly}
 				catalogWatchRegion={catalogWatchRegion}
@@ -93,6 +107,7 @@ function MovieDetailViewShellBody({
 	listingKind,
 	sectionNavItems,
 	hero,
+	backdropSlides,
 	watchProviders,
 	theatricalOnly,
 	catalogWatchRegion,
@@ -108,6 +123,7 @@ function MovieDetailViewShellBody({
 	listingKind: MovieDetailListingKind;
 	sectionNavItems: MovieDetailSectionNavItem[];
 	hero: ReactNode;
+	backdropSlides: ListingDetailBackdropSlide[];
 	watchProviders: MovieWatchProvidersViewModel;
 	theatricalOnly: boolean;
 	catalogWatchRegion: string | null;
@@ -135,75 +151,91 @@ function MovieDetailViewShellBody({
 	useListingDetailScrollReset({ listingId: movieId, view });
 
 	const showSectionNav = view === "about" && sectionNavItems.length >= 2;
+	const showBackdrop = view === "about" && backdropSlides.length > 0;
+	const heroRef = useRef<HTMLDivElement>(null);
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col bg-background">
-			<MovieReviewDeepLinkOpener />
-			{stickyChrome}
-			{showSectionNav ? (
-				<MovieDetailSectionNav sections={sectionNavItems} />
-			) : null}
+		<ListingDetailHeroArtProvider slideCount={backdropSlides.length}>
+			<div className="flex min-h-0 flex-1 flex-col bg-background">
+				<MovieReviewDeepLinkOpener />
+				<ListingDetailAdaptiveTheme imageUrl={backdropSlides[0]?.src ?? null} />
+				{stickyChrome}
+				{showSectionNav ? (
+					<MovieDetailSectionNav sections={sectionNavItems} />
+				) : null}
 
-			<section
-				className={cn(
-					HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
-					// A little more than the lobby's 1rem so Share and the live count clear the corner.
-					"relative flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-visible px-6 pt-6",
-				)}
-			>
-				<MovieDetailTopBar
-					movieId={movieId}
-					title={title}
-					view={view}
-					detailBasePath={basePath}
-					listingKind={listingKind}
-					tvQuoteEpisode={tvQuoteEpisode}
-					onViewChange={setView}
-				/>
-				<ListingPresenceProvider
-					className="top-6 left-6"
-					listingKind={listingKind}
-					listingId={movieId}
-				/>
-				<article
+				<section
 					className={cn(
-						"flex min-h-0 flex-1 flex-col",
-						showSectionNav && MOVIE_DETAIL_SECTION_NAV_GUTTER_CLASS,
+						HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
+						// A little more than the lobby's 1rem so the back and Share pills clear the corner.
+						"relative flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-visible px-6 pt-6",
+						LISTING_DETAIL_HERO_GEOMETRY_CLASS,
 					)}
 				>
-					{/* Stable keyed slots — RSC Suspense panels must not be conditional direct
+					{showBackdrop ? (
+						<>
+							<ListingDetailHeroTint
+								imageUrl={backdropSlides[0]?.src ?? null}
+								endRef={heroRef}
+							/>
+							<ListingDetailBackdrop slides={backdropSlides} />
+						</>
+					) : null}
+					<MovieDetailTopBar
+						movieId={movieId}
+						title={title}
+						view={view}
+						detailBasePath={basePath}
+						listingKind={listingKind}
+						tvQuoteEpisode={tvQuoteEpisode}
+						onViewChange={setView}
+						overArt={showBackdrop}
+					/>
+					<ListingPresenceProvider
+						className="top-6 left-6 z-[11]"
+						listingKind={listingKind}
+						listingId={movieId}
+					/>
+					<article
+						className={cn(
+							"relative z-10 flex min-h-0 flex-1 flex-col",
+							showSectionNav && MOVIE_DETAIL_SECTION_NAV_GUTTER_CLASS,
+						)}
+					>
+						{/* Stable keyed slots — RSC Suspense panels must not be conditional direct
 					    siblings in the article array (Turbopack key warning). */}
-					<div key="movie-detail-tab-hero">
-						{view === "about" ? hero : null}
-					</div>
+						<div key="movie-detail-tab-hero" ref={heroRef}>
+							{view === "about" ? hero : null}
+						</div>
 
-					<div key="movie-detail-tab-streaming">
-						{view === "streaming" ? (
-							<div className={MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME}>
-								<MovieDetailStreaming
-									listingKind={listingKind}
-									tmdbId={movieId}
-									watchProviders={watchProviders}
-									theatricalOnly={theatricalOnly}
-									catalogWatchRegion={catalogWatchRegion}
-								/>
-							</div>
-						) : null}
-					</div>
+						<div key="movie-detail-tab-streaming">
+							{view === "streaming" ? (
+								<div className={MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME}>
+									<MovieDetailStreaming
+										listingKind={listingKind}
+										tmdbId={movieId}
+										watchProviders={watchProviders}
+										theatricalOnly={theatricalOnly}
+										catalogWatchRegion={catalogWatchRegion}
+									/>
+								</div>
+							) : null}
+						</div>
 
-					<div key="movie-detail-tab-about">
-						{view === "about" ? about : null}
-					</div>
+						<div key="movie-detail-tab-about">
+							{view === "about" ? about : null}
+						</div>
 
-					<div key="movie-detail-tab-community">
-						{view === "community" ? community : null}
-					</div>
+						<div key="movie-detail-tab-community">
+							{view === "community" ? community : null}
+						</div>
 
-					<div key="movie-detail-tab-quotes">
-						{view === "quotes" ? quotes : null}
-					</div>
-				</article>
-			</section>
-		</div>
+						<div key="movie-detail-tab-quotes">
+							{view === "quotes" ? quotes : null}
+						</div>
+					</article>
+				</section>
+			</div>
+		</ListingDetailHeroArtProvider>
 	);
 }

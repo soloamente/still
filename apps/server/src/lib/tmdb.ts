@@ -790,6 +790,14 @@ export const tmdbApi = {
 			language: opts.language,
 		});
 	},
+	/** Headshot only — no credits appended (game cast portraits). */
+	personProfile(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<{ profile_path: string | null }>(
+			`/person/${id}`,
+			{},
+			fetchOpts,
+		);
+	},
 	person(id: number, fetchOpts: TmdbFetchOptions = {}) {
 		return tmdb<TmdbPersonDetail>(
 			`/person/${id}`,

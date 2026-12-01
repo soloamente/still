@@ -29,6 +29,7 @@ export function MoviePremieresFestivals({
 		<MovieDetailBodySection
 			id={MOVIE_DETAIL_SECTION.awards}
 			title="Awards & festivals"
+			subtitle="Where it premiered, what it was up for, and what it won."
 			className="pt-2 pb-2 sm:pt-4"
 		>
 			<div className="relative px-3 pt-1 pb-2 sm:px-5">

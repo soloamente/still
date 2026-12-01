@@ -13,10 +13,13 @@ import {
 	useState,
 } from "react";
 
+import { watchHiddenFor } from "@/lib/document-visibility";
 import { parseRealtimeSseMessage } from "@/lib/realtime-sse";
 
 const INITIAL_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 30_000;
+/** Keep the stream through quick tab switches; close after a minute hidden. */
+const SSE_HIDDEN_DISCONNECT_MS = 60_000;
 
 type RealtimeListener = {
 	room: string;
@@ -159,12 +162,14 @@ export function RealtimeRootProvider({
 		}
 
 		let unmounted = false;
+		// True while closed for a long-hidden tab; blocks reconnect until visible.
+		let paused = false;
 		let source: EventSource | null = null;
 		let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 		let reconnectAttempt = 0;
 
 		const scheduleReconnect = () => {
-			if (unmounted) return;
+			if (unmounted || paused) return;
 			const delay = Math.min(
 				INITIAL_RECONNECT_MS * 2 ** reconnectAttempt,
 				MAX_RECONNECT_MS,
@@ -174,7 +179,7 @@ export function RealtimeRootProvider({
 		};
 
 		const connect = () => {
-			if (unmounted) return;
+			if (unmounted || paused) return;
 			source?.close();
 			source = new EventSource(buildRealtimeStreamUrl(subscribedRooms));
 
@@ -206,8 +211,30 @@ export function RealtimeRootProvider({
 
 		connect();
 
+		// Each open SSE holds a Vercel function and polls Upstash every 15s, so
+		// long-hidden tabs drop the stream. Missed events are covered on return:
+		// inbox reloads its count on visible, presence polls catch up.
+		const stopHiddenWatch = watchHiddenFor(SSE_HIDDEN_DISCONNECT_MS, {
+			onHiddenLong: () => {
+				paused = true;
+				if (reconnectTimer) {
+					clearTimeout(reconnectTimer);
+					reconnectTimer = null;
+				}
+				source?.close();
+				source = null;
+				setConnected(false);
+			},
+			onVisible: () => {
+				paused = false;
+				reconnectAttempt = 0;
+				connect();
+			},
+		});
+
 		return () => {
 			unmounted = true;
+			stopHiddenWatch();
 			if (reconnectTimer) clearTimeout(reconnectTimer);
 			source?.close();
 			setConnected(false);

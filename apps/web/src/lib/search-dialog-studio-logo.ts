@@ -1,4 +1,5 @@
 import {
+	APP_THEME_CLASS_ADAPTIVE,
 	APP_THEME_CLASS_EMBER,
 	APP_THEME_CLASS_LOBBY_LIGHT,
 	APP_THEME_CLASS_MIDNIGHT,
@@ -33,6 +34,8 @@ export const APP_THEME_STUDIO_LOGO_SUFFIX: Readonly<
 	[APP_THEME_CLASS_NOIR]: "pensive",
 	[APP_THEME_CLASS_EMBER]: "cozy",
 	[APP_THEME_CLASS_MIDNIGHT]: "dreamy",
+	// Adaptive is a dark shell: reuse the Calm tiles.
+	[APP_THEME_CLASS_ADAPTIVE]: "theater",
 };
 
 /** Public URL for a baked theme tile, e.g. `/studios/a24/a24_theater.png`. */

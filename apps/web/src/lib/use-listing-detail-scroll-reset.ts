@@ -3,17 +3,16 @@
 import { useLenis } from "lenis/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
-import type { MovieDetailView } from "@/lib/movie-detail-view";
 import { scrollDocumentToTop } from "@/lib/scroll-document-to-top";
 
 /**
- * Film/TV detail scroll policy — always start at the top on forward entry and tab
- * switches; temporarily disable browser scroll restoration while mounted so stale
- * detail offsets cannot replay after paint.
+ * Film, TV, and game detail scroll policy — always start at the top on forward
+ * entry and tab switches; temporarily disable browser scroll restoration while
+ * mounted so stale detail offsets cannot replay after paint.
  */
 export function useListingDetailScrollReset(args: {
 	listingId: number;
-	view: MovieDetailView;
+	view: string;
 }): void {
 	const lenis = useLenis();
 	const previousRestorationRef = useRef<ScrollRestoration | null>(null);

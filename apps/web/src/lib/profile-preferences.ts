@@ -249,6 +249,23 @@ export function readBannerIsAnimatedPref(
 	return preferences?.[PROFILE_PREF_BANNER_IS_ANIMATED] === true;
 }
 
+/**
+ * Games — country game store prices are shown for (Steam, IsThereAnyDeal shops).
+ * Separate from {@link PROFILE_PREF_CATALOG_TMDB_WATCH_REGION}: buying games and
+ * streaming are not the same region. Mirrors server `PROFILE_PREF_GAME_STORE_REGION`.
+ */
+export const PROFILE_PREF_GAME_STORE_REGION = "gameStoreRegion" as const;
+
+/** Two-letter ISO game store region the patron picked, or `""` when unset. */
+export function readGameStoreRegionPref(
+	preferences: Record<string, unknown> | null | undefined,
+): string {
+	const raw = preferences?.[PROFILE_PREF_GAME_STORE_REGION];
+	if (typeof raw !== "string") return "";
+	const region = raw.trim().toUpperCase();
+	return /^[A-Z]{2}$/.test(region) ? region : "";
+}
+
 /** Games — mirror server `preferences.steam.publishReviewOnLog` (default off). */
 export const PROFILE_PREF_STEAM_PUBLISH_REVIEW_ON_LOG =
 	"publishReviewOnLog" as const;

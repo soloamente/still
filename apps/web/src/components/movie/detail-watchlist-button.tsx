@@ -38,11 +38,17 @@ export function DetailWatchlistButton({
 	hydrated,
 	busy,
 	onToggle,
+	tooltip = "Watchlist",
+	emptyAria = "Add to watchlist",
+	savedAria = "On your watchlist — remove",
 }: {
 	inWatchlist: boolean;
 	hydrated: boolean;
 	busy: boolean;
 	onToggle: () => void;
+	tooltip?: string;
+	emptyAria?: string;
+	savedAria?: string;
 }) {
 	const motionProps = useDetailActionMotion();
 	const reduceMotion = useReducedMotion();
@@ -78,9 +84,7 @@ export function DetailWatchlistButton({
 							disabled={isBusy}
 							aria-pressed={inWatchlist}
 							aria-busy={isBusy || undefined}
-							aria-label={
-								inWatchlist ? "On your watchlist — remove" : "Add to watchlist"
-							}
+							aria-label={inWatchlist ? savedAria : emptyAria}
 						>
 							<span className="relative flex size-[22px] items-center justify-center">
 								<motion.span
@@ -109,7 +113,7 @@ export function DetailWatchlistButton({
 					}
 				/>
 				<TooltipContent sideOffset={8} className={DETAIL_ICON_TOOLTIP_CLASS}>
-					Watchlist
+					{tooltip}
 				</TooltipContent>
 			</Tooltip>
 		</TooltipProvider>

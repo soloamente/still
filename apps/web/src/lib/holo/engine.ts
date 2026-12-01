@@ -681,6 +681,12 @@ export function fromPointer(rect: DOMRect, cx: number, cy: number): Vec {
 export interface Live {
 	parallax: number;
 	bloom: number;
+	/**
+	 * How far the tile's colours flip at an angle. `portrait` (default) is the
+	 * softened Sense flip for real faces; `full` is the original Vault flip, for
+	 * artwork that can take a full negative sweep.
+	 */
+	tileFlip?: "portrait" | "full";
 }
 
 /**
@@ -858,16 +864,21 @@ export function applyFrame(
 	// stylised print; wrong on an identity card). We keep a directional sweep,
 	// but: later threshold, capped coverage, and CSS feathers + softer filters
 	// so the portrait stays recognisable.
-	const FLIP_FROM = 0.72; // stay natural through most of the tilt travel
+	const fullFlip = live.tileFlip === "full";
+	// Portraits stay natural through most of the travel; artwork flips at the
+	// original Vault threshold.
+	const FLIP_FROM = fullFlip ? 0.52 : 0.72;
 	const flipRaw = Math.max(
 		0,
 		Math.min(1, (softOff - FLIP_FROM) / (1 - FLIP_FROM)),
 	);
-	// Cap how much of the tile can go "negative" — never a full-face invert.
-	const flip = flipRaw * 0.38;
+	// Portraits cap how much of the tile can go "negative" — never a full-face invert.
+	const flip = fullFlip ? flipRaw : flipRaw * 0.38;
 	s.setProperty("--tile-invert", flip.toFixed(3));
-	// Narrower hue travel so the sweep stays in one family with the print.
-	s.setProperty("--tile-hue", `${(200 + flipRaw * 40).toFixed(0)}deg`);
+	// Portraits keep a narrow hue travel so the sweep stays in one family with
+	// the print; the original swings 150° → 270°.
+	const hue = fullFlip ? 150 + flipRaw * 120 : 200 + flipRaw * 40;
+	s.setProperty("--tile-hue", `${hue.toFixed(0)}deg`);
 	s.setProperty(
 		"--tile-sweep-angle",
 		`${(Math.atan2(sheet.y, sheet.x) * (180 / Math.PI) + 90).toFixed(0)}deg`,

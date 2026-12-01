@@ -63,7 +63,47 @@ export const patronSteamConnection = pgTable("patron_steam_connection", {
 		.references(() => user.id, { onDelete: "cascade" }),
 	steamId: text("steam_id").notNull(),
 	connectedAt: timestamp("connected_at").defaultNow().notNull(),
+	/** Last wishlist + library sync from the Steam Web API; null until the first one. */
+	lastSyncedAt: timestamp("last_synced_at"),
+	/** Counts and privacy flags from that sync (`SteamSyncSummary`). */
+	lastSyncSummary: jsonb("last_sync_summary"),
 });
+
+/**
+ * Steam wishlist app ids a sync has already brought into Sense. A seen app is
+ * never re-added, so removing it from the Sense wishlist sticks.
+ */
+export const patronSteamWishlistSeen = pgTable(
+	"patron_steam_wishlist_seen",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		steamAppId: integer("steam_app_id").notNull(),
+		seenAt: timestamp("seen_at").defaultNow().notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.steamAppId] })],
+);
+
+/** Owned Steam games with playtime, refreshed on each sync. Joined to `game` by `steam_app_id`. */
+export const patronSteamLibrary = pgTable(
+	"patron_steam_library",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		steamAppId: integer("steam_app_id").notNull(),
+		playtimeMinutes: integer("playtime_minutes").notNull().default(0),
+		lastPlayedAt: timestamp("last_played_at"),
+		syncedAt: timestamp("synced_at").defaultNow().notNull(),
+		/** Patron answer to the diary prompt: `imported` or `skipped`; null = not asked yet. */
+		diaryDecision: text("diary_decision"),
+		/** Suggested status when they answered — a skip is re-asked once it turns `finished`. */
+		diaryDecidedStatus: text("diary_decided_status"),
+		diaryDecidedAt: timestamp("diary_decided_at"),
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.steamAppId] })],
+);
 
 export const gameRelations = relations(game, () => ({}));
 

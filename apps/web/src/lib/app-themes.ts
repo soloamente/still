@@ -13,12 +13,16 @@ export const APP_THEME_CLASS_EMBER = "theme-ember" as const;
 
 export const APP_THEME_CLASS_MIDNIGHT = "theme-midnight" as const;
 
+/** Takes its colors from the title on screen (film, TV and game detail). */
+export const APP_THEME_CLASS_ADAPTIVE = "theme-adaptive" as const;
+
 export type AppThemeClass =
 	| typeof APP_THEME_CLASS_THEATER
 	| typeof APP_THEME_CLASS_LOBBY_LIGHT
 	| typeof APP_THEME_CLASS_NOIR
 	| typeof APP_THEME_CLASS_EMBER
-	| typeof APP_THEME_CLASS_MIDNIGHT;
+	| typeof APP_THEME_CLASS_MIDNIGHT
+	| typeof APP_THEME_CLASS_ADAPTIVE;
 
 export type AppThemeTier = "free" | "pro";
 
@@ -132,6 +136,25 @@ export const APP_THEMES = {
 			raised: "oklch(0.12 0.028 280)",
 
 			accent: "#7b8cff",
+		},
+
+		searchBorderBeamColor: "colorful",
+	},
+
+	[APP_THEME_CLASS_ADAPTIVE]: {
+		className: APP_THEME_CLASS_ADAPTIVE,
+
+		label: "Adaptive",
+
+		tier: "free",
+
+		// Swatch shows one example tint; the live shell follows each title's art.
+		preview: {
+			canvas: "oklch(0.27 0.045 165)",
+
+			raised: "oklch(0.22 0.04 165)",
+
+			accent: "#7fd1b0",
 		},
 
 		searchBorderBeamColor: "colorful",

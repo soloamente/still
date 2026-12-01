@@ -1,8 +1,16 @@
-import { cn } from "@still/ui/lib/utils";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdultContentBlockedState } from "@/components/detail/adult-content-blocked-state";
+import { ListingDetailCircleAsync } from "@/components/detail/listing-detail-circle-async";
+import {
+	buildListingDetailBackdropSlides,
+	ListingDetailHero,
+} from "@/components/detail/listing-detail-hero";
 import { ListingDetailHeroSynopsis } from "@/components/detail/listing-detail-hero-synopsis";
+import {
+	ListingDetailScoreRow,
+	tmdbHeroScore,
+} from "@/components/detail/listing-detail-score-row";
 import { DetailHomeStickyChromeSlot } from "@/components/movie/detail-home-sticky-chrome";
 import { MovieDetailCommunityRatingHero } from "@/components/movie/movie-detail-community-rating-hero";
 import { MovieDetailHeroMedia } from "@/components/movie/movie-detail-hero-media";
@@ -18,9 +26,16 @@ import { TvDetailCommunityFallback } from "@/components/tv/tv-detail-community-f
 import { TvDetailPrimaryActions } from "@/components/tv/tv-detail-primary-actions";
 import { accentFromGenres } from "@/lib/cinema-accents";
 import { requireListingDetailApiData } from "@/lib/eden-api-error";
+import { fetchListingTitleLogoUrlServer } from "@/lib/fetch-listing-title-logo-server";
 import { fetchMeProfile, PROFILE_FETCH_FAILED } from "@/lib/fetch-me-profile";
 import { fetchTvDetailServer } from "@/lib/fetch-tv-detail-server";
-import { formatRuntime } from "@/lib/format";
+import {
+	buildHeroKindBits,
+	compactHeroBits,
+	formatHeroDate,
+	heroCountryName,
+	tvHeroContentRating,
+} from "@/lib/listing-detail-hero-facts";
 import { listingDetailHeroSynopsisBlurb } from "@/lib/listing-detail-hero-synopsis";
 import {
 	mapCastToArcCards,
@@ -28,8 +43,6 @@ import {
 } from "@/lib/movie-cast-crew-arc";
 import {
 	buildMovieDetailSectionNavItems,
-	MOVIE_DETAIL_SECTION,
-	MOVIE_DETAIL_SECTION_SCROLL_MARGIN_CLASS,
 	movieDetailCreditsCrawlNavItem,
 } from "@/lib/movie-detail-sections";
 import {
@@ -71,6 +84,9 @@ function toEngagementCount(value: unknown): number {
 
 type TmdbJsonShape = {
 	genres?: { id: number; name: string }[];
+	status?: string | null;
+	origin_country?: string[];
+	content_ratings?: { results?: { iso_3166_1: string; rating?: string }[] };
 	credits?: {
 		cast?: {
 			id: number;
@@ -211,9 +227,10 @@ export default async function TvShowPage({
 	const numericId = Number(id);
 	if (!Number.isFinite(numericId)) notFound();
 
-	const [res, profileResult] = await Promise.all([
+	const [res, profileResult, titleLogoUrl] = await Promise.all([
 		fetchTvDetailServer(id),
 		fetchMeProfile(),
+		fetchListingTitleLogoUrlServer("tv", id),
 	]);
 	const data = requireListingDetailApiData({
 		data: res as (TvDetail & { adultBlocked?: boolean }) | null,
@@ -292,27 +309,50 @@ export default async function TvShowPage({
 
 	const { accent: genreAccent } = accentFromGenres(j?.genres);
 
-	const primaryGenre = j?.genres?.[0]?.name ?? null;
-	const heroMetaBits: string[] = [];
-	if (primaryGenre) heroMetaBits.push(primaryGenre);
-	if (data.year != null) heroMetaBits.push(String(data.year));
-	if (data.numberOfSeasons != null && data.numberOfSeasons > 0) {
-		heroMetaBits.push(
-			`${data.numberOfSeasons} season${data.numberOfSeasons === 1 ? "" : "s"}`,
-		);
-	}
-	const runtimeLabel = formatRuntime(data.episodeRuntime ?? undefined);
-	if (runtimeLabel) heroMetaBits.push(`${runtimeLabel} / ep`);
-	const heroMetaLine =
-		heroMetaBits.length > 0 ? heroMetaBits.join("\u00a0\u00a0") : null;
+	const heroKindBits = buildHeroKindBits(
+		"Series",
+		(j?.genres ?? []).map((g) => g.name),
+	);
+	const seasons = data.numberOfSeasons ?? 0;
+	const episodes = data.numberOfEpisodes ?? 0;
+	const lastEpisode = formatHeroDate(data.lastAirDate);
+	const heroMetaBits = compactHeroBits([
+		data.year != null ? String(data.year) : null,
+		seasons > 0 ? `${seasons} season${seasons === 1 ? "" : "s"}` : null,
+		episodes > 0 ? `${episodes} episode${episodes === 1 ? "" : "s"}` : null,
+		tvHeroContentRating(j?.content_ratings, catalogWatchRegion),
+		heroCountryName(j?.origin_country?.[0]),
+		j?.status,
+		lastEpisode ? `Last episode: ${lastEpisode}` : null,
+	]);
+	const heroScores = [
+		...tmdbHeroScore(toFiniteNumber(data.voteAverage)),
+		...(data.malEnrichment?.score != null && data.malEnrichment.score > 0
+			? [
+					{
+						label: "MyAnimeList",
+						value: data.malEnrichment.score.toFixed(2),
+						scale: "/10",
+					},
+				]
+			: []),
+	];
 	const studioMarks = movieStudioMarks(j?.production_companies);
 	const studioName = movieStudioNameFallback(j?.production_companies);
 
 	const hasCast = arcCast.length > 0 || arcCrew.length > 0;
+	const heroArtwork =
+		(
+			data as {
+				hero_artwork?: { key: string; src: string; label: string }[];
+			}
+		).hero_artwork ?? [];
 	const sectionNavItems = [
 		...buildMovieDetailSectionNavItems({
 			hasCast,
 			hasAwards: recognitionPresent,
+			hasPosters: heroArtwork.length > 1,
+			hasStills: (data.screenshots?.length ?? 0) > 0,
 		}),
 		...(crewCrawlLines.length ? [movieDetailCreditsCrawlNavItem()] : []),
 	];
@@ -323,6 +363,10 @@ export default async function TvShowPage({
 		});
 	}
 	const detailBasePath = `/tv/${data.tmdbId}`;
+	const backdropSlides = buildListingDetailBackdropSlides(
+		data.backdrop_url,
+		data.screenshots,
+	);
 	const communityAverage = toFiniteNumber(data.community?.averageRating);
 	const communityRatingsCount = Math.max(
 		0,
@@ -336,56 +380,64 @@ export default async function TvShowPage({
 	};
 
 	const hero = (
-		<div
-			id={MOVIE_DETAIL_SECTION.about}
-			className={cn(
-				MOVIE_DETAIL_SECTION_SCROLL_MARGIN_CLASS,
-				"mx-auto flex w-full max-w-lg flex-col items-center px-2.5 pt-12 pb-6 text-center sm:max-w-xl sm:px-3 sm:pt-14 sm:pb-8 md:pt-16 md:pb-10 lg:max-w-2xl lg:pt-20",
-			)}
-		>
-			{heroMetaLine ? (
-				<p className="mb-5 text-muted-foreground text-sm tracking-wide">
-					{heroMetaLine}
-				</p>
-			) : null}
-			<MovieDetailHeroMedia
-				title={data.title}
-				posterUrl={data.poster_url}
-				backdropUrl={data.backdrop_url}
-				artworkSlides={
-					(
-						data as {
-							hero_artwork?: {
-								key: string;
-								src: string;
-								label: string;
-							}[];
-						}
-					).hero_artwork
-				}
-			/>
-			<h1 className="mt-7 text-balance font-sans font-semibold text-3xl leading-[1.12] tracking-[-0.02em] sm:text-4xl">
-				{data.title}
-			</h1>
-			<MovieDetailStudioMarks
-				marks={studioMarks}
-				nameFallback={studioName}
-				listingKind="tv"
-			/>
-			<TodayPickDetailCue mediaKind="tv" tmdbId={data.tmdbId} />
-			<ListingDetailHeroSynopsis title={data.title} overview={data.overview} />
-			<MovieDetailCommunityRatingHero
-				variant="compact"
-				communityAverage={communityAverage}
-				communityRatingsCount={communityRatingsCount}
-				engagementCounts={engagementCounts}
-				listingKind="tv"
-				listingId={data.tmdbId}
-			/>
-			<div className="mt-8 flex w-full justify-center">
-				<TvDetailPrimaryActions />
-			</div>
-		</div>
+		<ListingDetailHero
+			title={data.title}
+			logoUrl={titleLogoUrl}
+			hasBackdrop={backdropSlides.length > 0}
+			posterMedia={
+				<MovieDetailHeroMedia
+					title={data.title}
+					posterUrl={data.poster_url}
+					backdropUrl={data.backdrop_url}
+					artworkSlides={
+						(
+							data as {
+								hero_artwork?: {
+									key: string;
+									src: string;
+									label: string;
+								}[];
+							}
+						).hero_artwork
+					}
+				/>
+			}
+			actions={<TvDetailPrimaryActions />}
+			synopsis={
+				<ListingDetailHeroSynopsis
+					title={data.title}
+					overview={data.overview}
+				/>
+			}
+			kindBits={heroKindBits}
+			metaBits={heroMetaBits}
+			ratings={<ListingDetailScoreRow scores={heroScores} />}
+			rating={
+				<MovieDetailCommunityRatingHero
+					variant="compact"
+					communityAverage={communityAverage}
+					communityRatingsCount={communityRatingsCount}
+					engagementCounts={engagementCounts}
+					listingKind="tv"
+					listingId={data.tmdbId}
+				/>
+			}
+			circle={
+				<Suspense fallback={null}>
+					<ListingDetailCircleAsync listingKind="tv" id={id} />
+				</Suspense>
+			}
+			extras={
+				<>
+					<MovieDetailStudioMarks
+						marks={studioMarks}
+						nameFallback={studioName}
+						listingKind="tv"
+					/>
+					<TodayPickDetailCue mediaKind="tv" tmdbId={data.tmdbId} />
+				</>
+			}
+		/>
 	);
 
 	return (
@@ -410,6 +462,7 @@ export default async function TvShowPage({
 					stickyChrome={<DetailHomeStickyChromeSlot />}
 					sectionNavItems={sectionNavItems}
 					hero={hero}
+					backdropSlides={backdropSlides}
 					watchProviders={watchProviders}
 					catalogWatchRegion={catalogWatchRegion}
 					about={
@@ -428,6 +481,7 @@ export default async function TvShowPage({
 							recognitionPresent={recognitionPresent}
 							malEnrichment={data.malEnrichment ?? null}
 							screenshots={data.screenshots ?? []}
+							posters={heroArtwork}
 							moreLikeThis={moreLikeThis}
 						/>
 					}

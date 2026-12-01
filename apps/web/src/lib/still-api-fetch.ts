@@ -93,17 +93,29 @@ async function finishStillApiPagedGet(
 	};
 }
 
-/** Local game catalogue search — `GET /api/games/search` (title + cover, not TMDb films). */
+/** Game catalogue search — `GET /api/games/search`. Empty text is the popular page. */
 export async function fetchGamesSearch(
 	qRaw: string,
-	init?: Pick<RequestInit, "signal"> & { limit?: number },
+	init?: Pick<RequestInit, "signal"> & {
+		limit?: number;
+		offset?: number;
+		/** IGDB company id from the Games studio rail. */
+		companyId?: number;
+	},
 ) {
 	const url = new URL("/api/games/search", stillApiOrigin());
 	const q = qRaw.trim();
 	if (q) url.searchParams.set("q", q);
+	if (init?.companyId != null && Number.isFinite(init.companyId)) {
+		url.searchParams.set("company", String(Math.floor(init.companyId)));
+	}
 	const limit = init?.limit;
 	if (limit !== undefined && Number.isFinite(limit) && limit > 0) {
 		url.searchParams.set("limit", String(Math.floor(limit)));
+	}
+	const offset = init?.offset;
+	if (offset !== undefined && Number.isFinite(offset) && offset > 0) {
+		url.searchParams.set("offset", String(Math.floor(offset)));
 	}
 	const response = await fetch(url, {
 		credentials: "include",
@@ -112,6 +124,47 @@ export async function fetchGamesSearch(
 	const data = (await response.json()) as unknown;
 	return {
 		data: response.ok ? data : null,
+		error: response.ok ? null : { status: response.status, raw: data },
+		response,
+	};
+}
+
+export type GamesCataloguePage = {
+	games: Array<{
+		igdbId: number;
+		title: string;
+		year: number | null;
+		coverUrl: string | null;
+	}>;
+	hasMore: boolean;
+	nextOffset: number;
+};
+
+/** One window of the games lobby — `GET /api/games`. */
+export async function fetchGamesCatalogue(
+	init: Pick<RequestInit, "signal"> & {
+		slice: "popular" | "latest" | "upcoming";
+		platform: "all" | "pc" | "playstation" | "xbox" | "nintendo";
+		limit?: number;
+		offset?: number;
+	},
+) {
+	const url = new URL("/api/games", stillApiOrigin());
+	url.searchParams.set("slice", init.slice);
+	url.searchParams.set("platform", init.platform);
+	if (init.limit !== undefined) {
+		url.searchParams.set("limit", String(Math.floor(init.limit)));
+	}
+	if (init.offset !== undefined && init.offset > 0) {
+		url.searchParams.set("offset", String(Math.floor(init.offset)));
+	}
+	const response = await fetch(url, {
+		credentials: "include",
+		signal: init.signal,
+	});
+	const data = (await response.json()) as unknown;
+	return {
+		data: response.ok ? (data as GamesCataloguePage) : null,
 		error: response.ok ? null : { status: response.status, raw: data },
 		response,
 	};

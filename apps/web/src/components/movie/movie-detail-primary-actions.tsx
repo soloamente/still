@@ -19,6 +19,7 @@ import { useMovieDetailUserState } from "@/components/movie/use-movie-detail-use
 import { useReviewComposer } from "@/components/review/review-composer";
 import { authClient } from "@/lib/auth-client";
 import {
+	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	DETAIL_MOTION_PRESSABLE_CLASS,
 	DETAIL_MOTION_SWAP_CLASS,
 	useDetailActionMotion,
@@ -77,9 +78,14 @@ export function MovieDetailPrimaryActions({
 		"disabled:pointer-events-none disabled:opacity-40",
 	);
 
+	/** Leading “Watch trailer” text pill — canvas fill on the hero, same height as the primary. */
+	const trailerPill = cn(
+		"inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-background px-4 font-medium text-foreground text-sm sm:px-5 sm:text-base",
+		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+	);
 	/** Inverted pill — same treatment as pre-log “Add to Watched” (hero primary CTA). */
 	const primaryPill = cn(
-		"inline-flex shrink-0 items-center justify-center rounded-full bg-foreground px-5 py-3 font-semibold text-background text-sm sm:text-base",
+		"inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground px-4 py-3 font-semibold text-background text-sm sm:px-5 sm:text-base",
 		"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 		"disabled:pointer-events-none disabled:opacity-45",
 	);
@@ -111,7 +117,7 @@ export function MovieDetailPrimaryActions({
 			<LayoutGroup id={`movie-detail-actions-${movieId}`}>
 				<motion.div
 					layout
-					className="flex w-full max-w-md origin-center items-center justify-center gap-3"
+					className="flex w-full max-w-md origin-center items-center justify-center gap-2 sm:gap-3"
 				>
 					<AnimatePresence mode="popLayout" initial={false}>
 						{showTrailerInLeadingSlot ? (
@@ -125,7 +131,8 @@ export function MovieDetailPrimaryActions({
 							>
 								<ListingDetailTrailerCircleButton
 									title={title}
-									circleClassName={circle}
+									circleClassName={trailerPill}
+									label="Watch trailer"
 									disabled={!hydrated}
 									onOpen={() => setTrailerOpen(true)}
 									layout

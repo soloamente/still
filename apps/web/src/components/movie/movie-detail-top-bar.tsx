@@ -22,17 +22,17 @@ const DETAIL_VIEW_TABS: readonly {
 	id: MovieDetailView;
 	label: string;
 }[] = [
-	{ id: "about", label: "About" },
+	{ id: "about", label: "Info" },
 	{ id: "streaming", label: "Streaming" },
 	{ id: "community", label: "Community" },
 	{ id: "quotes", label: "Quotes" },
 ];
 
 /**
- * Film/TV view header inside the raised detail card — About / Streaming /
- * Community / Quotes, plus Share. The home lobby header sits above the card.
- * The left cell stays empty so the tabs stay centered; listing presence (who is
- * on this title) occupies that corner, so there is no back pill.
+ * Film/TV view header inside the raised detail card — Info / Streaming /
+ * Community / Quotes, plus Share. On the Info tab it floats over the hero
+ * backdrop. The left cell stays empty so the tabs stay centered; the live
+ * viewer count (listing presence) occupies that corner.
  */
 export function MovieDetailTopBar({
 	movieId,
@@ -42,6 +42,7 @@ export function MovieDetailTopBar({
 	listingKind = "movie",
 	tvQuoteEpisode,
 	onViewChange,
+	overArt = false,
 }: {
 	movieId: number;
 	title: string;
@@ -50,6 +51,8 @@ export function MovieDetailTopBar({
 	listingKind?: MovieDetailListingKind;
 	tvQuoteEpisode?: { season: number; episode: number } | null;
 	onViewChange?: (view: MovieDetailView) => void;
+	/** Floating over the hero art: translucent pills instead of the canvas fill. */
+	overArt?: boolean;
 }) {
 	const basePath = detailBasePath ?? `/movies/${movieId}`;
 	const lobbyNav = useLobbyNavigationOptional();
@@ -59,8 +62,9 @@ export function MovieDetailTopBar({
 
 	const pill = cn(
 		"inline-flex min-h-10 items-center gap-2 rounded-full px-4 py-2 font-medium text-sm transition-colors duration-200 ease-out",
-		"bg-background text-foreground",
-		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+		overArt
+			? "bg-background/45 text-foreground hover:bg-background/45 [@media(hover:hover)]:hover:bg-background/65"
+			: cn("bg-background text-foreground", DETAIL_CANVAS_ON_CARD_HOVER_CLASS),
 		"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
 	);
 	const pillIconOnlyMobile =
@@ -137,13 +141,14 @@ export function MovieDetailTopBar({
 	}
 
 	return (
-		<header className="relative w-full">
-			<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-2">
-				{/* Presence pill is absolutely positioned over this cell. */}
+		<header className="relative z-10 w-full">
+			<div className="grid w-full grid-cols-[minmax(2.5rem,1fr)_minmax(0,auto)_minmax(2.5rem,1fr)] items-center gap-2">
+				{/* Live viewers (listing presence) are absolutely positioned over this cell. */}
 				<div className="min-w-0" />
 				<DetailViewSegmentToolbar
 					aria-label="Title detail"
 					surface="card"
+					className="min-w-0 max-w-full shrink"
 					value={view}
 					tabs={DETAIL_VIEW_TABS}
 					renderTab={renderViewTab}
@@ -152,7 +157,11 @@ export function MovieDetailTopBar({
 					<DetailMotionButton
 						type="button"
 						motionVariant="chrome"
-						className={cn(pill, pillIconOnlyMobile, "pr-3 max-sm:pr-0")}
+						className={cn(
+							pill,
+							pillIconOnlyMobile,
+							"shrink-0 pr-3 max-sm:pr-0",
+						)}
 						onClick={() => void handleShare()}
 						aria-label={shareCopied ? "Link copied" : `Copy link for ${title}`}
 						iconSwapKey={shareCopied ? "copied" : "share"}

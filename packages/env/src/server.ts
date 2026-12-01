@@ -106,6 +106,21 @@ const serverEnv = {
 	 * key came from rapidapi.com.
 	 */
 	STREAMING_AVAILABILITY_BASE_URL: optionalUrl(),
+	/**
+	 * IsThereAnyDeal app (https://isthereanydeal.com/apps/my/).
+	 * Price reads send `ITAD_API_KEY` only. The client id and secret are the
+	 * OAuth pair from the same registration and are not sent on those calls.
+	 * Their limit is 1000 requests per 5 minutes, so results are cached.
+	 */
+	ITAD_API_KEY: optionalNonEmptyString(),
+	ITAD_CLIENT_ID: optionalNonEmptyString(),
+	ITAD_CLIENT_SECRET: optionalNonEmptyString(),
+	/**
+	 * GG.deals prices API (https://gg.deals/api/prices/).
+	 * One Steam app id is one record. The free key allows 100 records a minute
+	 * and 1000 an hour, so a title is cached. The game page URL is shown as sent.
+	 */
+	GG_DEALS_API_KEY: optionalNonEmptyString(),
 	// Upstash Redis REST — optional in dev; realtime publish/SSE no-op when unset.
 	UPSTASH_REDIS_REST_URL: optionalUrl(),
 	UPSTASH_REDIS_REST_TOKEN: optionalNonEmptyString(),

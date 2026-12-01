@@ -34,6 +34,8 @@ export interface TvWatchNextEpisode {
 	episodeNumber: number;
 	episodeName?: string | null;
 	airDate?: string | null;
+	/** From TMDb season detail — omitted on older cached API payloads; treat as unknown. */
+	seasonEpisodeCount?: number;
 }
 
 export interface TvWatchShowSummary {

@@ -29,4 +29,5 @@ export * from "./title-recommendation";
 export * from "./tv";
 export * from "./tv-watch";
 export * from "./visibility";
+export * from "./waitlist";
 export * from "./watchlist-streaming-snapshot";

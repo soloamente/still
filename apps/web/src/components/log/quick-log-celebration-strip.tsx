@@ -43,6 +43,7 @@ export function QuickLogCelebrationStrip({
 	onWriteReview,
 	onDismiss,
 	onApplyCategorySuggestion,
+	showCategoryPanel = true,
 }: {
 	logId: string;
 	title: string;
@@ -53,6 +54,8 @@ export function QuickLogCelebrationStrip({
 	onDismiss: () => void;
 	/** Patron chose the category-suggested overall (0–10 display) — host saves it. */
 	onApplyCategorySuggestion: (display: number) => void;
+	/** Off when the patron already rated categories in the sheet's Advanced rating. */
+	showCategoryPanel?: boolean;
 }) {
 	const reduceMotion = useReducedMotion();
 	const digitGroupRef = useRef<HTMLSpanElement>(null);
@@ -130,7 +133,7 @@ export function QuickLogCelebrationStrip({
 			)}
 
 			{/* Empty `logId` = the create response had no id — nothing to PATCH. */}
-			{logId ? (
+			{logId && showCategoryPanel ? (
 				<LogCategoryRatingsPanel
 					logId={logId}
 					surface="quick_log"

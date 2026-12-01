@@ -181,6 +181,13 @@ interface PopularMoviesInfiniteProps {
 /** How far below the fold we start pulling the next sheet (pixels). Mirrors “feels infinite” pacing. */
 const SCROLL_MARGIN_PX = 280;
 
+/**
+ * TMDb pages are fixed width (~20 rows). We still **append** in smaller chunks so each
+ * scroll-triggered paint does less work — unused rows stay in a remainder buffer until
+ * the patron needs more (tall viewports still drain via `peekIfRoomForMore`).
+ */
+const HOME_CATALOGUE_APPEND_CHUNK = 12;
+
 export function PopularMoviesInfinite({
 	seedMovies,
 	seedPage,
@@ -238,6 +245,8 @@ export function PopularMoviesInfinite({
 	/** Bumped on catalogue re-seed so in-flight page fetches discard stale results. */
 	const seedGenRef = useRef(0);
 	const abortRef = useRef<AbortController | null>(null);
+	/** Leftover rows from the last TMDb page — released in `HOME_CATALOGUE_APPEND_CHUNK` slices. */
+	const remainderQueueRef = useRef<PopularMovieSeed[]>([]);
 
 	/** Footer UX only — observers use refs so we never miss a “still pinned” sentinel. */
 	const [footerState, setFooterState] = useState<
@@ -278,6 +287,33 @@ export function PopularMoviesInfinite({
 		if (staticCatalogue) return;
 		if (blockedRef.current) return;
 
+		const gen = seedGenRef.current;
+		const keyOf = getDedupeKey ?? ((m: PopularMovieSeed) => String(m.id));
+
+		const flushRemainderChunk = (): boolean => {
+			const queue = remainderQueueRef.current;
+			if (queue.length === 0) return false;
+			setItems((prev) => {
+				if (gen !== seedGenRef.current) return prev;
+				const seen = new Set(prev.map(keyOf));
+				const out = [...prev];
+				let appended = 0;
+				while (queue.length > 0 && appended < HOME_CATALOGUE_APPEND_CHUNK) {
+					const row = queue.shift();
+					if (row === undefined) break;
+					const k = keyOf(row);
+					if (!seen.has(k)) {
+						seen.add(k);
+						out.push(row);
+						appended += 1;
+					}
+				}
+				remainderQueueRef.current = queue;
+				return out;
+			});
+			return true;
+		};
+
 		const next = nextPageRef.current;
 		const tp = totalPagesRef.current;
 
@@ -289,10 +325,31 @@ export function PopularMoviesInfinite({
 
 		if (loadingRef.current) return;
 
+		if (!loadPage && remainderQueueRef.current.length > 0) {
+			loadingRef.current = true;
+			setFooterState("loading");
+			flushRemainderChunk();
+
+			const moreFromBuffer = remainderQueueRef.current.length > 0;
+			if (!moreFromBuffer) {
+				nextPageRef.current = next + 1;
+			}
+
+			const effectiveTp = totalPagesRef.current;
+			const depleted =
+				!moreFromBuffer && effectiveTp > 0 && nextPageRef.current > effectiveTp;
+
+			loadingRef.current = false;
+			setFooterState(depleted ? "exhausted" : "idle");
+			if (!depleted || moreFromBuffer) {
+				queueMicrotask(() => peekIfRoomForMore());
+			}
+			return;
+		}
+
 		loadingRef.current = true;
 		setFooterState("loading");
 
-		const gen = seedGenRef.current;
 		const controller = new AbortController();
 		abortRef.current = controller;
 
@@ -378,7 +435,7 @@ export function PopularMoviesInfinite({
 
 			if (gen !== seedGenRef.current) return;
 
-			const batch = Array.isArray(pageData.results) ? pageData.results : [];
+			const rawBatch = Array.isArray(pageData.results) ? pageData.results : [];
 
 			if (
 				typeof pageData.total_pages === "number" &&
@@ -387,33 +444,54 @@ export function PopularMoviesInfinite({
 				totalPagesRef.current = pageData.total_pages;
 			}
 
-			/** Merge without duplicate keys across overlapping windows (defensive only). */
-			const keyOf = getDedupeKey ?? ((m: PopularMovieSeed) => String(m.id));
-			setItems((prev) => {
-				const seen = new Set(prev.map(keyOf));
-				const out = [...prev];
-				for (const row of batch) {
-					const k = keyOf(row);
-					if (!seen.has(k)) {
-						seen.add(k);
-						out.push(row);
+			if (loadPage) {
+				remainderQueueRef.current = [];
+				setItems((prev) => {
+					const seen = new Set(prev.map(keyOf));
+					const out = [...prev];
+					for (const row of rawBatch) {
+						const k = keyOf(row);
+						if (!seen.has(k)) {
+							seen.add(k);
+							out.push(row);
+						}
 					}
+					return out;
+				});
+				nextPageRef.current = next + 1;
+
+				const effectiveTp = totalPagesRef.current;
+				const depleted =
+					rawBatch.length === 0 ||
+					(effectiveTp > 0 && nextPageRef.current > effectiveTp);
+
+				setFooterState(depleted ? "exhausted" : "idle");
+
+				if (!depleted) {
+					queueMicrotask(() => peekIfRoomForMore());
 				}
-				return out;
-			});
+			} else {
+				remainderQueueRef.current.push(...rawBatch);
+				flushRemainderChunk();
 
-			nextPageRef.current = next + 1;
+				const moreFromBuffer = remainderQueueRef.current.length > 0;
+				if (!moreFromBuffer) {
+					nextPageRef.current = next + 1;
+				}
 
-			const effectiveTp = totalPagesRef.current;
-			const depleted =
-				batch.length === 0 ||
-				(effectiveTp > 0 && nextPageRef.current > effectiveTp);
+				const effectiveTp = totalPagesRef.current;
+				const depleted =
+					rawBatch.length === 0 &&
+					remainderQueueRef.current.length === 0 &&
+					effectiveTp > 0 &&
+					nextPageRef.current > effectiveTp;
 
-			setFooterState(depleted ? "exhausted" : "idle");
+				setFooterState(depleted ? "exhausted" : "idle");
 
-			/** Drain tall viewports until the sentinel scrolls below the chrome. */
-			if (!depleted) {
-				queueMicrotask(() => peekIfRoomForMore());
+				/** Drain tall viewports until the sentinel scrolls below the chrome. */
+				if (!depleted || moreFromBuffer) {
+					queueMicrotask(() => peekIfRoomForMore());
+				}
 			}
 		} catch (error) {
 			if (gen !== seedGenRef.current) return;
@@ -455,6 +533,7 @@ export function PopularMoviesInfinite({
 		abortRef.current?.abort();
 		abortRef.current = null;
 		setItems([...seedMovies]);
+		remainderQueueRef.current = [];
 		nextPageRef.current = seedPage + 1;
 		totalPagesRef.current = initialTotalPages;
 		loadingRef.current = false;

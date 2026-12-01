@@ -69,3 +69,13 @@ export function logoDevDomainLogoUrl(
 	appendLogoDevParams(params, opts);
 	return `https://img.logo.dev/${encodeURIComponent(host)}?${params.toString()}`;
 }
+
+export function isLogoDevCdnUrl(src: string | null | undefined): boolean {
+	if (!src?.length) return false;
+	if (!/^https?:\/\//i.test(src)) return false;
+	try {
+		return new URL(src).hostname === "img.logo.dev";
+	} catch {
+		return false;
+	}
+}

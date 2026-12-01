@@ -6,35 +6,50 @@ import { Label } from "@still/ui/components/label";
 import { stillToast } from "@still/ui/components/still-toast";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2, X } from "lucide-react";
-import Image from "next/image";
+import { AnimatePresence, motion } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
-
-import { LogRatingSlider } from "@/components/log/log-rating-slider";
-import { LogWatchedDatePicker } from "@/components/log/log-watched-date-picker";
+import {
+	type GameLogStatus,
+	GameStatusDatePills,
+} from "@/components/games/game-status-date-pills";
+import { LogRatingHeroSlider } from "@/components/log/log-rating-hero-slider";
+import { QuickLogPosterStack } from "@/components/log/quick-log-poster-stack";
+import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import {
 	type ContentVisibility,
 	VisibilitySelect,
 } from "@/components/review/visibility-select";
-import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
+import { StillPopoverSelect } from "@/components/ui/still-popover-select";
+import {
+	getAppMobileVaulServerSnapshot,
+	getAppMobileVaulSnapshot,
+	subscribeAppMobileVaul,
+} from "@/lib/app-mobile-vaul";
 import { MODAL_SHEET_SCROLL_CLASS } from "@/lib/app-modal-layer";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { labelForGamePlatformGroup } from "@/lib/game-platform-labels";
+import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import {
 	clampLogRatingDisplay,
 	logRatingToDisplay,
 	logRatingToStored,
 } from "@/lib/log-rating";
+import { LOG_RATING_MORPH_TRANSITION } from "@/lib/log-rating-motion";
 import { formatTodayYmd, isValidYmd } from "@/lib/log-watched-date";
 import { shouldRefreshRouteAfterMutation } from "@/lib/router-refresh-after-mutation";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
 const DEFAULT_RATING = 7;
-
-type GameLogStatus = "playing" | "finished" | "dropped";
 
 export type GameViewerLog = {
 	id: string;
@@ -84,12 +99,6 @@ function isoToLocalYmd(iso: string): string {
 	return `${y}-${m}-${day}`;
 }
 
-const STATUS_OPTIONS: { id: GameLogStatus; label: string }[] = [
-	{ id: "playing", label: "Playing" },
-	{ id: "finished", label: "Finished" },
-	{ id: "dropped", label: "Dropped" },
-];
-
 function GameQuickLogBody({
 	args,
 	onClose,
@@ -112,12 +121,9 @@ function GameQuickLogBody({
 	);
 
 	const [ratingDisplay, setRatingDisplay] = useState(() =>
-		existing?.rating != null
-			? clampLogRatingDisplay(logRatingToDisplay(existing.rating))
-			: DEFAULT_RATING,
-	);
-	const [includeRating, setIncludeRating] = useState(() =>
-		existing?.rating != null ? true : false,
+		clampLogRatingDisplay(
+			logRatingToDisplay(existing?.rating ?? null) ?? DEFAULT_RATING,
+		),
 	);
 	const [gameStatus, setGameStatus] = useState<GameLogStatus>(
 		existing?.gameStatus ?? "playing",
@@ -146,69 +152,75 @@ function GameQuickLogBody({
 		return isValidYmd(watchedDate);
 	}, [gamePlatform, hours, platformOptions.length, watchedDate]);
 
-	const submit = useCallback(async () => {
-		if (!canSubmit) return;
-		setSaving(true);
-		try {
-			const hoursValue =
-				hours.trim() === "" ? undefined : Number.parseFloat(hours);
-			const payload = {
-				gameId: args.gameId,
-				gameStatus,
-				...(gamePlatform ? { gamePlatform } : {}),
-				...(hoursValue !== undefined ? { gameHours: hoursValue } : {}),
-				watchedAt: ymdToNoonIso(watchedDate),
-				...(includeRating
-					? { rating: logRatingToStored(ratingDisplay) ?? undefined }
-					: {}),
-				...(visibilityTouched ? { visibility } : {}),
-			};
+	/** A score only makes sense once the game is over (Finished or Dropped). */
+	const canRate = gameStatus !== "playing";
 
-			const response = await fetch(`${stillApiOrigin()}/api/logs`, {
-				method: "POST",
-				credentials: "include",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(payload),
-			});
-			const data = (await response.json().catch(() => null)) as {
-				note?: string | null;
-			} | null;
-			if (!response.ok) {
+	/** **Save rating** stores the score; **Skip** logs the game without one. */
+	const submit = useCallback(
+		async ({ includeRating }: { includeRating: boolean }) => {
+			if (!canSubmit) return;
+			setSaving(true);
+			try {
+				const hoursValue =
+					hours.trim() === "" ? undefined : Number.parseFloat(hours);
+				const payload = {
+					gameId: args.gameId,
+					gameStatus,
+					...(gamePlatform ? { gamePlatform } : {}),
+					...(hoursValue !== undefined ? { gameHours: hoursValue } : {}),
+					watchedAt: ymdToNoonIso(watchedDate),
+					...(includeRating
+						? { rating: logRatingToStored(ratingDisplay) ?? undefined }
+						: {}),
+					...(visibilityTouched ? { visibility } : {}),
+				};
+
+				const response = await fetch(`${stillApiOrigin()}/api/logs`, {
+					method: "POST",
+					credentials: "include",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(payload),
+				});
+				const data = (await response.json().catch(() => null)) as {
+					note?: string | null;
+				} | null;
+				if (!response.ok) {
+					toast.error("Could not save this game log");
+					return;
+				}
+				if (data?.note) toast.message(data.note);
+				else {
+					stillToast.updated(
+						isEdit ? `Updated “${args.title}”` : `Logged “${args.title}”`,
+					);
+				}
+				args.onSuccess?.();
+				if (shouldRefreshRouteAfterMutation(pathname)) {
+					router.refresh();
+				}
+				onClose();
+			} catch {
 				toast.error("Could not save this game log");
-				return;
+			} finally {
+				setSaving(false);
 			}
-			if (data?.note) toast.message(data.note);
-			else {
-				stillToast.updated(
-					isEdit ? `Updated “${args.title}”` : `Logged “${args.title}”`,
-				);
-			}
-			args.onSuccess?.();
-			if (shouldRefreshRouteAfterMutation(pathname)) {
-				router.refresh();
-			}
-			onClose();
-		} catch {
-			toast.error("Could not save this game log");
-		} finally {
-			setSaving(false);
-		}
-	}, [
-		args,
-		canSubmit,
-		gamePlatform,
-		gameStatus,
-		hours,
-		includeRating,
-		isEdit,
-		onClose,
-		pathname,
-		ratingDisplay,
-		router,
-		visibility,
-		visibilityTouched,
-		watchedDate,
-	]);
+		},
+		[
+			args,
+			canSubmit,
+			gamePlatform,
+			gameStatus,
+			hours,
+			isEdit,
+			onClose,
+			pathname,
+			ratingDisplay,
+			router,
+			visibility,
+			visibilityTouched,
+			watchedDate,
+		],
+	);
 
 	return (
 		<div className="relative flex max-h-[min(92svh,720px)] flex-col overflow-hidden rounded-t-[2rem] bg-card px-6 pt-6 pb-28 shadow-2xl md:rounded-[2rem] md:px-8 md:pt-8">
@@ -224,52 +236,73 @@ function GameQuickLogBody({
 				<X className="size-5" />
 			</button>
 			<div className={MODAL_SHEET_SCROLL_CLASS}>
-				<div className="flex flex-col items-center gap-4 pb-6">
+				<div className="flex flex-col items-center pb-6">
 					{args.coverUrl ? (
-						<div className="relative aspect-2/3 w-[6.5rem] overflow-hidden rounded-2xl bg-background">
-							<Image
-								src={args.coverUrl}
-								alt=""
-								fill
-								className="object-cover"
-								sizes="6.5rem"
-								unoptimized
-							/>
-						</div>
+						<QuickLogPosterStack
+							posterUrl={igdbPosterDisplayUrl(args.coverUrl)}
+						/>
 					) : null}
-					<h2 className="text-center font-semibold text-foreground text-xl">
-						{isEdit ? "Update your log" : "Quick Log"}
+					<h2
+						id="game-quick-log-title"
+						className="text-balance text-center font-semibold text-foreground text-xl"
+					>
+						{canRate ? "How would you rate it?" : "Where are you at?"}
 					</h2>
-					<p className="text-center text-muted-foreground text-sm">
+					<p className="mt-1 text-center text-muted-foreground text-sm">
 						{args.title}
 					</p>
 				</div>
 
-				<fieldset className="mb-5 space-y-2 border-0 p-0">
-					<legend className="mb-2 text-muted-foreground text-xs">Status</legend>
-					<SegmentedPillToolbar
-						layoutId="game-quick-log-status"
-						aria-label="Game status"
-						value={gameStatus}
-						onChange={(next) => setGameStatus(next as GameLogStatus)}
-						options={STATUS_OPTIONS}
-					/>
-				</fieldset>
-
-				{platformOptions.length > 0 ? (
-					<fieldset className="mb-5 space-y-2 border-0 p-0">
-						<legend className="mb-2 text-muted-foreground text-xs">
-							Platform
-						</legend>
-						<SegmentedPillToolbar
-							layoutId="game-quick-log-platform"
-							aria-label="Platform played on"
-							value={gamePlatform}
-							onChange={setGamePlatform}
-							options={platformOptions}
+				{/* Tracking first: status (+ its date) · platform. The score only
+				    opens once the game is Finished or Dropped. */}
+				<div className="mb-5 rounded-[1.75rem] bg-background p-3">
+					<div className="flex flex-wrap items-center gap-2 px-1.5">
+						<GameStatusDatePills
+							status={gameStatus}
+							onStatusChange={setGameStatus}
+							date={watchedDate}
+							onDateChange={setWatchedDate}
 						/>
-					</fieldset>
-				) : null}
+						{platformOptions.length > 0 ? (
+							<div className="ml-auto">
+								<StillPopoverSelect
+									id="game-quick-log-platform"
+									value={gamePlatform}
+									onChange={setGamePlatform}
+									options={platformOptions.map((o) => ({
+										value: o.id,
+										label: o.label,
+									}))}
+									placeholder="Platform"
+									listAriaLabel="Platform played on"
+									wrapperClassName="min-h-0 w-auto"
+									triggerClassName="h-11 w-auto gap-1.5 rounded-full bg-card px-4 font-medium text-sm"
+									contentClassName="w-auto min-w-44"
+									popoverAlign="end"
+								/>
+							</div>
+						) : null}
+					</div>
+					<AnimatePresence initial={false}>
+						{canRate ? (
+							<motion.div
+								key="game-rating"
+								className="overflow-hidden"
+								initial={{ height: 0, opacity: 0, filter: "blur(4px)" }}
+								animate={{ height: "auto", opacity: 1, filter: "blur(0px)" }}
+								exit={{ height: 0, opacity: 0, filter: "blur(4px)" }}
+								transition={LOG_RATING_MORPH_TRANSITION}
+							>
+								<LogRatingHeroSlider
+									className="pt-5"
+									value={clampLogRatingDisplay(ratingDisplay)}
+									onChange={setRatingDisplay}
+									averageRating={args.averageRating ?? null}
+								/>
+							</motion.div>
+						) : null}
+					</AnimatePresence>
+				</div>
 
 				<div className="mb-5 space-y-2">
 					<Label htmlFor="game-hours" className="text-muted-foreground text-xs">
@@ -289,14 +322,6 @@ function GameQuickLogBody({
 					/>
 				</div>
 
-				<div className="mb-5">
-					<LogWatchedDatePicker
-						value={watchedDate}
-						onChange={setWatchedDate}
-						label="Played on"
-					/>
-				</div>
-
 				<fieldset className="mb-5 flex flex-col items-center space-y-2 border-0 p-0">
 					<legend className="text-muted-foreground text-xs">
 						Who can see this
@@ -311,48 +336,103 @@ function GameQuickLogBody({
 						}}
 					/>
 				</fieldset>
-
-				<fieldset className="mb-6 space-y-3 border-0 p-0">
-					<legend className="text-muted-foreground text-xs">Score</legend>
-					<SegmentedPillToolbar
-						layoutId="game-quick-log-rating-toggle"
-						aria-label="Include score"
-						value={includeRating ? "yes" : "no"}
-						onChange={(next) => setIncludeRating(next === "yes")}
-						options={[
-							{ id: "no", label: "No score" },
-							{ id: "yes", label: "Rated" },
-						]}
-					/>
-					{includeRating ? (
-						<LogRatingSlider
-							value={clampLogRatingDisplay(ratingDisplay)}
-							onChange={setRatingDisplay}
-							averageRating={args.averageRating ?? null}
-						/>
-					) : null}
-				</fieldset>
 			</div>
 
-			<footer className="absolute inset-x-4 bottom-4 z-20 flex justify-center">
-				<Button
-					type="button"
-					size="pill"
-					className="min-w-[10rem]"
-					disabled={!canSubmit || saving}
-					onClick={() => void submit()}
-				>
-					{saving ? <Loader2 className="size-4 animate-spin" /> : null}
-					{isEdit ? "Save log" : "Log game"}
-				</Button>
+			{/* Same footer as the film Quick Log: Skip = log without a score.
+			    While Playing there is no score yet, so only progress is saved. */}
+			<footer className="absolute inset-x-4 bottom-4 z-20 flex items-center justify-between gap-3">
+				{canRate ? (
+					<DetailMotionButtonWrap>
+						<Button
+							type="button"
+							variant="ghost"
+							size="pill"
+							className={cn(
+								"h-auto min-h-10 min-w-[5.5rem] border-transparent bg-background py-2.5 text-muted-foreground",
+								DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+							)}
+							disabled={!canSubmit || saving}
+							onClick={() => void submit({ includeRating: false })}
+						>
+							Skip
+						</Button>
+					</DetailMotionButtonWrap>
+				) : (
+					<span aria-hidden />
+				)}
+				<DetailMotionButtonWrap>
+					<Button
+						type="button"
+						variant="default"
+						size="pill"
+						className="hover:!bg-foreground hover:!text-background h-auto min-h-10 min-w-[8.5rem] bg-foreground px-5 py-2.5 text-background text-base"
+						disabled={!canSubmit || saving}
+						onClick={() => void submit({ includeRating: canRate })}
+					>
+						{saving ? (
+							<Loader2 className="size-3.5 animate-spin" aria-hidden />
+						) : null}
+						{isEdit ? "Save" : canRate ? "Save rating" : "Save progress"}
+					</Button>
+				</DetailMotionButtonWrap>
 			</footer>
 		</div>
 	);
 }
 
-/** Game Quick Log — mounted once in `AppShell`. */
+/**
+ * Game Quick Log — mounted once in `AppShell`. Same shell as the film Quick
+ * Log: a centred dialog on desktop, a bottom sheet on phones.
+ */
 export function GameQuickLogRoot() {
 	const { isOpen, args, close } = useGameQuickLog();
+	const isMobileVaul = useSyncExternalStore(
+		subscribeAppMobileVaul,
+		getAppMobileVaulSnapshot,
+		getAppMobileVaulServerSnapshot,
+	);
+
+	useEffect(() => {
+		if (!isOpen || isMobileVaul) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") close();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [isOpen, isMobileVaul, close]);
+
+	if (!isMobileVaul) {
+		return (
+			<AnimatePresence>
+				{isOpen && args ? (
+					<motion.div
+						key="game-quick-log-overlay"
+						initial={{ opacity: 0 }}
+						animate={{ opacity: 1 }}
+						exit={{ opacity: 0 }}
+						transition={{ duration: 0.18 }}
+						className="modal-overlay-scrim fixed inset-0 z-50 grid place-items-center bg-absolute-black/82 backdrop-blur-sm"
+						onClick={close}
+					>
+						<motion.div
+							key="game-quick-log-panel"
+							role="dialog"
+							aria-modal="true"
+							aria-labelledby="game-quick-log-title"
+							initial={{ y: 32, opacity: 0, scale: 0.98 }}
+							animate={{ y: 0, opacity: 1, scale: 1 }}
+							exit={{ y: 16, opacity: 0, scale: 0.98 }}
+							transition={{ duration: 0.18, ease: [0.165, 0.84, 0.44, 1] }}
+							className="w-full max-w-xl"
+							onClick={(e) => e.stopPropagation()}
+						>
+							<GameQuickLogBody args={args} onClose={close} />
+						</motion.div>
+					</motion.div>
+				) : null}
+			</AnimatePresence>
+		);
+	}
 
 	return (
 		<DetailVaulSheet

@@ -2,21 +2,48 @@
 
 import { Button } from "@still/ui/components/button";
 import { cn } from "@still/ui/lib/utils";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, X } from "lucide-react";
 import Link from "next/link";
 
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
+import { PersonCreditPortrait } from "@/components/movie/person-credit-portrait";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 
-/** Top-right handle action — opens the full `/people/[id]` profile route. */
+/** Top-left of the sheet: who this is, Mobbin-awards style (small mark + name). */
+export function PersonFilmographyDrawerLeading({
+	name,
+	profilePath,
+}: {
+	name: string;
+	profilePath: string | null;
+}) {
+	return (
+		<div className="flex min-w-0 items-center gap-3">
+			<span className="relative size-10 shrink-0 overflow-hidden rounded-full bg-background">
+				<PersonCreditPortrait
+					name={name}
+					profilePath={profilePath}
+					sizes="40px"
+				/>
+			</span>
+			<span className="truncate font-medium text-foreground text-sm sm:text-base">
+				{name}
+			</span>
+		</div>
+	);
+}
+
+/** Top-right: open the full `/people/[id]` page, and close the sheet. */
 export function PersonFilmographyDrawerTrailing({
 	personId,
 	personName,
 	onNavigate,
+	onClose,
 }: {
 	personId: number;
 	personName: string;
 	onNavigate?: () => void;
+	onClose?: () => void;
 }) {
 	const openFullPageLabel = `Open full page for ${personName}`;
 
@@ -45,6 +72,23 @@ export function PersonFilmographyDrawerTrailing({
 					/>
 				</Button>
 			</DetailMotionButtonWrap>
+			{onClose ? (
+				<DetailMotionButtonWrap>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-pill"
+						onClick={onClose}
+						aria-label="Close"
+						className={cn(
+							"size-12 rounded-full bg-background text-foreground max-sm:size-10",
+							DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+						)}
+					>
+						<X className="size-5" aria-hidden />
+					</Button>
+				</DetailMotionButtonWrap>
+			) : null}
 		</div>
 	);
 }

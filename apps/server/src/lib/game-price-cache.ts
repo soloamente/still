@@ -13,6 +13,13 @@ export type StoredGamePricePayload = {
 		discountPercent: number;
 	};
 	requirements?: { minimum?: string; recommended?: string } | null;
+	/** Windows / macOS / Linux requirements (rows cached before this only have `requirements`). */
+	requirementsByPlatform?: Partial<
+		Record<
+			"windows" | "mac" | "linux",
+			{ minimum?: string; recommended?: string }
+		>
+	>;
 	dlc?: string[];
 	achievements?: {
 		name: string;
@@ -42,6 +49,12 @@ export function parseGameCatalogueLimit(raw: number | undefined): number {
 	return Math.min(GAME_CATALOGUE_MAX_LIMIT, Math.max(1, Math.floor(raw)));
 }
 
+/** Next catalogue or search window. Capped so a bad offset cannot walk IGDB forever. */
+export function parseGameCatalogueOffset(raw: number | undefined): number {
+	if (raw == null || !Number.isFinite(raw) || raw < 0) return 0;
+	return Math.min(5_000, Math.floor(raw));
+}
+
 export function shouldRefreshGameSteamPrice(input: {
 	steamAppId: number | null;
 	watchRegion: string | null;
@@ -61,15 +74,12 @@ export function shouldRefreshGameSteamPrice(input: {
 	);
 }
 
+/**
+ * Drop the region-priced part only. Requirements, DLC and trailers are the
+ * same in every region, so a patron in another region still sees them.
+ */
 function withoutSteamCommerce<T extends StoredGamePricePayload>(payload: T): T {
-	return {
-		...payload,
-		price: undefined,
-		requirements: undefined,
-		dlc: undefined,
-		achievements: undefined,
-		steamMovies: undefined,
-	};
+	return { ...payload, price: undefined };
 }
 
 /** Patrons without a watch region must not see another region's cached Steam price. */

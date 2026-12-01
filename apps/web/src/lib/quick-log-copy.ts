@@ -38,7 +38,7 @@ export function quickLogSubmitLabel(opts: {
 				return "Log series again";
 		}
 	}
-	if (!opts.isSeries) return "Add movie";
+	if (!opts.isSeries) return "Save rating";
 	switch (opts.logScope) {
 		case "episode":
 			return "Add episode";

@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
 import { DetailArtworkPasitoStepper } from "@/components/movie/detail-artwork-pasito-stepper";
+import { isIgdbCdnUrl } from "@/lib/igdb-image-url";
 import { isListCoverProxySrc } from "@/lib/list-cover-image";
 import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
 
@@ -95,7 +96,9 @@ export function MovieDetailHeroMedia({
 						sizes="(max-width: 768px) 100vw, 360px"
 						priority
 						unoptimized={
-							isListCoverProxySrc(active.src) || isTmdbCdnUrl(active.src)
+							isListCoverProxySrc(active.src) ||
+							isTmdbCdnUrl(active.src) ||
+							isIgdbCdnUrl(active.src)
 						}
 					/>
 				</div>

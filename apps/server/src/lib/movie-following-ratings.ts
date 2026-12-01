@@ -222,6 +222,18 @@ export function fetchFollowingRatingsForMovie(
 	);
 }
 
+/** Followed patrons who rated or favorited this game — game detail hero circle. */
+export function fetchFollowingRatingsForGame(
+	viewerId: string,
+	igdbId: number,
+): Promise<{ entries: MovieFollowingRatingEntry[]; moreCount: number }> {
+	return fetchFollowingRatingsForTitle(
+		viewerId,
+		eq(log.gameId, igdbId),
+		"movie",
+	);
+}
+
 /** Followed patrons who rated or favorited this series — TV detail community. */
 export function fetchFollowingRatingsForTv(
 	viewerId: string,

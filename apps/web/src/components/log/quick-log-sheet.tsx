@@ -4,9 +4,6 @@ import { Button } from "@still/ui/components/button";
 import { Input } from "@still/ui/components/input";
 import { Label } from "@still/ui/components/label";
 import { stillToast } from "@still/ui/components/still-toast";
-import { TooltipProvider } from "@still/ui/components/tooltip";
-import IconHeart from "@still/ui/icons/heart";
-import IconHeartFilled from "@still/ui/icons/heart-filled";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -23,17 +20,15 @@ import {
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { LogRatingSlider } from "@/components/log/log-rating-slider";
-import { LogWatchedDatePicker } from "@/components/log/log-watched-date-picker";
+import { LogAdvancedRating } from "@/components/log/log-advanced-rating";
+import { LogRatingHeroSlider } from "@/components/log/log-rating-hero-slider";
 import { QuickLogCelebrationStrip } from "@/components/log/quick-log-celebration-strip";
+import { QuickLogPosterStack } from "@/components/log/quick-log-poster-stack";
+import { QuickLogRatingMetaRow } from "@/components/log/quick-log-rating-meta-row";
 import { QuickLogRemoveConfirmDialog } from "@/components/log/quick-log-remove-confirm-dialog";
 import { TvLogScopePicker } from "@/components/log/tv-log-scope-picker";
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
-import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
-import {
-	DetailMotionButton,
-	DetailMotionButtonWrap,
-} from "@/components/movie/detail-motion-pressable";
+import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
 import { useReviewComposer } from "@/components/review/review-composer";
@@ -57,6 +52,7 @@ import {
 	useDetailActionMotion,
 } from "@/lib/detail-action-motion";
 import type { HomeVenue } from "@/lib/home-venue";
+import type { LogCategoryRatings } from "@/lib/log-category-ratings";
 import {
 	clampLogRatingDisplay,
 	logRatingToDisplay,
@@ -190,6 +186,8 @@ type QuickLogCelebrationState = {
 	posterUrl: string | null;
 	averageRating: number | null;
 	ratingStored: number | null;
+	/** Categories were rated in the sheet — skip the post-save category step. */
+	categoriesRated: boolean;
 };
 
 type Store = {
@@ -302,6 +300,10 @@ export function QuickLogRoot() {
 	const [note, setNote] = useState("");
 	const [watchVenue, setWatchVenue] = useState<HomeVenue>("streaming");
 	const [liked, setLiked] = useState(false);
+	/** Advanced rating — per-category scores (stored tenths), saved with the log. */
+	const [categoryRatings, setCategoryRatings] = useState<LogCategoryRatings>(
+		{},
+	);
 	const [rewatch, setRewatch] = useState(false);
 	/** Rewatch compose when the title is already on the patron Favorites list. */
 	const [titleAlreadyFavorited, setTitleAlreadyFavorited] = useState(false);
@@ -330,15 +332,15 @@ export function QuickLogRoot() {
 		args.tvId == null;
 	const isEditMode = Boolean(args?.logId);
 	const reduceMotion = useReducedMotion();
-	const detailMotion = useDetailActionMotion();
-	const metaRowLayoutTransition = reduceMotion
+	const _detailMotion = useDetailActionMotion();
+	const _metaRowLayoutTransition = reduceMotion
 		? { duration: 0 }
 		: { type: "spring" as const, stiffness: 420, damping: 32 };
 	/**
 	 * Defer shared-layout / `layout` until the sheet entrance finishes — parent scale+y
 	 * otherwise projects venue pill + meta row controls from the wrong origin on open.
 	 */
-	const [sheetLayoutActive, setSheetLayoutActive] = useState(false);
+	const [_sheetLayoutActive, setSheetLayoutActive] = useState(false);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const searchResultsScrollRef = useRef<HTMLDivElement>(null);
 	const metaRowRef = useRef<HTMLDivElement>(null);
@@ -473,6 +475,7 @@ export function QuickLogRoot() {
 			setNote("");
 			setWatchVenue("streaming");
 			setLiked(false);
+			setCategoryRatings({});
 			setRewatch(false);
 			setTitleAlreadyFavorited(false);
 			setLogScope("show");
@@ -750,6 +753,10 @@ export function QuickLogRoot() {
 				: includeRating
 					? logRatingToStored(ratingDisplay)
 					: null;
+		const categoryPatch =
+			!options.skipDetails && Object.keys(categoryRatings).length > 0
+				? categoryRatings
+				: null;
 
 		try {
 			if (args.logId) {
@@ -757,9 +764,10 @@ export function QuickLogRoot() {
 					watchedAt: ymdToNoonIso(watchedDate),
 					rating: storedRating,
 					note: options.skipDetails ? null : note.trim() ? note.trim() : null,
-					watchVenue,
+					watchVenue: tvId != null ? "streaming" : watchVenue,
 					liked: options.skipDetails ? false : liked,
 					rewatch: options.skipDetails ? false : rewatch,
+					...(categoryPatch ? { categoryRatings: categoryPatch } : {}),
 					...(visibilityTouched ? { visibility } : {}),
 					...(tvId != null
 						? tvLogScopePayload(logScope, seasonNumber, episodeNumber)
@@ -791,7 +799,7 @@ export function QuickLogRoot() {
 				watchedAt: ymdToNoonIso(watchedDate),
 				rating: storedRating ?? undefined,
 				note: !options.skipDetails && note.trim() ? note.trim() : undefined,
-				watchVenue,
+				watchVenue: tvId != null ? "streaming" : watchVenue,
 				liked: options.skipDetails
 					? undefined
 					: omitRewatchFavorite
@@ -817,6 +825,21 @@ export function QuickLogRoot() {
 				toast.error("Couldn't save this log");
 				return;
 			}
+			const created = result.data as { id?: string };
+			const createdId = typeof created?.id === "string" ? created.id : null;
+			// Categories only save onto an existing log — the log itself is already safe.
+			if (createdId && categoryPatch) {
+				const categoryResult = await patchLog(createdId, {
+					categoryRatings: categoryPatch,
+				});
+				if (!categoryResult.ok) {
+					console.error(
+						"[quick-log] category ratings failed",
+						categoryResult.error,
+					);
+					toast.error("Logged, but your category ratings didn't save");
+				}
+			}
 			stillToast.logged(
 				movieTitle.trim() ? `Logged “${movieTitle}”` : "Saved to diary",
 			);
@@ -827,20 +850,18 @@ export function QuickLogRoot() {
 				dispatchTasteTitleConsumed({ tmdbId: tvId, via: "diary", media: "tv" });
 			}
 			dispatchTodayWeekRefresh();
-			const created = result.data as { id?: string };
-			args.onSuccess?.({
-				logId: typeof created?.id === "string" ? created.id : null,
-			});
+			args.onSuccess?.({ logId: createdId });
 			if (shouldRefreshRouteAfterMutation(pathname)) {
 				router.refresh();
 			}
 			setCelebration({
-				logId: typeof created?.id === "string" ? created.id : "",
+				logId: createdId ?? "",
 				title: movieTitle,
 				movieId,
 				posterUrl,
 				averageRating,
 				ratingStored: storedRating,
+				categoriesRated: categoryPatch != null,
 			});
 		} catch (err) {
 			console.error(err);
@@ -1003,20 +1024,7 @@ export function QuickLogRoot() {
 				</div>
 			) : null}
 
-			{posterUrl ? (
-				<div className="mx-auto mb-5 flex justify-center">
-					<div className="relative aspect-[2/3] w-[7.5rem] overflow-hidden rounded-2xl bg-muted/30 shadow-lg">
-						<Image
-							src={posterUrl}
-							alt=""
-							fill
-							sizes="120px"
-							className="object-cover"
-							unoptimized
-						/>
-					</div>
-				</div>
-			) : null}
+			{posterUrl ? <QuickLogPosterStack posterUrl={posterUrl} /> : null}
 
 			<h2
 				id="quick-log-title"
@@ -1038,105 +1046,62 @@ export function QuickLogRoot() {
 				/>
 			) : null}
 
-			<fieldset className="mx-auto mb-5 w-fit border-0 p-0">
-				<legend className="sr-only">Where did you watch?</legend>
-				<div className="flex justify-center">
-					<SegmentedPillToolbar
-						layoutId="quick-log-venue-pill"
-						aria-label="Watch venue"
-						value={watchVenue}
-						onChange={setWatchVenue}
-						options={[
-							{ id: "theaters", label: "In cinemas" },
-							{ id: "streaming", label: "At home" },
-						]}
-					/>
-				</div>
-			</fieldset>
-
-			<LogRatingSlider
-				value={clampLogRatingDisplay(ratingDisplay)}
-				onChange={(next) => {
-					setRatingDisplay(next);
-					setIncludeRating(true);
-					if (derivedRating != null) setRatingManuallyEdited(true);
-				}}
-				averageRating={averageRating}
-				className={scoreCaption ? "mb-2" : "mb-5"}
-			/>
+			<div className="mb-3 rounded-[1.75rem] bg-background p-3">
+				<LogRatingHeroSlider
+					value={clampLogRatingDisplay(ratingDisplay)}
+					onChange={(next) => {
+						setRatingDisplay(next);
+						setIncludeRating(true);
+						if (derivedRating != null) setRatingManuallyEdited(true);
+					}}
+					averageRating={averageRating}
+				/>
+				<QuickLogRatingMetaRow
+					rowRef={metaRowRef}
+					className="mt-5"
+					watchedDate={watchedDate}
+					onWatchedDateChange={setWatchedDate}
+					venue={watchVenue}
+					onVenueChange={setWatchVenue}
+					showVenue={tvId == null}
+					liked={liked}
+					onToggleLiked={() => setLiked((v) => !v)}
+					// Favorites are title-level — hide re-add when already on the list during rewatch.
+					showFavorite={!(titleAlreadyFavorited && rewatch && !isEditMode)}
+					popoverPositionerClassName={modalPopoverPositioner}
+				/>
+			</div>
 			{scoreCaption ? (
-				<p className="mb-5 text-center text-muted-foreground text-sm">
+				<p className="mb-3 text-center text-muted-foreground text-sm">
 					{scoreCaption}
 				</p>
 			) : null}
 
-			<div className="mb-6 space-y-5">
-				<div
-					ref={metaRowRef}
-					className="quick-log-meta-row t-avatar-group flex flex-wrap items-end justify-center gap-2"
-				>
-					<div className="t-avatar">
-						<SegmentedPillToolbar
-							layoutId="quick-log-screening-pill"
-							aria-label="First watch or rewatch"
-							value={rewatch ? "rewatch" : "first"}
-							onChange={(next) => setRewatch(next === "rewatch")}
-							options={[
-								{ id: "first", label: "First watch" },
-								{ id: "rewatch", label: "Rewatch" },
-							]}
-						/>
-					</div>
-					{/* Favorites are title-level — hide re-add when already on the list during rewatch. */}
-					{!(titleAlreadyFavorited && rewatch && !isEditMode) ? (
-						<div className="t-avatar">
-							<TooltipProvider delay={0} closeDelay={80}>
-								<DetailIconTooltip
-									label={liked ? "Remove favorite" : "Mark as favorite"}
-								>
-									<DetailMotionButton
-										layout={sheetLayoutActive ? "position" : false}
-										className={cn(
-											"inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-background transition-colors duration-200 ease-out motion-reduce:transition-none",
-											!liked && DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-											liked && "bg-foreground text-background",
-										)}
-										aria-pressed={liked}
-										aria-label={liked ? "Remove favorite" : "Mark as favorite"}
-										transition={{
-											...detailMotion.buttonTransition,
-											layout: metaRowLayoutTransition,
-										}}
-										onClick={() => setLiked((v) => !v)}
-									>
-										<span
-											className="t-icon-swap"
-											data-state={liked ? "b" : "a"}
-											aria-hidden
-										>
-											<span className="t-icon" data-icon="a">
-												<IconHeart className="size-5" aria-hidden />
-											</span>
-											<span className="t-icon" data-icon="b">
-												<IconHeartFilled className="size-5" aria-hidden />
-											</span>
-										</span>
-									</DetailMotionButton>
-								</DetailIconTooltip>
-							</TooltipProvider>
-						</div>
-					) : null}
-				</div>
+			<LogAdvancedRating
+				className="mb-6"
+				ratings={categoryRatings}
+				onRatingsChange={setCategoryRatings}
+				overallDisplay={includeRating ? ratingDisplay : null}
+				onUseAverage={(display) => {
+					setRatingDisplay(display);
+					setIncludeRating(true);
+					if (derivedRating != null) setRatingManuallyEdited(true);
+				}}
+			/>
 
-				<div className="mx-auto w-full max-w-sm space-y-2">
-					<LogWatchedDatePicker
-						id="quick-log-date"
-						value={watchedDate}
-						onChange={setWatchedDate}
-						popoverPositionerClassName={modalPopoverPositioner}
+			<div className="mb-6 space-y-5">
+				<div className="flex justify-center">
+					<SegmentedPillToolbar
+						layoutId="quick-log-screening-pill"
+						aria-label="First watch or rewatch"
+						value={rewatch ? "rewatch" : "first"}
+						onChange={(next) => setRewatch(next === "rewatch")}
+						options={[
+							{ id: "first", label: "First watch" },
+							{ id: "rewatch", label: "Rewatch" },
+						]}
 					/>
 				</div>
-
 				<fieldset className="mx-auto mb-0 flex flex-col items-center space-y-2 border-0 p-0 text-sm">
 					<legend className="text-center text-muted-foreground text-xs">
 						Who can see this
@@ -1234,6 +1199,7 @@ export function QuickLogRoot() {
 			logId={celebration.logId}
 			title={celebration.title}
 			ratingStored={celebration.ratingStored}
+			showCategoryPanel={!celebration.categoriesRated}
 			canWriteReview={celebration.movieId != null}
 			onWriteReview={handleCelebrationWriteReview}
 			onDismiss={handleCelebrationDismiss}

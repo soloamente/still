@@ -6,6 +6,7 @@ import { MovieCastCrewArc } from "@/components/movie/movie-cast-crew-arc";
 import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import { MovieDetailRelatedCatalogue } from "@/components/movie/movie-detail-explore-tabs";
 import type { MovieDetailHeroSlide } from "@/components/movie/movie-detail-hero-media";
+import { MovieDetailPostersSection } from "@/components/movie/movie-detail-posters-section";
 import { MovieDetailStillsSection } from "@/components/movie/movie-detail-stills-carousel";
 import { MoviePremieresFestivals } from "@/components/movie/movie-premieres-festivals";
 import type { ArcCreditCard } from "@/lib/movie-cast-crew-arc";
@@ -41,6 +42,8 @@ export interface MovieDetailAboutAsyncProps {
 	festivalKeywords: string[];
 	premiereRows: PremiereRow[];
 	screenshots?: MovieDetailHeroSlide[];
+	/** TMDb posters (`hero_artwork`) for the Posters gallery. */
+	posters?: MovieDetailHeroSlide[];
 	moreLikeThis: TmdbMovieSummary[];
 }
 
@@ -60,6 +63,7 @@ export async function MovieDetailAboutAsync(props: MovieDetailAboutAsyncProps) {
 		festivalKeywords,
 		premiereRows,
 		screenshots = [],
+		posters = [],
 		moreLikeThis,
 	} = props;
 
@@ -106,7 +110,14 @@ export async function MovieDetailAboutAsync(props: MovieDetailAboutAsyncProps) {
 				</div>
 			) : null}
 
-			<MovieDetailStillsSection screenshots={screenshots} title={title} />
+			<MovieDetailPostersSection posters={posters} title={title} />
+
+			<MovieDetailStillsSection
+				screenshots={screenshots}
+				title={title}
+				heading="Stills"
+				sectionId={MOVIE_DETAIL_SECTION.stills}
+			/>
 
 			<MovieDetailRelatedCatalogue movies={moreLikeThis} listingKind="movie" />
 

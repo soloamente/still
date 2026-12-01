@@ -30,6 +30,10 @@ export function StillPopoverSelect({
 	listAriaLabel,
 	popoverPositionerClassName,
 	popoverSide = "top",
+	wrapperClassName,
+	triggerClassName,
+	contentClassName,
+	popoverAlign = "start",
 }: {
 	id: string;
 	value: string;
@@ -41,6 +45,12 @@ export function StillPopoverSelect({
 	/** Raise above portaled modals (`APP_MODAL_POPOVER_POSITIONER_CLASS`). */
 	popoverPositionerClassName?: string;
 	popoverSide?: "top" | "bottom" | "left" | "right";
+	/** Override the full-width field wrapper (e.g. a compact pill in a row). */
+	wrapperClassName?: string;
+	triggerClassName?: string;
+	contentClassName?: string;
+	/** `end` for triggers at the right edge of a dialog. */
+	popoverAlign?: "start" | "center" | "end";
 }) {
 	const [open, setOpen] = useState(false);
 
@@ -54,6 +64,7 @@ export function StillPopoverSelect({
 		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 		"focus-visible:border-0 focus-visible:bg-background focus-visible:outline-none focus-visible:ring-0",
 		disabled && "pointer-events-none opacity-50",
+		triggerClassName,
 	);
 
 	const optionRow = (active: boolean) =>
@@ -66,7 +77,7 @@ export function StillPopoverSelect({
 
 	return (
 		// Lock row height so open state on the portaled menu never reflows siblings.
-		<div className="relative min-h-11 w-full">
+		<div className={cn("relative min-h-11 w-full", wrapperClassName)}>
 			<Popover open={open} onOpenChange={setOpen} modal={false}>
 				<PopoverTrigger
 					id={id}
@@ -94,12 +105,15 @@ export function StillPopoverSelect({
 				</PopoverTrigger>
 				<PopoverContent
 					side={popoverSide}
-					align="start"
+					align={popoverAlign}
 					sideOffset={8}
 					positionMethod="fixed"
 					positionerClassName={popoverPositionerClassName}
 					initialFocus={false}
-					className="w-(--anchor-width) max-w-lg rounded-[1.75rem] border-0 bg-background p-2 shadow-mobbin-xl"
+					className={cn(
+						"w-(--anchor-width) max-w-lg rounded-[1.75rem] border-0 bg-background p-2 shadow-mobbin-xl",
+						contentClassName,
+					)}
 				>
 					<div className="max-h-64 min-h-0 overflow-y-auto overscroll-y-contain rounded-2xl px-0.5 pt-1 pb-3">
 						<div

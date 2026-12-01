@@ -1,3 +1,5 @@
+import { isSteamMediaUrl } from "./game-steam-media";
+
 export type SteamAppDetailsPayload = {
 	price_overview?: {
 		currency?: string;
@@ -5,7 +7,11 @@ export type SteamAppDetailsPayload = {
 		final?: number;
 		discount_percent?: number;
 	} | null;
-	pc_requirements?: { minimum?: string; recommended?: string } | null;
+	pc_requirements?: SteamRequirementsField;
+	/** Steam sends `[]` (not null) when a platform has no requirements. */
+	mac_requirements?: SteamRequirementsField;
+	linux_requirements?: SteamRequirementsField;
+	platforms?: { windows?: boolean; mac?: boolean; linux?: boolean } | null;
 	dlc?: readonly { name?: string | null }[] | null;
 	achievements?: {
 		highlighted?: readonly {
@@ -15,9 +21,55 @@ export type SteamAppDetailsPayload = {
 		}[];
 	} | null;
 	movies?: readonly {
-		webm?: { max?: string | null } | null;
+		id?: number;
+		name?: string | null;
+		thumbnail?: string | null;
+		/** Steam dropped webm/mp4 trailers; HLS + DASH only. */
+		hls_h264?: string | null;
+		highlight?: boolean;
 	}[];
+	screenshots?: readonly { path_thumbnail?: string; path_full?: string }[];
+	detailed_description?: string | null;
 };
+
+type SteamRequirementsField =
+	| { minimum?: string; recommended?: string }
+	| readonly unknown[]
+	| null;
+
+export type SteamRequirements = { minimum?: string; recommended?: string };
+
+/** PC operating systems Steam lists requirements for. */
+export type SteamRequirementsByPlatform = Partial<
+	Record<"windows" | "mac" | "linux", SteamRequirements>
+>;
+
+function mapRequirementsField(
+	field: SteamRequirementsField | undefined,
+): SteamRequirements | null {
+	if (!field || Array.isArray(field)) return null;
+	const record = field as SteamRequirements;
+	const out: SteamRequirements = {
+		...(record.minimum?.trim() ? { minimum: record.minimum } : {}),
+		...(record.recommended?.trim() ? { recommended: record.recommended } : {}),
+	};
+	return out.minimum || out.recommended ? out : null;
+}
+
+/** Requirements per OS, only for the OSes Steam says the game runs on. */
+export function mapSteamRequirementsByPlatform(
+	payload: SteamAppDetailsPayload,
+): SteamRequirementsByPlatform {
+	const supports = payload.platforms ?? { windows: true };
+	const out: SteamRequirementsByPlatform = {};
+	const windows = mapRequirementsField(payload.pc_requirements);
+	if (windows && supports.windows !== false) out.windows = windows;
+	const mac = mapRequirementsField(payload.mac_requirements);
+	if (mac && supports.mac) out.mac = mac;
+	const linux = mapRequirementsField(payload.linux_requirements);
+	if (linux && supports.linux) out.linux = linux;
+	return out;
+}
 
 export type SteamReviewsPage = {
 	reviews: readonly {
@@ -46,6 +98,7 @@ export function mapSteamAppDetails(
 ): {
 	price: MappedSteamPrice | null;
 	requirements: { minimum?: string; recommended?: string } | null;
+	requirementsByPlatform: SteamRequirementsByPlatform;
 	dlc: string[];
 	achievements: MappedSteamAchievement[];
 } {
@@ -63,16 +116,8 @@ export function mapSteamAppDetails(
 				}
 			: null;
 
-	const requirements = payload.pc_requirements
-		? {
-				...(payload.pc_requirements.minimum != null
-					? { minimum: payload.pc_requirements.minimum }
-					: {}),
-				...(payload.pc_requirements.recommended != null
-					? { recommended: payload.pc_requirements.recommended }
-					: {}),
-			}
-		: null;
+	const requirementsByPlatform = mapSteamRequirementsByPlatform(payload);
+	const requirements = mapRequirementsField(payload.pc_requirements);
 
 	const dlc =
 		payload.dlc
@@ -88,7 +133,7 @@ export function mapSteamAppDetails(
 			}))
 			.filter((entry) => entry.name.length > 0) ?? [];
 
-	return { price, requirements, dlc, achievements };
+	return { price, requirements, requirementsByPlatform, dlc, achievements };
 }
 
 export function mapOwnSteamReview(
@@ -139,7 +184,9 @@ export function resolveGameTrailerUrl(
 	steamPayload: Pick<SteamAppDetailsPayload, "movies">,
 	igdbVideoId: string | null,
 ): string | null {
-	const steamUrl = steamPayload.movies?.[0]?.webm?.max?.trim();
-	if (steamUrl) return steamUrl;
-	return igdbVideoId;
+	const usable = (steamPayload.movies ?? []).filter((movie) =>
+		isSteamMediaUrl(movie.hls_h264),
+	);
+	const pick = usable.find((movie) => movie.highlight) ?? usable[0];
+	return pick?.hls_h264 ?? igdbVideoId;
 }

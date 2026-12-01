@@ -28,8 +28,6 @@ import { SPOILER_MASK_POST_CLASS } from "@/components/review/review-spoiler-guar
 import { authClient } from "@/lib/auth-client";
 import { truncateReviewPreviewBody } from "@/lib/content-mentions";
 import {
-	DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_LEFT_CLASS,
-	DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_RIGHT_CLASS,
 	DETAIL_EDITORIAL_RAIL_SCROLLPORT_CLASS,
 	DETAIL_EDITORIAL_RAIL_SLIDE_SNAP_CLASS,
 	DETAIL_EDITORIAL_RAIL_X_FADE_CLASS,
@@ -477,16 +475,6 @@ export function MovieDetailReviewsCarousel({
 				)}
 				aria-label="Patron reviews"
 			>
-				{/* Card-toned scrims reinforce the mask at the layout inset (page padding). */}
-				<div
-					aria-hidden
-					className={DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_LEFT_CLASS}
-				/>
-				<div
-					aria-hidden
-					className={DETAIL_EDITORIAL_RAIL_EDGE_SCRIM_RIGHT_CLASS}
-				/>
-
 				<div
 					ref={railRef}
 					className={cn(

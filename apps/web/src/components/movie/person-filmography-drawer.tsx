@@ -3,7 +3,10 @@
 import { create } from "zustand";
 
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
-import { PersonFilmographyDrawerTrailing } from "@/components/movie/person-filmography-drawer-trailing";
+import {
+	PersonFilmographyDrawerLeading,
+	PersonFilmographyDrawerTrailing,
+} from "@/components/movie/person-filmography-drawer-trailing";
 import { PersonFilmographyPanel } from "@/components/movie/person-filmography-panel";
 import type { PersonFilmographySeed } from "@/lib/person-filmography";
 
@@ -35,11 +38,20 @@ export function PersonFilmographyDrawerRoot() {
 			description={
 				seed ? `Films and TV shows featuring ${seed.name}.` : undefined
 			}
+			handleLeading={
+				seed ? (
+					<PersonFilmographyDrawerLeading
+						name={seed.name}
+						profilePath={seed.profilePath}
+					/>
+				) : null
+			}
 			handleTrailing={
 				seed ? (
 					<PersonFilmographyDrawerTrailing
 						personId={seed.personId}
 						personName={seed.name}
+						onClose={close}
 					/>
 				) : null
 			}

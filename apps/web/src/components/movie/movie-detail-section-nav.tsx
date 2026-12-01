@@ -241,7 +241,7 @@ export function MovieDetailSectionNav({
 										"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 										isActive
 											? "text-foreground"
-											: "text-muted-foreground/70 [@media(hover:hover)]:hover:text-muted-foreground",
+											: "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
 									)}
 									aria-current={isActive ? "location" : undefined}
 									onClick={() => scrollToSection(section.id)}

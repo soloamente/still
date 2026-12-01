@@ -15,17 +15,26 @@ export function PosterSampledScrim({
 	children,
 	/** Diary / watchlist tiles hide the scrim on hover; list lobby keeps title readable. */
 	hideOnHover = true,
+	/** Default centered (catalogue); left + bottom for rails with two-line episode labels. */
+	contentAlign = "center",
+	className,
 }: {
 	posterUrl: string | null;
 	children: ReactNode;
 	hideOnHover?: boolean;
+	contentAlign?: "center" | "start";
+	className?: string;
 }) {
 	const color = useSearchDialogPeoplePortraitScrimColor(posterUrl);
 	return (
 		<div
 			className={cn(
 				// Slight bottom inset — clears the rounded lip without floating the caption.
-				"pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-end px-7 pb-4 text-center sm:px-8",
+				"pointer-events-none absolute inset-0 z-10 flex flex-col justify-end",
+				contentAlign === "start"
+					? "items-start px-4 pb-3.5 text-left sm:px-5 sm:pb-4"
+					: "items-center px-7 pb-4 text-center sm:px-8",
+				className,
 				hideOnHover &&
 					"opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0",
 			)}

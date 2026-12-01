@@ -3,6 +3,8 @@ export const MOVIE_DETAIL_SECTION = {
 	about: "movie-section-about",
 	cast: "movie-section-cast",
 	awards: "movie-section-awards",
+	posters: "movie-section-posters",
+	stills: "movie-section-stills",
 	/** Streaming tab body — heading target when About hero (page `<h1>`) is unmounted. */
 	streaming: "movie-section-streaming",
 	reviews: "movie-section-reviews",
@@ -43,9 +45,14 @@ export const MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME =
 export function buildMovieDetailSectionNavItems({
 	hasCast,
 	hasAwards,
+	hasPosters = false,
+	hasStills = false,
 }: {
 	hasCast: boolean;
 	hasAwards: boolean;
+	/** ≥2 TMDb posters → Posters gallery section. */
+	hasPosters?: boolean;
+	hasStills?: boolean;
 }): MovieDetailSectionNavItem[] {
 	const items: MovieDetailSectionNavItem[] = [
 		{ id: MOVIE_DETAIL_SECTION.about, label: "About" },
@@ -55,6 +62,12 @@ export function buildMovieDetailSectionNavItems({
 	}
 	if (hasAwards) {
 		items.push({ id: MOVIE_DETAIL_SECTION.awards, label: "Awards" });
+	}
+	if (hasPosters) {
+		items.push({ id: MOVIE_DETAIL_SECTION.posters, label: "Posters" });
+	}
+	if (hasStills) {
+		items.push({ id: MOVIE_DETAIL_SECTION.stills, label: "Stills" });
 	}
 	// Community (reviews/lists) lives on the top-level Community tab — not an About scroll target.
 	items.push({ id: MOVIE_DETAIL_SECTION.related, label: "Related" });

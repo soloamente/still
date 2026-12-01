@@ -17,14 +17,18 @@ import { useDismissSheetOnRouteChange } from "@/lib/use-dismiss-sheet-on-route-c
 import { useDrawerStackParentDepth } from "@/lib/use-drawer-stack-parent-depth";
 import { useLockDrawerScroll } from "@/lib/use-lock-drawer-scroll";
 import { useSoftwareGpuRendering } from "@/lib/use-software-gpu-rendering";
+import { SheetProgressiveBackdrop } from "./sheet-progressive-backdrop";
 
-/** Opaque scrim when blur would repaint the full viewport on software renderers. */
+/**
+ * GPU: transparent overlay (tap target only) above `SheetProgressiveBackdrop`.
+ * Software: opaque scrim, since stacked blur would repaint the full viewport.
+ */
 const OVERLAY_CLASSNAME_GPU =
-	"fixed inset-0 z-50 overscroll-contain bg-absolute-black/82 backdrop-blur-sm";
+	"fixed inset-0 z-50 overscroll-contain bg-transparent";
 const OVERLAY_CLASSNAME_SOFTWARE =
 	"fixed inset-0 z-50 overscroll-contain bg-absolute-black/90";
 const APP_OVERLAY_CLASSNAME_GPU =
-	"fixed inset-0 z-[60] overscroll-contain bg-absolute-black/82 backdrop-blur-sm";
+	"fixed inset-0 z-[60] overscroll-contain bg-transparent";
 const APP_OVERLAY_CLASSNAME_SOFTWARE =
 	"fixed inset-0 z-[60] overscroll-contain bg-absolute-black/90";
 const NESTED_OVERLAY_CLASSNAME =
@@ -128,6 +132,7 @@ export function DetailVaulSheet({
 	// Vaul scales `[data-vaul-drawer-wrapper]` (AppShell) for depth under the dimmed scrim.
 	const shouldScaleBackground = !reduceMotion;
 	useDrawerStackParentDepth(open && shouldScaleBackground);
+	const showProgressiveBackdrop = !nested && !softwareGpu;
 	const overlayClassName = cn(
 		nested
 			? NESTED_OVERLAY_CLASSNAME
@@ -166,6 +171,12 @@ export function DetailVaulSheet({
 		>
 			{trigger ? <Drawer.Trigger asChild>{trigger}</Drawer.Trigger> : null}
 			<Drawer.Portal>
+				{showProgressiveBackdrop ? (
+					<SheetProgressiveBackdrop
+						open={open}
+						className={aboveAppModal ? "z-[255]" : appStack ? "z-[60]" : "z-50"}
+					/>
+				) : null}
 				<Drawer.Overlay className={overlayClassName} />
 				<Drawer.Content
 					data-still-detail-drawer=""

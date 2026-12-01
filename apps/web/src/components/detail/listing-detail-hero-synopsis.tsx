@@ -15,7 +15,7 @@ import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 const SYNOPSIS_MAX_WIDTH_CLASS = "max-w-md";
 
-const SYNOPSIS_TEXT_CLASS = `w-full ${SYNOPSIS_MAX_WIDTH_CLASS} text-pretty text-muted-foreground text-sm sm:text-base leading-relaxed`;
+const SYNOPSIS_TEXT_CLASS = `w-full ${SYNOPSIS_MAX_WIDTH_CLASS} text-pretty text-foreground/85 text-sm sm:text-base leading-relaxed`;
 
 /** Hero overview clamp — long TMDb overviews use the review-slide blur + CTA. */
 const SYNOPSIS_LINE_CLAMP_CLASS = "line-clamp-5";

@@ -7,6 +7,7 @@ import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-pl
 import { PosterSampledScrim } from "@/components/movie/poster-sampled-scrim";
 import { WatchlistNowOnLabel } from "@/components/watchlist/watchlist-now-on-label";
 import { cataloguePosterHoverShellClassName } from "@/lib/catalogue-poster-hover";
+import { igdbPosterDisplayUrl, isIgdbCdnUrl } from "@/lib/igdb-image-url";
 import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
 
 /** `lift` = slight Y translate (default). `elevation` = transitions.dev group lift + stack above neighbors. */
@@ -44,7 +45,7 @@ export function MoviePoster({
 	avatarGroupItem,
 	/** `sheet` keeps hover lift under drawer scroll scrims (`z-30`). */
 	hoverStacking = "catalogue",
-	/** Catalogue tiles for TV use `/tv/[id]` (same poster shell as films). */
+	/** Catalogue tiles for TV use `/tv/[id]`; games use `/games/[id]`. */
 	listingKind = "movie",
 	/** When false, renders a static frame (no self-link) for in-page hero art. */
 	linkable = true,
@@ -54,10 +55,17 @@ export function MoviePoster({
 	posterCaptionFavorite = false,
 	/** Provider mark beside a “Now on …” caption. */
 	posterCaptionLogoUrl,
-	/** Sample the poster for the bottom fade instead of a black gradient. */
+	/** Sample the poster for the bottom fade instead of a black gradient; `none` = clean artwork. */
 	posterScrim = "black",
 	/** Second line on the bottom scrim (e.g. diary entry count). */
 	posterCaptionSubline,
+	/** Left-align scrim lines for compact rails (e.g. season + episode). */
+	posterCaptionAlign = "center",
+	/**
+	 * Sampled scrim fades on hover in dense grids; rails can keep episode copy visible.
+	 * Ignored when `posterScrim` is not `sampled`.
+	 */
+	posterCaptionScrimHideOnHover = true,
 	/** Decorative corner mark (top-right); convey its meaning via `accessibleLabelSuffix`. */
 	posterBadge,
 	/** Appended to the link's accessible name (e.g. `, streaming alert on`). */
@@ -81,13 +89,15 @@ export function MoviePoster({
 	hoverEffect?: MoviePosterHoverEffect;
 	avatarGroupItem?: boolean;
 	hoverStacking?: "catalogue" | "sheet";
-	listingKind?: "movie" | "tv";
+	listingKind?: "movie" | "tv" | "game";
 	linkable?: boolean;
 	posterCaption?: string | null;
 	posterCaptionFavorite?: boolean;
 	posterCaptionLogoUrl?: string | null;
-	posterScrim?: "black" | "sampled";
+	posterScrim?: "black" | "sampled" | "none";
 	posterCaptionSubline?: string | null;
+	posterCaptionAlign?: "center" | "start";
+	posterCaptionScrimHideOnHover?: boolean;
 	posterBadge?: ReactNode;
 	accessibleLabelSuffix?: string;
 	radialMenuTrigger?: boolean;
@@ -119,7 +129,11 @@ export function MoviePoster({
 	const isElevation = hoverEffect === "elevation";
 	const isAvatarGroupItem = avatarGroupItem ?? isElevation;
 	const detailHref =
-		listingKind === "tv" ? `/tv/${movieId}` : `/movies/${movieId}`;
+		listingKind === "tv"
+			? `/tv/${movieId}`
+			: listingKind === "game"
+				? `/games/${movieId}`
+				: `/movies/${movieId}`;
 
 	const shellClassName = cn(
 		"group block w-full min-w-0",
@@ -152,14 +166,19 @@ export function MoviePoster({
 			<div className={frameShellClassName}>
 				{posterUrl ? (
 					<Image
-						src={posterUrl}
+						src={
+							isIgdbCdnUrl(posterUrl)
+								? igdbPosterDisplayUrl(posterUrl)
+								: posterUrl
+						}
 						alt={title}
 						fill
 						sizes={imageSizes}
 						className="object-cover"
 						priority={priority}
 						// TMDb already ships sized assets — skip Vercel Image Optimization.
-						unoptimized={isTmdbCdnUrl(posterUrl)}
+						// IGDB covers are pre-sized the same way.
+						unoptimized={isTmdbCdnUrl(posterUrl) || isIgdbCdnUrl(posterUrl)}
 						// Block native image ghost-drag so lobby rails / reorder can grab-scroll.
 						draggable={false}
 					/>
@@ -179,14 +198,16 @@ export function MoviePoster({
 						{posterBadge}
 					</div>
 				) : null}
-				{posterCaption || posterCaptionFavorite ? (
+				{posterScrim !== "none" && (posterCaption || posterCaptionFavorite) ? (
 					<PosterCaptionScrim
 						posterUrl={posterUrl}
-						scrim={posterScrim}
+						scrim={posterScrim === "sampled" ? "sampled" : "black"}
 						caption={posterCaption}
 						favorite={posterCaptionFavorite}
 						logoUrl={posterCaptionLogoUrl}
 						subline={posterCaptionSubline}
+						captionAlign={posterCaptionAlign}
+						sampledScrimHideOnHover={posterCaptionScrimHideOnHover}
 					/>
 				) : null}
 			</div>
@@ -232,16 +253,28 @@ function PosterCaptionCopy({
 	favorite = false,
 	logoUrl,
 	subline,
+	align = "center",
 }: {
 	caption?: string | null;
 	favorite?: boolean;
 	logoUrl?: string | null;
 	subline?: string | null;
+	align?: "center" | "start";
 }) {
+	const rowAlign =
+		align === "start"
+			? "justify-start text-left"
+			: "justify-center text-center";
 	return (
 		<>
 			<p
-				className="pointer-events-auto flex w-full min-w-0 items-center justify-center gap-1.5 font-semibold text-sm text-white leading-snug tracking-wide drop-shadow-sm"
+				className={cn(
+					"pointer-events-auto flex w-full min-w-0 gap-1.5 text-white leading-snug tracking-wide drop-shadow-sm",
+					align === "start"
+						? "font-medium text-sm"
+						: "font-semibold text-sm tracking-wide",
+					rowAlign,
+				)}
 				title={caption ?? undefined}
 			>
 				{favorite ? (
@@ -257,7 +290,12 @@ function PosterCaptionCopy({
 			</p>
 			{subline ? (
 				<p
-					className="pointer-events-auto mt-0.5 w-full truncate text-white/75 text-xs leading-snug"
+					className={cn(
+						"pointer-events-auto mt-0.5 w-full leading-snug",
+						align === "start"
+							? "text-left font-semibold text-base text-white"
+							: "truncate text-white/75 text-xs",
+					)}
 					title={subline}
 				>
 					{subline}
@@ -274,6 +312,8 @@ function PosterCaptionScrim({
 	favorite = false,
 	logoUrl,
 	subline,
+	captionAlign = "center",
+	sampledScrimHideOnHover = true,
 }: {
 	posterUrl: string | null;
 	scrim: "black" | "sampled";
@@ -281,26 +321,41 @@ function PosterCaptionScrim({
 	favorite?: boolean;
 	logoUrl?: string | null;
 	subline?: string | null;
+	captionAlign?: "center" | "start";
+	sampledScrimHideOnHover?: boolean;
 }) {
 	if (scrim === "sampled") {
 		return (
-			<PosterSampledScrim posterUrl={posterUrl}>
+			<PosterSampledScrim
+				posterUrl={posterUrl}
+				contentAlign={captionAlign === "start" ? "start" : "center"}
+				hideOnHover={sampledScrimHideOnHover}
+			>
 				<PosterCaptionCopy
 					caption={caption}
 					favorite={favorite}
 					logoUrl={logoUrl}
 					subline={subline}
+					align={captionAlign}
 				/>
 			</PosterSampledScrim>
 		);
 	}
 	return (
-		<div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center justify-end bg-linear-to-t from-black/90 via-black/50 to-transparent px-3 pt-14 pb-3.5 text-center sm:pt-16 sm:pb-4">
+		<div
+			className={cn(
+				"pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col justify-end bg-linear-to-t from-black/90 via-black/50 to-transparent pt-14 sm:pt-16",
+				captionAlign === "start"
+					? "items-start px-4 pb-3.5 text-left sm:px-5 sm:pb-4"
+					: "items-center px-3 pb-3.5 text-center sm:pb-4",
+			)}
+		>
 			<PosterCaptionCopy
 				caption={caption}
 				favorite={favorite}
 				logoUrl={logoUrl}
 				subline={subline}
+				align={captionAlign}
 			/>
 		</div>
 	);

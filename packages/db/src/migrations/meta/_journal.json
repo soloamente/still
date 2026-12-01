@@ -353,10 +353,31 @@
 			"breakpoints": true
 		},
 		{
+			"idx": 50,
+			"version": "7",
+			"when": 1779204600000,
+			"tag": "0050_waitlist_signup",
+			"breakpoints": true
+		},
+		{
 			"idx": 51,
 			"version": "7",
 			"when": 1779204700000,
 			"tag": "0051_games",
+			"breakpoints": true
+		},
+		{
+			"idx": 52,
+			"version": "7",
+			"when": 1779204800000,
+			"tag": "0052_steam_sync",
+			"breakpoints": true
+		},
+		{
+			"idx": 53,
+			"version": "7",
+			"when": 1779204900000,
+			"tag": "0053_steam_diary_decision",
 			"breakpoints": true
 		}
 	]

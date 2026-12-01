@@ -182,7 +182,6 @@ export const review = pgTable(
 			.where(sql`${table.steamRecommendationId} IS NOT NULL`),
 		index("review_user_idx").on(table.userId),
 		index("review_movie_idx").on(table.movieId),
-		index("review_game_idx").on(table.gameId),
 		index("review_published_idx").on(table.publishedAt),
 		index("review_likes_idx").on(table.likesCount),
 		index("review_log_idx").on(table.logId),
