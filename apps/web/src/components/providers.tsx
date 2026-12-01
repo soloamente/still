@@ -8,6 +8,7 @@ import { StillToastBeamBootstrap } from "@/components/app/still-toast-beam-boots
 import { LenisProvider } from "@/components/lenis-provider";
 import { ReferralRefUrlListener } from "@/components/referrals/referral-ref-url-listener";
 import {
+	APP_THEME_CLASS_ADAPTIVE,
 	APP_THEME_CLASS_EMBER,
 	APP_THEME_CLASS_LOBBY_LIGHT,
 	APP_THEME_CLASS_MIDNIGHT,
@@ -42,6 +43,7 @@ export default function Providers({
 					APP_THEME_CLASS_NOIR,
 					APP_THEME_CLASS_EMBER,
 					APP_THEME_CLASS_MIDNIGHT,
+					APP_THEME_CLASS_ADAPTIVE,
 					"system",
 				]}
 				value={{
@@ -53,6 +55,7 @@ export default function Providers({
 					[APP_THEME_CLASS_NOIR]: APP_THEME_CLASS_NOIR,
 					[APP_THEME_CLASS_EMBER]: APP_THEME_CLASS_EMBER,
 					[APP_THEME_CLASS_MIDNIGHT]: APP_THEME_CLASS_MIDNIGHT,
+					[APP_THEME_CLASS_ADAPTIVE]: APP_THEME_CLASS_ADAPTIVE,
 				}}
 				enableSystem
 				disableTransitionOnChange

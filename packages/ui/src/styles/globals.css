@@ -495,6 +495,80 @@ html.theme-midnight {
 	--sidebar-ring: var(--color-desert-orange);
 }
 
+/*
+ * Adaptive — a calm dark shell that takes its color from the title on screen.
+ * Film, TV and game detail pages write the art's sampled color to
+ * `--adaptive-seed` on <html> (`useAdaptiveThemeArtColor`); every surface,
+ * the accent and the ring mix from it. Elsewhere the seed stays neutral gray,
+ * so the shell reads like Calm. The seed is a registered color so the whole
+ * site glides between titles instead of snapping.
+ */
+@property --adaptive-seed {
+	syntax: "<color>";
+	inherits: true;
+	/* Neutral seed: mixes to Calm's canvas and raised gray. */
+	initial-value: oklch(0.33 0 0);
+}
+
+@property --adaptive-accent {
+	syntax: "<color>";
+	inherits: true;
+	initial-value: #b75928;
+}
+
+html.theme-adaptive {
+	color-scheme: dark;
+	--palette-canvas: color-mix(
+		in oklab,
+		var(--adaptive-seed) 48%,
+		oklch(0.2 0 0)
+	);
+	--surface-theater: var(--palette-canvas);
+	--palette-raised: color-mix(
+		in oklab,
+		var(--adaptive-seed) 40%,
+		oklch(0.165 0 0)
+	);
+	--color-deep-graphite: var(--palette-raised);
+	--color-medium-gray: var(--palette-raised);
+	--color-desert-orange: var(--adaptive-accent);
+	--background: var(--surface-canvas);
+	--foreground: var(--color-pure-white);
+	--card: var(--surface-raised);
+	--card-foreground: var(--color-pure-white);
+	--popover: var(--surface-overlay);
+	--popover-foreground: var(--color-pure-white);
+	--primary: var(--color-soft-stone);
+	--primary-foreground: var(--color-pure-white);
+	--secondary: var(--color-medium-gray);
+	--secondary-foreground: var(--color-pure-white);
+	--muted: var(--color-medium-gray);
+	/* Art hue at a fixed light level: ~7:1 on the tinted canvas whatever the art. */
+	--muted-foreground: oklch(from var(--adaptive-seed) 0.78 min(c, 0.035) h);
+	--accent: var(--color-desert-orange);
+	--accent-foreground: var(--color-pure-white);
+	--border: rgba(255, 255, 255, 0.06);
+	--input: rgba(255, 255, 255, 0.09);
+	--ring: var(--color-desert-orange);
+	--sidebar: var(--color-deep-graphite);
+	--sidebar-foreground: var(--color-pure-white);
+	--sidebar-primary: var(--color-desert-orange);
+	--sidebar-primary-foreground: var(--color-pure-white);
+	--sidebar-accent: var(--color-medium-gray);
+	--sidebar-accent-foreground: var(--color-pure-white);
+	--sidebar-border: rgba(255, 255, 255, 0.06);
+	--sidebar-ring: var(--color-desert-orange);
+	transition:
+		--adaptive-seed 900ms ease-out,
+		--adaptive-accent 900ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html.theme-adaptive {
+		transition: none;
+	}
+}
+
 @theme inline {
 	/* Neutral ramp + brand accents as Tailwind color utilities (e.g. bg-desert-orange). */
 	--color-palette-canvas: var(--palette-canvas);
@@ -3534,6 +3608,29 @@ html[data-software-gpu] .modal-overlay-scrim {
 	--log-rating-track-fill: oklch(0.36 0.03 280);
 	--log-rating-track-tail: oklch(0.14 0.028 280);
 	--log-rating-avg-fill: oklch(0.28 0.028 280);
+}
+
+.log-rating-slider[data-theme="theme-adaptive"] {
+	--log-rating-track-shell: color-mix(
+		in oklab,
+		var(--adaptive-seed) 30%,
+		oklch(0.26 0 0)
+	);
+	--log-rating-track-fill: color-mix(
+		in oklab,
+		var(--adaptive-seed) 36%,
+		oklch(0.44 0 0)
+	);
+	--log-rating-track-tail: color-mix(
+		in oklab,
+		var(--adaptive-seed) 26%,
+		oklch(0.2 0 0)
+	);
+	--log-rating-avg-fill: color-mix(
+		in oklab,
+		var(--adaptive-seed) 32%,
+		oklch(0.34 0 0)
+	);
 }
 
 .movie-themed .log-rating-slider {

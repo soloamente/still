@@ -12,6 +12,8 @@ export const APP_THEME_IDS = [
 	"theme-ember",
 
 	"theme-midnight",
+
+	"theme-adaptive",
 ] as const;
 
 export type AppThemeId = (typeof APP_THEME_IDS)[number];
@@ -28,6 +30,8 @@ const THEME_TIERS: Record<AppThemeId, AppThemeTier> = {
 	"theme-ember": "pro",
 
 	"theme-midnight": "pro",
+
+	"theme-adaptive": "free",
 };
 
 export function isAppThemeId(value: unknown): value is AppThemeId {
