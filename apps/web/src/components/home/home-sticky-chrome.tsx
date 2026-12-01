@@ -178,6 +178,8 @@ export function HomeStickyChrome({
 
 	return (
 		<header
+			// Held still (own view-transition group) during the poster → hero morph — see `index.css`.
+			data-app-sticky-chrome=""
 			className={cn(
 				/*
 				 * Side tracks: `minmax(max-content,1fr)` keeps browse + shortcuts visible.

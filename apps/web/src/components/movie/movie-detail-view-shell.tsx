@@ -14,6 +14,7 @@ import {
 	ListingDetailHeroArtProvider,
 	ListingDetailHeroTint,
 } from "@/components/detail/listing-detail-hero-art";
+import { ListingHeroBackdropTransition } from "@/components/detail/listing-hero-view-transition";
 import { LobbyNavigationProvider } from "@/components/lobby/lobby-navigation-provider";
 import { MovieDetailSectionNav } from "@/components/movie/movie-detail-section-nav";
 import { MovieDetailStreaming } from "@/components/movie/movie-detail-streaming";
@@ -178,7 +179,9 @@ function MovieDetailViewShellBody({
 								imageUrl={backdropSlides[0]?.src ?? null}
 								endRef={heroRef}
 							/>
-							<ListingDetailBackdrop slides={backdropSlides} />
+							<ListingHeroBackdropTransition kind={listingKind} id={movieId}>
+								<ListingDetailBackdrop slides={backdropSlides} />
+							</ListingHeroBackdropTransition>
 						</>
 					) : null}
 					<MovieDetailTopBar

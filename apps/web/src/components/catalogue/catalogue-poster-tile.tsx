@@ -20,6 +20,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -27,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useAddToListRadial } from "@/components/catalogue/use-add-to-list-radial";
+import { ListingHeroTileTransition } from "@/components/detail/listing-hero-view-transition";
 import type { DiaryLogRow } from "@/components/diary/diary-entry";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
 import {
@@ -43,6 +45,10 @@ import {
 	isCatalogueRadialGatedAction,
 } from "@/lib/catalogue-radial-items";
 import { diaryLogToQuickLogOpenPayload } from "@/lib/diary-open-log";
+import {
+	LISTING_HERO_TRANSITION_TYPES,
+	setPendingListingHero,
+} from "@/lib/listing-hero-transition";
 import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
 import type { MyTvLog } from "@/lib/my-tv-log";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
@@ -479,6 +485,35 @@ export function CataloguePosterTile({
 		return () => shell.removeEventListener("click", onClick);
 	}, [trackTileAction, watchlistMode]);
 
+	/** This tile instance — a lobby can show the same title twice (rail + grid). */
+	const heroTileId = useId();
+	/** Marks this tile as the clicked title for the poster → hero view transition. */
+	const markHeroTransition = useCallback(() => {
+		setPendingListingHero({
+			kind: listingKind,
+			id: tmdbId,
+			href,
+			posterUrl,
+			tileId: heroTileId,
+		});
+	}, [heroTileId, href, listingKind, posterUrl, tmdbId]);
+
+	// Native bubble listener on the shell runs before React's root `<Link>`
+	// handler starts the navigation, so the name is committed in time.
+	useEffect(() => {
+		const shell = shellRef.current;
+		if (!shell) return;
+		const onClick = (event: MouseEvent) => {
+			if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+			if (event.shiftKey || event.altKey) return;
+			if (!(event.target instanceof Element) || !event.target.closest("a"))
+				return;
+			markHeroTransition();
+		};
+		shell.addEventListener("click", onClick);
+		return () => shell.removeEventListener("click", onClick);
+	}, [markHeroTransition]);
+
 	const closeAlertPreview = useCallback(() => setAlertPreview(null), []);
 	const previewTappedTitle = useMemo(
 		() => ({ listingKind, tmdbId, title, posterUrl }),
@@ -489,6 +524,7 @@ export function CataloguePosterTile({
 		const handlers: Record<string, () => void> = {
 			open: () => {
 				onOpenChange(false);
+				markHeroTransition();
 				router.push(href);
 			},
 			copy: () => void handleCopyLink(),
@@ -557,6 +593,7 @@ export function CataloguePosterTile({
 	}, [
 		addToList,
 		alertBusy,
+		markHeroTransition,
 		handleCopyLink,
 		handleEditLog,
 		handleQuickLog,
@@ -608,50 +645,53 @@ export function CataloguePosterTile({
 				onPointerDown={onPointerDown}
 				onKeyDown={onKeyDown}
 			>
-				{children ?? (
-					<MoviePoster
-						radialMenuTrigger
-						avatarGroupItem={false}
-						className="min-w-0"
-						frameClassName={frameClassName}
-						hoverEffect={hoverEffect}
-						hoverStacking={hoverStacking}
-						listingKind={listingKind}
-						movieId={tmdbId}
-						posterCaption={resolvedPosterCaption}
-						posterCaptionFavorite={diaryFavorite}
-						posterCaptionLogoUrl={watchlistStreamingLogoUrl}
-						posterCaptionSubline={posterCaptionSubline}
-						posterScrim={
-							surface === "watchlist" || diaryRatingCaption || diaryFavorite
-								? "sampled"
-								: "black"
-						}
-						posterBadge={
-							showAlertMark ? (
-								<span
-									aria-hidden
-									className="grid size-7 place-items-center rounded-full bg-background/80 text-foreground"
-								>
-									<IconBellFilled className="size-3.5" aria-hidden />
-								</span>
-							) : null
-						}
-						accessibleLabelSuffix={
-							showAlertMark
-								? ", streaming alert on"
-								: diaryCaptionSuffix
-									? `, ${diaryCaptionSuffix}`
-									: undefined
-						}
-						posterUrl={posterUrl}
-						priority={priority}
-						showTitle={showTitle}
-						titleLines={titleLines}
-						titleClassName={titleClassName}
-						title={title}
-					/>
-				)}
+				<ListingHeroTileTransition tileId={heroTileId}>
+					{children ?? (
+						<MoviePoster
+							radialMenuTrigger
+							avatarGroupItem={false}
+							className="min-w-0"
+							frameClassName={frameClassName}
+							hoverEffect={hoverEffect}
+							hoverStacking={hoverStacking}
+							listingKind={listingKind}
+							movieId={tmdbId}
+							posterCaption={resolvedPosterCaption}
+							posterCaptionFavorite={diaryFavorite}
+							posterCaptionLogoUrl={watchlistStreamingLogoUrl}
+							posterCaptionSubline={posterCaptionSubline}
+							posterScrim={
+								surface === "watchlist" || diaryRatingCaption || diaryFavorite
+									? "sampled"
+									: "black"
+							}
+							posterBadge={
+								showAlertMark ? (
+									<span
+										aria-hidden
+										className="grid size-7 place-items-center rounded-full bg-background/80 text-foreground"
+									>
+										<IconBellFilled className="size-3.5" aria-hidden />
+									</span>
+								) : null
+							}
+							accessibleLabelSuffix={
+								showAlertMark
+									? ", streaming alert on"
+									: diaryCaptionSuffix
+										? `, ${diaryCaptionSuffix}`
+										: undefined
+							}
+							posterUrl={posterUrl}
+							linkTransitionTypes={LISTING_HERO_TRANSITION_TYPES}
+							priority={priority}
+							showTitle={showTitle}
+							titleLines={titleLines}
+							titleClassName={titleClassName}
+							title={title}
+						/>
+					)}
+				</ListingHeroTileTransition>
 			</fieldset>
 
 			<SenseRadialToolkit

@@ -18,6 +18,53 @@
 	outline-color: color-mix(in oklab, var(--foreground) 35%, transparent);
 }
 
+/*
+ * Poster → detail hero view transition (`listing-hero-view-transition.tsx`).
+ * The clicked poster's group grows into the hero frame; old/new snapshots
+ * cover the box instead of stretching (portrait poster → landscape art).
+ */
+::view-transition-group(.listing-hero) {
+	animation-duration: 460ms;
+	animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+::view-transition-old(.listing-hero),
+::view-transition-new(.listing-hero) {
+	height: 100%;
+	object-fit: cover;
+	animation-duration: 460ms;
+	animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/*
+ * The sticky header gets its own group for this navigation only and does not
+ * animate: the real header stays put over the morph instead of crossfading
+ * into the detail skeleton's placeholder bar.
+ */
+:root:active-view-transition-type(listing-hero) [data-app-sticky-chrome] {
+	view-transition-name: app-sticky-chrome;
+}
+
+:root:active-view-transition-type(listing-hero)::view-transition-group(
+	app-sticky-chrome
+),
+:root:active-view-transition-type(listing-hero)::view-transition-old(
+	app-sticky-chrome
+),
+:root:active-view-transition-type(listing-hero)::view-transition-new(
+	app-sticky-chrome
+) {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(.listing-hero),
+	::view-transition-old(.listing-hero),
+	::view-transition-new(.listing-hero) {
+		animation: none;
+	}
+}
+
 /* Studio wordmark under the film title. TMDb ink is dark; dark palettes flip it white. */
 .movie-studio-mark {
 	height: 2.25rem;

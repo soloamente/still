@@ -72,7 +72,10 @@ export function MoviePoster({
 	accessibleLabelSuffix,
 	/** Link opens a `RadialToolkit` via `Shift+F10` / ContextMenu — advertise the keys. */
 	radialMenuTrigger = false,
+	/** React transition types for the link's navigation (e.g. the poster → hero morph). */
+	linkTransitionTypes,
 }: {
+	linkTransitionTypes?: string[];
 	movieId: number;
 	title: string;
 	posterUrl: string | null;
@@ -233,6 +236,7 @@ export function MoviePoster({
 		return (
 			<Link
 				href={detailHref}
+				transitionTypes={linkTransitionTypes}
 				className={shellClassName}
 				aria-label={linkAriaLabel}
 				// No `aria-haspopup`: Enter navigates; the menu is a secondary shortcut.
