@@ -2,37 +2,33 @@
 
 import { cn } from "@still/ui/lib/utils";
 import type { AnyFieldApi } from "@tanstack/react-form";
+import { Eye, EyeOff } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import type * as React from "react";
+import { useId, useState } from "react";
 import {
 	AuthFieldErrors,
 	AuthMotionInput,
 	authFieldErrorId,
 } from "@/components/auth/auth-motion-field";
+import { isCapsLockOn, passwordToggleLabel } from "@/lib/auth-field-a11y";
 
 /**
- * Sign-up field: icaru input styling. Uses a visible label when `showLabel` (handle hints);
- * otherwise sr-only label + placeholder like login.
+ * Floating-label input: the label sits inside the field like a placeholder and
+ * shrinks to the top edge on focus / when filled, so it never disappears while
+ * typing. Pure CSS (`peer` + `:placeholder-shown`), instant under reduced motion.
  */
-export function Field({
-	field,
-	label,
-	helper,
-	hint,
-	showLabel = false,
-	className,
-	inputClassName,
-	placeholder,
-	...input
-}: {
+const FLOATING_INPUT_CLASS = "peer h-13 pt-5.5 pb-1.5";
+
+const FLOATING_LABEL_CLASS =
+	"pointer-events-none absolute top-1/2 left-3.75 origin-left -translate-y-1/2 text-base text-muted-foreground transition-transform duration-150 ease-out motion-reduce:transition-none md:text-[15px] peer-focus:-translate-y-[calc(50%+0.6875rem)] peer-focus:scale-80 peer-[:not(:placeholder-shown)]:-translate-y-[calc(50%+0.6875rem)] peer-[:not(:placeholder-shown)]:scale-80 peer-autofill:-translate-y-[calc(50%+0.6875rem)] peer-autofill:scale-80";
+
+type FieldProps = {
 	field: AnyFieldApi;
 	label: string;
 	helper?: React.ReactNode;
-	hint?: string;
-	showLabel?: boolean;
 	className?: string;
 	inputClassName?: string;
-	placeholder?: string;
 } & Pick<
 	React.ComponentPropsWithoutRef<"input">,
 	| "type"
@@ -46,45 +42,94 @@ export function Field({
 	| "maxLength"
 	| "minLength"
 	| "pattern"
->) {
+>;
+
+/** The one auth field (sign-in, sign-up, forgot / reset password). */
+export function Field({
+	field,
+	label,
+	helper,
+	className,
+	inputClassName,
+	type = "text",
+	...input
+}: FieldProps) {
 	const reduceMotion = useReducedMotion();
+	const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+	const [isCapsLocked, setIsCapsLocked] = useState(false);
+	const capsHintId = useId();
+
+	const isPassword = type === "password";
 	const errorMessage = field.state.meta.errors.find(Boolean) as
 		| { message?: string }
 		| undefined;
 	const errorId = authFieldErrorId(field.name);
+	const describedBy =
+		[errorMessage ? errorId : null, isCapsLocked ? capsHintId : null]
+			.filter(Boolean)
+			.join(" ") || undefined;
+
+	const trackCapsLock = (event: React.KeyboardEvent<HTMLInputElement>) => {
+		if (isPassword) setIsCapsLocked(isCapsLockOn(event));
+	};
 
 	return (
 		<div className={cn(className)}>
-			{showLabel ? (
-				<div className="mb-2 flex items-baseline justify-between gap-2">
-					<label
-						className="font-medium text-foreground text-sm"
-						htmlFor={field.name}
-					>
-						{label}
-					</label>
-					{hint ? (
-						<span className="text-muted-foreground text-xs">{hint}</span>
-					) : null}
-				</div>
-			) : (
-				<label className="sr-only" htmlFor={field.name}>
+			<div className="relative">
+				<AuthMotionInput
+					aria-describedby={describedBy}
+					aria-invalid={errorMessage ? true : undefined}
+					className={cn(
+						FLOATING_INPUT_CLASS,
+						isPassword && "pr-12",
+						inputClassName,
+					)}
+					id={field.name}
+					name={field.name}
+					onBlur={() => {
+						setIsCapsLocked(false);
+						field.handleBlur();
+					}}
+					onChange={(e) => field.handleChange(e.target.value)}
+					onKeyDown={trackCapsLock}
+					onKeyUp={trackCapsLock}
+					// A single space keeps `:placeholder-shown` meaningful for the label.
+					placeholder=" "
+					reduceMotion={reduceMotion}
+					type={isPassword && isPasswordVisible ? "text" : type}
+					value={field.state.value as string}
+					{...input}
+				/>
+				<label className={FLOATING_LABEL_CLASS} htmlFor={field.name}>
 					{label}
 				</label>
-			)}
-			<AuthMotionInput
-				aria-describedby={errorMessage ? errorId : undefined}
-				aria-invalid={errorMessage ? true : undefined}
-				className={inputClassName}
-				id={field.name}
-				name={field.name}
-				onBlur={field.handleBlur}
-				onChange={(e) => field.handleChange(e.target.value)}
-				placeholder={placeholder ?? label}
-				reduceMotion={reduceMotion}
-				value={field.state.value as string}
-				{...input}
-			/>
+				{isPassword ? (
+					<button
+						aria-controls={field.name}
+						aria-label={passwordToggleLabel(isPasswordVisible)}
+						aria-pressed={isPasswordVisible}
+						className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/35 [@media(hover:hover)]:hover:text-foreground"
+						onClick={() => setIsPasswordVisible((visible) => !visible)}
+						type="button"
+					>
+						{isPasswordVisible ? (
+							<EyeOff aria-hidden className="size-4.5" />
+						) : (
+							<Eye aria-hidden className="size-4.5" />
+						)}
+					</button>
+				) : null}
+			</div>
+			<p
+				aria-live="polite"
+				className={cn(
+					"text-center text-muted-foreground text-xs",
+					isCapsLocked ? "mt-1" : "sr-only",
+				)}
+				id={capsHintId}
+			>
+				{isCapsLocked ? "Caps Lock is on" : ""}
+			</p>
 			{errorMessage ? (
 				<AuthFieldErrors errors={field.state.meta.errors} id={errorId} />
 			) : helper ? (

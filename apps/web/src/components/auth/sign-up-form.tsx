@@ -5,11 +5,13 @@ import { useForm } from "@tanstack/react-form";
 import Link from "next/link";
 
 import { useRouter } from "next/navigation";
+import { useRef } from "react";
 import { toast } from "sonner";
 import z from "zod";
 import { useOptionalAuthLegalDrawer } from "@/components/auth/auth-legal-drawer";
 import { SignaturePad } from "@/components/auth/signature-pad";
 import { authClient } from "@/lib/auth-client";
+import { focusFirstInvalidField } from "@/lib/auth-field-a11y";
 import { clearReferralCookie, readReferralCookie } from "@/lib/referral-cookie";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
@@ -36,6 +38,7 @@ function signUpNameFromEmail(email: string): string {
 export function SignUpForm() {
 	const router = useRouter();
 	const legalDrawer = useOptionalAuthLegalDrawer();
+	const formRef = useRef<HTMLFormElement>(null);
 
 	const form = useForm({
 		defaultValues: {
@@ -45,6 +48,7 @@ export function SignUpForm() {
 			acceptedLegal: false as boolean,
 		},
 		validators: { onSubmit: schema },
+		onSubmitInvalid: () => focusFirstInvalidField(formRef.current),
 		onSubmit: async ({ value }) => {
 			await authClient.signUp.email(
 				{
@@ -93,6 +97,7 @@ export function SignUpForm() {
 					e.stopPropagation();
 					form.handleSubmit();
 				}}
+				ref={formRef}
 			>
 				<div>
 					<form.Field name="email">
@@ -101,7 +106,6 @@ export function SignUpForm() {
 								autoComplete="email"
 								field={field}
 								label="Email"
-								placeholder="Email"
 								required
 								spellCheck={false}
 								type="email"
@@ -117,7 +121,7 @@ export function SignUpForm() {
 								autoComplete="new-password"
 								field={field}
 								label="Password"
-								placeholder="Password"
+								minLength={8}
 								required
 								type="password"
 							/>
@@ -188,10 +192,9 @@ export function SignUpForm() {
 												password,
 											});
 											if (!parsed.success) {
-												const message =
-													parsed.error.issues[0]?.message ??
-													"Check your email and password";
-												toast.error(message);
+												// Runs the schema so errors render next to the
+												// fields; onSubmitInvalid then focuses the first.
+												form.handleSubmit();
 												return false;
 											}
 											return true;

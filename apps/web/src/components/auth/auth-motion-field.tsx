@@ -58,6 +58,28 @@ export function AuthFieldErrors({
 	);
 }
 
+/** Form-level error from the server (wrong password, expired link…), announced on arrival. */
+export function AuthServerError({ message }: { message: string | null }) {
+	return (
+		<AnimatePresence mode="wait">
+			{message ? (
+				<motion.div
+					animate={{ opacity: 1, height: "auto", marginTop: 4 }}
+					className="overflow-hidden"
+					exit={{ opacity: 0, height: 0, marginTop: 0 }}
+					initial={{ opacity: 0, height: 0, marginTop: 0 }}
+					key={message}
+					transition={{ duration: 0.2 }}
+				>
+					<p className="text-center text-destructive text-sm" role="alert">
+						{message}
+					</p>
+				</motion.div>
+			) : null}
+		</AnimatePresence>
+	);
+}
+
 /** Motion input with `whileFocus` scale — matches icaru login fields. */
 export function AuthMotionInput({
 	className,
