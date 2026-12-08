@@ -10,6 +10,7 @@ export const SOCIAL_PROVIDER_IDS = [
 	"github",
 	"twitch",
 	"twitter",
+	"steam",
 ] as const;
 
 export type SocialProviderId = (typeof SOCIAL_PROVIDER_IDS)[number];
@@ -21,6 +22,7 @@ const PROVIDER_LABELS: Record<SocialProviderId, string> = {
 	github: "GitHub",
 	twitch: "Twitch",
 	twitter: "X",
+	steam: "Steam",
 };
 
 /** Full-width "Continue with X" buttons before the rest collapse to icons. */
@@ -35,6 +37,22 @@ function isSocialProviderId(value: unknown): value is SocialProviderId {
 		typeof value === "string" &&
 		(SOCIAL_PROVIDER_IDS as readonly string[]).includes(value)
 	);
+}
+
+/**
+ * Steam sign-in only works for patrons who already connected Steam in Settings
+ * (Steam shares no email), so it never appears on /sign-up.
+ */
+export function socialProvidersForMode(
+	ids: SocialProviderId[],
+	mode: "sign-in" | "sign-up",
+): SocialProviderId[] {
+	return mode === "sign-up" ? ids.filter((id) => id !== "steam") : ids;
+}
+
+/** Steam is a custom Better Auth endpoint, reached by a full-page navigation. */
+export function steamSignInHref(redirectTo: string): string {
+	return `/api/auth/sign-in/steam?callbackURL=${encodeURIComponent(redirectTo)}`;
 }
 
 /** Validates the `/api/auth-providers` payload; anything unexpected → no buttons. */
@@ -73,6 +91,9 @@ const ERROR_MESSAGES: Record<string, string> = {
 		"That provider didn't share an email address. Try another way to sign in.",
 	state_mismatch: "That sign-in took too long. Please try again.",
 	please_restart_the_process: "That sign-in took too long. Please try again.",
+	steam_not_linked:
+		"No Sense account is connected to this Steam account. Sign in another way, then connect Steam in Settings → Games.",
+	steam_failed: "Steam sign-in didn't work. Try again.",
 };
 
 const GENERIC_ERROR =

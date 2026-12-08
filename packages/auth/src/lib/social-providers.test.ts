@@ -4,6 +4,7 @@ import {
 	discordScopeGrantsGuildJoin,
 	enabledSocialProviderIds,
 	type SocialProviderEnv,
+	signInProviderIds,
 } from "./social-providers";
 
 const allKeys: SocialProviderEnv = {
@@ -80,5 +81,16 @@ describe("discordScopeGrantsGuildJoin", () => {
 		expect(discordScopeGrantsGuildJoin("identify,email")).toBe(false);
 		expect(discordScopeGrantsGuildJoin(null)).toBe(false);
 		expect(discordScopeGrantsGuildJoin(undefined)).toBe(false);
+	});
+});
+
+describe("signInProviderIds", () => {
+	test("adds Steam after the OAuth providers, even with none configured", () => {
+		expect(signInProviderIds([])).toEqual(["steam"]);
+		expect(signInProviderIds(["google", "discord"])).toEqual([
+			"google",
+			"discord",
+			"steam",
+		]);
 	});
 });

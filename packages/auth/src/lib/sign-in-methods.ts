@@ -38,11 +38,14 @@ export function passkeyRelyingParty(baseURL: string): PasskeyRelyingParty {
 
 /**
  * Extra paths for the "last used" hint. A code sign-in shares the **email**
- * row with password sign-in; anything else falls back to Better Auth's default.
+ * row with password sign-in; Steam sign-in is **steam**; anything else falls
+ * back to Better Auth's default.
  */
 export function resolveExtraLoginMethod(
 	path: string | undefined,
 ): string | null {
 	if (path === "/sign-in/email-otp") return "email";
+	// Steam returns to its own path (core owns `/callback/:id`).
+	if (path === "/steam/callback") return "steam";
 	return null;
 }

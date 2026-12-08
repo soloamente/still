@@ -2,9 +2,34 @@ import { describe, expect, test } from "bun:test";
 import {
 	parseSocialProviderIds,
 	socialProviderLabel,
+	socialProvidersForMode,
 	socialSignInErrorMessage,
 	splitSocialProviders,
+	steamSignInHref,
 } from "./social-sign-in";
+
+describe("socialProvidersForMode", () => {
+	test("keeps Steam on sign-in", () => {
+		expect(socialProvidersForMode(["google", "steam"], "sign-in")).toEqual([
+			"google",
+			"steam",
+		]);
+	});
+
+	test("drops Steam on sign-up, since it can only sign in linked accounts", () => {
+		expect(socialProvidersForMode(["google", "steam"], "sign-up")).toEqual([
+			"google",
+		]);
+	});
+});
+
+describe("steamSignInHref", () => {
+	test("points at the Better Auth Steam endpoint with an encoded return path", () => {
+		expect(steamSignInHref("/movies/1?tab=about")).toBe(
+			"/api/auth/sign-in/steam?callbackURL=%2Fmovies%2F1%3Ftab%3Dabout",
+		);
+	});
+});
 
 describe("parseSocialProviderIds", () => {
 	test("keeps known ids in order and drops unknown or malformed entries", () => {
@@ -67,5 +92,19 @@ describe("socialSignInErrorMessage", () => {
 
 	test("returns null when there is no error", () => {
 		expect(socialSignInErrorMessage(undefined)).toBeNull();
+	});
+});
+
+describe("Steam sign-in errors", () => {
+	test("explains a Steam account with no connected Sense account", () => {
+		expect(socialSignInErrorMessage("steam_not_linked")).toMatch(
+			/connect Steam in Settings → Games/,
+		);
+	});
+
+	test("explains a failed Steam round trip", () => {
+		expect(socialSignInErrorMessage("steam_failed")).toBe(
+			"Steam sign-in didn't work. Try again.",
+		);
 	});
 });

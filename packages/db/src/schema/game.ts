@@ -9,6 +9,7 @@ import {
 	primaryKey,
 	text,
 	timestamp,
+	uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
@@ -56,18 +57,27 @@ export const gameWishlist = pgTable(
 	(table) => [primaryKey({ columns: [table.userId, table.gameId] })],
 );
 
-/** Optional Steam account link for sync and own-review import. */
-export const patronSteamConnection = pgTable("patron_steam_connection", {
-	userId: text("user_id")
-		.primaryKey()
-		.references(() => user.id, { onDelete: "cascade" }),
-	steamId: text("steam_id").notNull(),
-	connectedAt: timestamp("connected_at").defaultNow().notNull(),
-	/** Last wishlist + library sync from the Steam Web API; null until the first one. */
-	lastSyncedAt: timestamp("last_synced_at"),
-	/** Counts and privacy flags from that sync (`SteamSyncSummary`). */
-	lastSyncSummary: jsonb("last_sync_summary"),
-});
+/**
+ * Optional Steam account link for sync, own-review import, and Steam sign-in.
+ * One Steam account links to at most one Sense account (migration 0057).
+ */
+export const patronSteamConnection = pgTable(
+	"patron_steam_connection",
+	{
+		userId: text("user_id")
+			.primaryKey()
+			.references(() => user.id, { onDelete: "cascade" }),
+		steamId: text("steam_id").notNull(),
+		connectedAt: timestamp("connected_at").defaultNow().notNull(),
+		/** Last wishlist + library sync from the Steam Web API; null until the first one. */
+		lastSyncedAt: timestamp("last_synced_at"),
+		/** Counts and privacy flags from that sync (`SteamSyncSummary`). */
+		lastSyncSummary: jsonb("last_sync_summary"),
+	},
+	(table) => [
+		uniqueIndex("patron_steam_connection_steam_id_unique").on(table.steamId),
+	],
+);
 
 /**
  * Steam wishlist app ids a sync has already brought into Sense. A seen app is

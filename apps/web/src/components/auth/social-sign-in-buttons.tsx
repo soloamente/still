@@ -11,8 +11,10 @@ import { authClient } from "@/lib/auth-client";
 import {
 	type SocialProviderId,
 	socialProviderLabel,
+	socialProvidersForMode,
 	socialSignInErrorMessage,
 	splitSocialProviders,
+	steamSignInHref,
 } from "@/lib/social-sign-in";
 
 type AuthMode = "sign-in" | "sign-up";
@@ -90,13 +92,19 @@ export function SocialSignInButtons({
 		setLastUsed(authClient.getLastUsedLoginMethod());
 	}, []);
 
-	if (providers.length === 0) return null;
+	const visibleProviders = socialProvidersForMode(providers, mode);
+	if (visibleProviders.length === 0) return null;
 
-	const { primary, secondary } = splitSocialProviders(providers);
+	const { primary, secondary } = splitSocialProviders(visibleProviders);
 
 	const handleContinue = async (provider: SocialProviderId) => {
 		setError(null);
 		setPendingProvider(provider);
+		if (provider === "steam") {
+			// Custom endpoint: the server sets a state cookie, then redirects to Steam.
+			window.location.assign(steamSignInHref(redirectTo));
+			return;
+		}
 		const origin = window.location.origin;
 		const { error: signInError } = await authClient.signIn.social({
 			provider,

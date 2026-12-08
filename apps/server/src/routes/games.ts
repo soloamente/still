@@ -21,6 +21,7 @@ import {
 	isNotNull,
 	isNull,
 	lte,
+	ne,
 	type SQL,
 	sql,
 } from "drizzle-orm";
@@ -1205,6 +1206,27 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		const steamId = await verifySteamOpenIdCallback(params);
 		if (!steamId) {
 			return status(400, "Steam sign-in could not be verified");
+		}
+		// One Steam account, one Sense account — Steam sign-in looks users up by
+		// steam_id (unique index, migration 0057).
+		const [linkedElsewhere] = await db
+			.select({ userId: patronSteamConnection.userId })
+			.from(patronSteamConnection)
+			.where(
+				and(
+					eq(patronSteamConnection.steamId, steamId),
+					ne(patronSteamConnection.userId, user.id),
+				),
+			)
+			.limit(1);
+		if (linkedElsewhere) {
+			return new Response(null, {
+				status: 302,
+				headers: {
+					Location: `${origin}/me/settings/profile?steam=already_linked`,
+					"Set-Cookie": clearSteamConnectCookie(),
+				},
+			});
 		}
 		await db
 			.insert(patronSteamConnection)

@@ -37,6 +37,10 @@ describe("resolveExtraLoginMethod", () => {
 		expect(resolveExtraLoginMethod("/sign-in/email-otp")).toBe("email");
 	});
 
+	test("maps the Steam return path to the steam hint", () => {
+		expect(resolveExtraLoginMethod("/steam/callback")).toBe("steam");
+	});
+
 	test("leaves other paths to Better Auth's default", () => {
 		expect(resolveExtraLoginMethod("/sign-in/email")).toBeNull();
 		expect(resolveExtraLoginMethod(undefined)).toBeNull();

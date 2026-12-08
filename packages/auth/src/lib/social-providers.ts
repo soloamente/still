@@ -87,6 +87,19 @@ export function enabledSocialProviderIds(
 	);
 }
 
+/**
+ * Every sign-in button on /sign-in: the configured OAuth providers, then Steam.
+ * Steam uses OpenID 2.0 (no keys) and signs in linked accounts only, so it is
+ * always offered on /sign-in and never on /sign-up (the web filters by mode).
+ */
+export type SignInProviderId = SocialProviderId | "steam";
+
+export function signInProviderIds(
+	social: readonly SocialProviderId[],
+): SignInProviderId[] {
+	return [...social, "steam"];
+}
+
 /** Better Auth stores granted scopes comma-joined; tolerate spaces too. */
 export function discordScopeGrantsGuildJoin(
 	scope: string | null | undefined,

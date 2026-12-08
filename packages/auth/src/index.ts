@@ -3,6 +3,7 @@ import { passkey } from "@better-auth/passkey";
 import { checkout, polar, portal } from "@polar-sh/better-auth";
 import { db } from "@still/db";
 import * as schema from "@still/db/schema/auth";
+import { patronSteamConnection } from "@still/db/schema/game";
 import { env } from "@still/env/server";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
@@ -12,6 +13,7 @@ import {
 	emailOTP,
 	lastLoginMethod,
 } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 import type { ReactElement } from "react";
 
 import { DeleteAccountEmail } from "./emails/delete-account";
@@ -43,8 +45,10 @@ import {
 	buildOAuthSocialProviders,
 	discordScopeGrantsGuildJoin,
 	enabledSocialProviderIds,
-	type SocialProviderId,
+	type SignInProviderId,
+	signInProviderIds,
 } from "./lib/social-providers";
+import { steamSignIn } from "./lib/steam-sign-in-plugin";
 import { ac, roles } from "./permissions";
 
 // Named so `createAuth`'s declaration output can reference the passkey
@@ -95,11 +99,24 @@ function buildPolarPlugin(): BetterAuthPlugin | null {
 	});
 }
 
-/** Sign-in buttons to show on /sign-in and /sign-up (public, no secrets). */
-export function enabledSignInProviders(): SocialProviderId[] {
-	return enabledSocialProviderIds(env, {
-		hasApple: hasAppleOAuthCredentials(),
-	});
+/**
+ * Sign-in buttons for /sign-in and /sign-up (public, no secrets): configured
+ * OAuth providers, then Steam (linked accounts only — the web hides it on sign-up).
+ */
+export function enabledSignInProviders(): SignInProviderId[] {
+	return signInProviderIds(
+		enabledSocialProviderIds(env, { hasApple: hasAppleOAuthCredentials() }),
+	);
+}
+
+/** Steam sign-in lookup: the Sense user who connected this Steam account. */
+async function findUserIdBySteamId(steamId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ userId: patronSteamConnection.userId })
+		.from(patronSteamConnection)
+		.where(eq(patronSteamConnection.steamId, steamId))
+		.limit(1);
+	return row?.userId ?? null;
 }
 
 /**
@@ -329,6 +346,8 @@ export function createAuth() {
 			}),
 			// WebAuthn passkeys, bound to the web host (migration 0056).
 			passkey(passkeyRelyingParty(env.BETTER_AUTH_URL)),
+			// Steam OpenID sign-in for accounts that connected Steam in Settings.
+			steamSignIn({ findUserIdBySteamId }),
 			...(polarPlugin ? [polarPlugin] : []),
 		],
 	});
