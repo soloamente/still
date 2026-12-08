@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { SocialSignInButtons } from "@/components/auth/social-sign-in-buttons";
 import { APP_NAME } from "@/lib/app-brand";
 import { authServer } from "@/lib/auth-server";
+import { fetchAuthProvidersServer } from "@/lib/fetch-auth-providers-server";
 import { fetchMeProfile, PROFILE_FETCH_FAILED } from "@/lib/fetch-me-profile";
 import { patronNeedsOnboarding } from "@/lib/onboarding-gate";
 
@@ -15,15 +17,21 @@ export const metadata: Metadata = {
 async function SignInPageContent({
 	searchParams,
 }: {
-	searchParams: Promise<{ from?: string }>;
+	searchParams: Promise<{ from?: string; error?: string }>;
 }) {
-	const { from } = await searchParams;
+	const { from, error } = await searchParams;
+	// Same-site paths only — `//host` would be an open redirect.
 	const redirectTo =
-		typeof from === "string" && from.startsWith("/") ? from : "/home";
+		typeof from === "string" && from.startsWith("/") && !from.startsWith("//")
+			? from
+			: "/home";
 
 	// Valid session: send patrons away before client auth chrome mounts (avoids a
 	// blank flash while `AuthSessionRedirect` runs in `AuthPageShell`).
-	const session = await authServer();
+	const [session, providers] = await Promise.all([
+		authServer(),
+		fetchAuthProvidersServer(),
+	]);
 	if (session) {
 		const profileResult = await fetchMeProfile();
 		if (
@@ -35,7 +43,17 @@ async function SignInPageContent({
 		redirect(redirectTo);
 	}
 
-	return <SignInForm redirectTo={redirectTo} />;
+	return (
+		<div className="mx-auto w-full min-w-0 max-w-sm space-y-3">
+			<SocialSignInButtons
+				errorCode={error}
+				mode="sign-in"
+				providers={providers}
+				redirectTo={redirectTo}
+			/>
+			<SignInForm redirectTo={redirectTo} />
+		</div>
+	);
 }
 
 /** Cache Components: session / params are request data — stream them under `<Suspense>`. */

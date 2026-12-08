@@ -1,5 +1,5 @@
 import { polarClient } from "@polar-sh/better-auth";
-import { adminClient } from "better-auth/client/plugins";
+import { adminClient, lastLoginMethodClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 /**
@@ -13,5 +13,6 @@ import { createAuthClient } from "better-auth/react";
  * `role` string from the session (see `(app)/staff/page.tsx`).
  */
 export const authClient = createAuthClient({
-	plugins: [polarClient(), adminClient()],
+	// `lastLoginMethodClient` reads the "last used" cookie for the sign-in hint.
+	plugins: [polarClient(), adminClient(), lastLoginMethodClient()],
 });

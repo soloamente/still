@@ -12,8 +12,6 @@ import { useOptionalAuthLegalDrawer } from "@/components/auth/auth-legal-drawer"
 import { SignaturePad } from "@/components/auth/signature-pad";
 import { authClient } from "@/lib/auth-client";
 import { focusFirstInvalidField } from "@/lib/auth-field-a11y";
-import { clearReferralCookie, readReferralCookie } from "@/lib/referral-cookie";
-import { stillApiOrigin } from "@/lib/still-api-origin";
 
 import { Field } from "./field";
 
@@ -57,22 +55,9 @@ export function SignUpForm() {
 					name: signUpNameFromEmail(value.email),
 				},
 				{
-					onSuccess: async () => {
-						const referralCode = readReferralCookie();
-						if (referralCode) {
-							try {
-								await fetch(`${stillApiOrigin()}/api/referrals/capture`, {
-									method: "POST",
-									credentials: "include",
-									headers: { "Content-Type": "application/json" },
-									body: JSON.stringify({ referralCode }),
-								});
-							} catch (err) {
-								console.error("[sign-up] referral capture failed", err);
-							} finally {
-								clearReferralCookie();
-							}
-						}
+					// Referral capture happens on /onboarding (`PendingReferralCapture`)
+					// so email and social sign-ups share one path.
+					onSuccess: () => {
 						toast.success(
 							"Check your inbox to verify before sharing publicly.",
 						);

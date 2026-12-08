@@ -130,6 +130,9 @@ export function MeDiscordConnect({
 		try {
 			await authClient.linkSocial({
 				provider: "discord",
+				// Sign-in only asks for identify/email; joining the Presence guild
+				// is what this Settings link is for.
+				scopes: ["guilds.join"],
 				callbackURL: `${window.location.origin}${DISCORD_SETTINGS_CALLBACK_PATH}`,
 			});
 		} catch (error) {

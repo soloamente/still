@@ -170,6 +170,21 @@ const serverEnv = {
 	/** Contents of the .p8 private key, newlines may be escaped as \n. */
 	APPLE_PRIVATE_KEY: optionalNonEmptyString(),
 	APPLE_APP_BUNDLE_IDENTIFIER: optionalNonEmptyString(),
+	/**
+	 * Social sign-in — each provider shows on /sign-in and /sign-up only when both
+	 * its id and secret are set (see `packages/auth/src/lib/social-providers.ts`).
+	 * Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/{provider}`.
+	 */
+	GOOGLE_CLIENT_ID: optionalNonEmptyString(),
+	GOOGLE_CLIENT_SECRET: optionalNonEmptyString(),
+	GITHUB_CLIENT_ID: optionalNonEmptyString(),
+	GITHUB_CLIENT_SECRET: optionalNonEmptyString(),
+	/** X (Twitter) OAuth 2.0 client. */
+	TWITTER_CLIENT_ID: optionalNonEmptyString(),
+	TWITTER_CLIENT_SECRET: optionalNonEmptyString(),
+	/** Twitch login — separate from IGDB's `TWITCH_CLIENT_*` (may hold the same app's values). */
+	TWITCH_AUTH_CLIENT_ID: optionalNonEmptyString(),
+	TWITCH_AUTH_CLIENT_SECRET: optionalNonEmptyString(),
 };
 
 export const env = createEnv<undefined, typeof serverEnv>({

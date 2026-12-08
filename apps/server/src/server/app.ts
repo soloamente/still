@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { Elysia } from "elysia";
 import { registerServerCacheHooks } from "../lib/register-server-cache-hooks";
 import { adminAssetsRoute } from "../routes/admin-assets";
+import { authProvidersRoute } from "../routes/auth-providers";
 import { achievementsRoute, badgesRoute } from "../routes/badges";
 import { challengesRoute } from "../routes/challenges";
 import { chatRoute } from "../routes/chat";
@@ -175,6 +176,7 @@ export const app = new Elysia({ aot: false })
 	.use(adminAssetsRoute)
 	.use(planFeaturesRoute)
 	.use(plansPublicRoute)
+	.use(authProvidersRoute)
 	.use(devotedRequestRoute)
 	.use(referralsRoute)
 	.use(polarWebhookRoute)

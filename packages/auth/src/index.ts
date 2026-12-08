@@ -6,7 +6,7 @@ import { env } from "@still/env/server";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin as adminPlugin } from "better-auth/plugins";
+import { admin as adminPlugin, lastLoginMethod } from "better-auth/plugins";
 import type { ReactElement } from "react";
 
 import { DeleteAccountEmail } from "./emails/delete-account";
@@ -27,6 +27,12 @@ import {
 import { polarClient } from "./lib/payments";
 import { buildPolarCheckoutProducts } from "./lib/polar-checkout-products";
 import { sendEmail } from "./lib/send-email";
+import {
+	buildOAuthSocialProviders,
+	discordScopeGrantsGuildJoin,
+	enabledSocialProviderIds,
+	type SocialProviderId,
+} from "./lib/social-providers";
 import { ac, roles } from "./permissions";
 
 /** Render a React Email template and send html + plain-text via Resend. */
@@ -69,16 +75,11 @@ function buildPolarPlugin(): BetterAuthPlugin | null {
 	});
 }
 
-/** Discord link OAuth — only registered when client credentials exist. */
-function buildDiscordSocialProviders(): BetterAuthOptions["socialProviders"] {
-	if (!hasDiscordOAuthCredentials()) return undefined;
-	return {
-		discord: {
-			clientId: env.DISCORD_CLIENT_ID as string,
-			clientSecret: env.DISCORD_CLIENT_SECRET as string,
-			scope: ["identify", "guilds.join"],
-		},
-	};
+/** Sign-in buttons to show on /sign-in and /sign-up (public, no secrets). */
+export function enabledSignInProviders(): SocialProviderId[] {
+	return enabledSocialProviderIds(env, {
+		hasApple: hasAppleOAuthCredentials(),
+	});
 }
 
 /**
@@ -101,7 +102,11 @@ function buildAppleSocialProviders(): BetterAuthOptions["socialProviders"] {
 	};
 }
 
-/** Guild join + profile prefs after Discord account link/unlink. */
+/**
+ * Guild join + profile prefs after Discord account link/unlink. Only for links
+ * that granted `guilds.join` (Settings → Connect Discord): a plain "Continue with
+ * Discord" sign-in must not join the Presence guild or re-enable activity.
+ */
 function buildDiscordDatabaseHooks(): BetterAuthOptions["databaseHooks"] {
 	if (!hasDiscordOAuthCredentials()) return undefined;
 	return {
@@ -109,6 +114,7 @@ function buildDiscordDatabaseHooks(): BetterAuthOptions["databaseHooks"] {
 			create: {
 				after: async (account) => {
 					if (account.providerId !== "discord") return;
+					if (!discordScopeGrantsGuildJoin(account.scope)) return;
 					await handleDiscordAccountLinked({
 						userId: account.userId,
 						discordAccountId: account.accountId,
@@ -119,6 +125,7 @@ function buildDiscordDatabaseHooks(): BetterAuthOptions["databaseHooks"] {
 			update: {
 				after: async (account) => {
 					if (account.providerId !== "discord") return;
+					if (!discordScopeGrantsGuildJoin(account.scope)) return;
 					await handleDiscordAccountLinked({
 						userId: account.userId,
 						discordAccountId: account.accountId,
@@ -141,13 +148,15 @@ function buildDiscordDatabaseHooks(): BetterAuthOptions["databaseHooks"] {
 
 export function createAuth() {
 	const polarPlugin = buildPolarPlugin();
-	const discordSocialProviders = buildDiscordSocialProviders();
-	const appleSocialProviders = buildAppleSocialProviders();
 	// Each provider is opt-in on its own env vars; merge whichever are configured
-	// and leave `socialProviders` out entirely when neither is.
+	// and leave `socialProviders` out entirely when none is.
+	const mergedSocialProviders = {
+		...buildOAuthSocialProviders(env),
+		...buildAppleSocialProviders(),
+	};
 	const socialProviders =
-		discordSocialProviders || appleSocialProviders
-			? { ...discordSocialProviders, ...appleSocialProviders }
+		Object.keys(mergedSocialProviders).length > 0
+			? mergedSocialProviders
 			: undefined;
 	const discordDatabaseHooks = buildDiscordDatabaseHooks();
 	const isDevelopment = env.NODE_ENV === "development";
@@ -161,13 +170,16 @@ export function createAuth() {
 		}),
 		...(socialProviders ? { socialProviders } : {}),
 		...(discordDatabaseHooks ? { databaseHooks: discordDatabaseHooks } : {}),
-		...(hasDiscordOAuthCredentials()
+		...(socialProviders
 			? {
 					account: {
 						accountLinking: {
 							enabled: true,
-							trustedProviders: ["discord"],
-							// Discord may omit email — link-only flow for existing patrons.
+							// No `trustedProviders`: a social sign-in only attaches to an
+							// existing account when the provider verified that email —
+							// otherwise an unverified address could take the account over.
+							// Signed-in `linkSocial` (Settings → Connect Discord) may still
+							// link a different email.
 							allowDifferentEmails: true,
 						},
 					},
@@ -274,6 +286,8 @@ export function createAuth() {
 				// native time-boxed impersonation (no custom session code needed).
 				impersonationSessionDuration: 3600,
 			}),
+			// "Last used" hint on /sign-in — cookie only, no DB column.
+			lastLoginMethod(),
 			...(polarPlugin ? [polarPlugin] : []),
 		],
 	});

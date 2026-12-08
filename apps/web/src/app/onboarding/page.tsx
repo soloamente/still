@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { PendingReferralCapture } from "@/components/auth/pending-referral-capture";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { authServer } from "@/lib/auth-server";
 import type { OnboardingGateProfile } from "@/lib/onboarding-gate";
@@ -40,17 +41,20 @@ async function OnboardingPageContent() {
 	}
 
 	return (
-		<OnboardingWizard
-			emailVerified={
-				session.user.emailVerified === true ||
-				process.env.NODE_ENV === "development"
-			}
-			initialBio={profile?.bio ?? ""}
-			initialDisplayName={profile?.displayName ?? session.user.name ?? ""}
-			initialHandle={profile?.handle ?? ""}
-			isPro={Boolean(profile?.isPro)}
-			userEmail={session.user.email ?? ""}
-		/>
+		<>
+			<PendingReferralCapture />
+			<OnboardingWizard
+				emailVerified={
+					session.user.emailVerified === true ||
+					process.env.NODE_ENV === "development"
+				}
+				initialBio={profile?.bio ?? ""}
+				initialDisplayName={profile?.displayName ?? session.user.name ?? ""}
+				initialHandle={profile?.handle ?? ""}
+				isPro={Boolean(profile?.isPro)}
+				userEmail={session.user.email ?? ""}
+			/>
+		</>
 	);
 }
 
