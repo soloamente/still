@@ -17,7 +17,8 @@
 			"@tanstack/react-form": "^1.28.0",
 			"@polar-sh/better-auth": "^1.8.3",
 			"@types/react-dom": "^19.2.3",
-			"@better-auth/expo": "1.6.9"
+			"@better-auth/expo": "1.6.9",
+			"@better-auth/passkey": "1.6.9"
 		}
 	},
 	"type": "module",

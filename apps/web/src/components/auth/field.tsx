@@ -29,6 +29,8 @@ type FieldProps = {
 	helper?: React.ReactNode;
 	className?: string;
 	inputClassName?: string;
+	/** Normalise typed/pasted text before it reaches the form (e.g. digits only). */
+	transformValue?: (raw: string) => string;
 } & Pick<
 	React.ComponentPropsWithoutRef<"input">,
 	| "type"
@@ -51,6 +53,7 @@ export function Field({
 	helper,
 	className,
 	inputClassName,
+	transformValue,
 	type = "text",
 	...input
 }: FieldProps) {
@@ -90,7 +93,11 @@ export function Field({
 						setIsCapsLocked(false);
 						field.handleBlur();
 					}}
-					onChange={(e) => field.handleChange(e.target.value)}
+					onChange={(e) =>
+						field.handleChange(
+							transformValue ? transformValue(e.target.value) : e.target.value,
+						)
+					}
 					onKeyDown={trackCapsLock}
 					onKeyUp={trackCapsLock}
 					// A single space keeps `:placeholder-shown` meaningful for the label.

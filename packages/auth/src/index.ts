@@ -1,4 +1,5 @@
 import { expo } from "@better-auth/expo";
+import { passkey } from "@better-auth/passkey";
 import { checkout, polar, portal } from "@polar-sh/better-auth";
 import { db } from "@still/db";
 import * as schema from "@still/db/schema/auth";
@@ -6,12 +7,17 @@ import { env } from "@still/env/server";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin as adminPlugin, lastLoginMethod } from "better-auth/plugins";
+import {
+	admin as adminPlugin,
+	emailOTP,
+	lastLoginMethod,
+} from "better-auth/plugins";
 import type { ReactElement } from "react";
 
 import { DeleteAccountEmail } from "./emails/delete-account";
 import { renderAuthEmail } from "./emails/render-email";
 import { ResetPasswordEmail } from "./emails/reset-password";
+import { SignInCodeEmail } from "./emails/sign-in-code";
 import { VerifyEmail } from "./emails/verify-email";
 import {
 	generateAppleClientSecret,
@@ -28,12 +34,26 @@ import { polarClient } from "./lib/payments";
 import { buildPolarCheckoutProducts } from "./lib/polar-checkout-products";
 import { sendEmail } from "./lib/send-email";
 import {
+	EMAIL_SIGN_IN_CODE,
+	passkeyRelyingParty,
+	resolveExtraLoginMethod,
+	shouldSendEmailOtp,
+} from "./lib/sign-in-methods";
+import {
 	buildOAuthSocialProviders,
 	discordScopeGrantsGuildJoin,
 	enabledSocialProviderIds,
 	type SocialProviderId,
 } from "./lib/social-providers";
 import { ac, roles } from "./permissions";
+
+// Named so `createAuth`'s declaration output can reference the passkey
+// plugin's WebAuthn types (TS2883 otherwise).
+export type {
+	AuthenticationResponseJSON,
+	PublicKeyCredentialCreationOptionsJSON,
+	PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/server";
 
 /** Render a React Email template and send html + plain-text via Resend. */
 async function sendAuthEmail(
@@ -286,8 +306,29 @@ export function createAuth() {
 				// native time-boxed impersonation (no custom session code needed).
 				impersonationSessionDuration: 3600,
 			}),
-			// "Last used" hint on /sign-in — cookie only, no DB column.
-			lastLoginMethod(),
+			// "Last used" hint on /sign-in — cookie only, no DB column. A code
+			// sign-in counts as "email".
+			lastLoginMethod({
+				customResolveMethod: (ctx) => resolveExtraLoginMethod(ctx.path),
+			}),
+			// 6-digit email sign-in code. Sign-up is open, so a code for a new
+			// email creates the account. Codes are stored hashed.
+			emailOTP({
+				otpLength: EMAIL_SIGN_IN_CODE.length,
+				expiresIn: EMAIL_SIGN_IN_CODE.expiresInSeconds,
+				allowedAttempts: EMAIL_SIGN_IN_CODE.allowedAttempts,
+				storeOTP: "hashed",
+				sendVerificationOTP: async ({ email, otp, type }) => {
+					if (!shouldSendEmailOtp(type)) return;
+					await sendAuthEmail(
+						email,
+						SignInCodeEmail({ code: otp }),
+						"Your Sense sign-in code",
+					);
+				},
+			}),
+			// WebAuthn passkeys, bound to the web host (migration 0056).
+			passkey(passkeyRelyingParty(env.BETTER_AUTH_URL)),
 			...(polarPlugin ? [polarPlugin] : []),
 		],
 	});

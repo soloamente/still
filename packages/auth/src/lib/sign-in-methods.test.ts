@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test";
+import { SIGN_IN_CODE_EXPIRES_MINUTES } from "../emails/sign-in-code";
+import {
+	EMAIL_SIGN_IN_CODE,
+	passkeyRelyingParty,
+	resolveExtraLoginMethod,
+	shouldSendEmailOtp,
+} from "./sign-in-methods";
+
+describe("passkeyRelyingParty", () => {
+	test("uses the hostname as rpID and the origin without a trailing slash", () => {
+		expect(passkeyRelyingParty("https://sense.fans/")).toEqual({
+			rpID: "sense.fans",
+			rpName: "Sense",
+			origin: "https://sense.fans",
+		});
+	});
+
+	test("keeps the port in the origin for local dev", () => {
+		const rp = passkeyRelyingParty("http://localhost:3001");
+		expect(rp.rpID).toBe("localhost");
+		expect(rp.origin).toBe("http://localhost:3001");
+	});
+});
+
+describe("shouldSendEmailOtp", () => {
+	test("sends only sign-in codes", () => {
+		expect(shouldSendEmailOtp("sign-in")).toBe(true);
+		expect(shouldSendEmailOtp("forget-password")).toBe(false);
+		expect(shouldSendEmailOtp("email-verification")).toBe(false);
+		expect(shouldSendEmailOtp("change-email")).toBe(false);
+	});
+});
+
+describe("resolveExtraLoginMethod", () => {
+	test("maps a code sign-in to the email hint", () => {
+		expect(resolveExtraLoginMethod("/sign-in/email-otp")).toBe("email");
+	});
+
+	test("leaves other paths to Better Auth's default", () => {
+		expect(resolveExtraLoginMethod("/sign-in/email")).toBeNull();
+		expect(resolveExtraLoginMethod(undefined)).toBeNull();
+	});
+});
+
+test("email copy matches the code lifetime", () => {
+	expect(EMAIL_SIGN_IN_CODE.expiresInSeconds).toBe(
+		SIGN_IN_CODE_EXPIRES_MINUTES * 60,
+	);
+});

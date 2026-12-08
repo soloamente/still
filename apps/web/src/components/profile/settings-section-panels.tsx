@@ -24,6 +24,7 @@ import {
 	meFieldControlClass,
 } from "@/components/profile/me-form-field";
 import { MeLetterboxdImport } from "@/components/profile/me-letterboxd-import";
+import { MePasskeys } from "@/components/profile/me-passkeys";
 import { MePreferenceToggle } from "@/components/profile/me-preference-toggle";
 import { MeProfileVisibilityToggle } from "@/components/profile/me-profile-visibility-toggle";
 import { MeReviewLanguageSelect } from "@/components/profile/me-review-language-select";
@@ -262,6 +263,16 @@ export function SettingsProfileSection() {
 			 * nest MeSettingsPanel inside another panel. Section `title` owns the landmark;
 			 * blurb + in-panel UI are pitch / actions only (see MeDiscordConnect).
 			 */}
+			<MeSettingsSection
+				className="flex-none"
+				title="Passkeys"
+				description="Sign in without a password, using your device."
+			>
+				<MeSettingsPanel className="flex-none">
+					<MePasskeys />
+				</MeSettingsPanel>
+			</MeSettingsSection>
+
 			<MeSettingsSection
 				className="flex-none"
 				title="Discord activity"

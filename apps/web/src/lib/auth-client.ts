@@ -1,5 +1,10 @@
+import { passkeyClient } from "@better-auth/passkey/client";
 import { polarClient } from "@polar-sh/better-auth";
-import { adminClient, lastLoginMethodClient } from "better-auth/client/plugins";
+import {
+	adminClient,
+	emailOTPClient,
+	lastLoginMethodClient,
+} from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 /**
@@ -14,5 +19,12 @@ import { createAuthClient } from "better-auth/react";
  */
 export const authClient = createAuthClient({
 	// `lastLoginMethodClient` reads the "last used" cookie for the sign-in hint.
-	plugins: [polarClient(), adminClient(), lastLoginMethodClient()],
+	// `emailOTPClient` + `passkeyClient`: email sign-in code and passkeys.
+	plugins: [
+		polarClient(),
+		adminClient(),
+		lastLoginMethodClient(),
+		emailOTPClient(),
+		passkeyClient(),
+	],
 });

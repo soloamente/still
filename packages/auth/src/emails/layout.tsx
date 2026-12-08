@@ -34,30 +34,37 @@ const TONE_STYLES: Record<
  * one raised card, the wordmark pill on a lifted inset, and a single white
  * primary pill. No marketing blocks, no remote images (nothing to be blocked).
  */
-export function AuthEmailLayout({
-	preview,
-	title,
-	kicker,
-	children,
-	ctaLabel,
-	ctaHref,
-	expires,
-	footer,
-	tone = "default",
-}: {
+/**
+ * What the reader acts on: a link button (verify, reset, delete) or a one-time
+ * code they type into Sense (email sign-in). Exactly one of the two.
+ */
+export type AuthEmailAction =
+	| { ctaLabel: string; ctaHref: string; code?: never }
+	| { code: string; ctaLabel?: never; ctaHref?: never };
+
+export type AuthEmailLayoutProps = AuthEmailAction & {
 	/** Inbox preheader text shown next to the subject line. */
 	preview: string;
 	title: string;
 	/** Short context label top-right of the card, e.g. "Verify email". */
 	kicker: string;
 	children: ReactNode;
-	ctaLabel: string;
-	ctaHref: string;
-	/** Human duration, e.g. "24 hours" — rendered as "This link expires in …". */
+	/** Human duration, e.g. "24 hours" — rendered as "This link/code expires in …". */
 	expires: string;
 	footer: string;
 	tone?: AuthEmailTone;
-}) {
+};
+
+export function AuthEmailLayout(props: AuthEmailLayoutProps) {
+	const {
+		preview,
+		title,
+		kicker,
+		children,
+		expires,
+		footer,
+		tone = "default",
+	} = props;
 	const toneStyle = TONE_STYLES[tone];
 	return (
 		<Html dir="ltr" lang="en">
@@ -98,28 +105,38 @@ export function AuthEmailLayout({
 						</Heading>
 						<Section style={copyStyle}>{children}</Section>
 
-						<Button
-							href={ctaHref}
-							style={{
-								...buttonStyle,
-								backgroundColor: toneStyle.ctaBackground,
-								color: toneStyle.ctaColor,
-							}}
-						>
-							{ctaLabel}
-						</Button>
-						<Text style={expiryStyle}>This link expires in {expires}.</Text>
+						{props.code !== undefined ? (
+							<>
+								{/* Large spaced digits on the inset tile — easy to read and copy. */}
+								<Text style={codeStyle}>{props.code}</Text>
+								<Text style={expiryStyle}>This code expires in {expires}.</Text>
+							</>
+						) : (
+							<>
+								<Button
+									href={props.ctaHref}
+									style={{
+										...buttonStyle,
+										backgroundColor: toneStyle.ctaBackground,
+										color: toneStyle.ctaColor,
+									}}
+								>
+									{props.ctaLabel}
+								</Button>
+								<Text style={expiryStyle}>This link expires in {expires}.</Text>
 
-						{/* Copyable fallback — some clients rewrite or block buttons. Skipped in
-						    plain text: there the CTA already prints the raw URL. */}
-						<Section data-skip-in-text="true" style={fallbackStyle}>
-							<Text style={fallbackLabelStyle}>
-								Button not working? Paste this link into your browser:
-							</Text>
-							<Link href={ctaHref} style={fallbackLinkStyle}>
-								{ctaHref}
-							</Link>
-						</Section>
+								{/* Copyable fallback — some clients rewrite or block buttons. Skipped in
+								    plain text: there the CTA already prints the raw URL. */}
+								<Section data-skip-in-text="true" style={fallbackStyle}>
+									<Text style={fallbackLabelStyle}>
+										Button not working? Paste this link into your browser:
+									</Text>
+									<Link href={props.ctaHref} style={fallbackLinkStyle}>
+										{props.ctaHref}
+									</Link>
+								</Section>
+							</>
+						)}
 					</Section>
 
 					<Text style={footerStyle}>{footer}</Text>
@@ -240,6 +257,20 @@ const buttonStyle: CSSProperties = {
 	textAlign: "center",
 	textDecoration: "none",
 	width: "100%",
+};
+
+const codeStyle: CSSProperties = {
+	backgroundColor: COLORS.inset,
+	borderRadius: "16px",
+	color: COLORS.white,
+	fontFamily: '"SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+	fontSize: "34px",
+	fontWeight: 600,
+	letterSpacing: "0.3em",
+	lineHeight: "1",
+	margin: 0,
+	padding: "22px 16px 22px 26px",
+	textAlign: "center",
 };
 
 const expiryStyle: CSSProperties = {

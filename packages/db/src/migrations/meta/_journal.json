@@ -379,6 +379,13 @@
 			"when": 1779204900000,
 			"tag": "0053_steam_diary_decision",
 			"breakpoints": true
+		},
+		{
+			"idx": 56,
+			"version": "7",
+			"when": 1779205200000,
+			"tag": "0056_passkey",
+			"breakpoints": true
 		}
 	]
 }

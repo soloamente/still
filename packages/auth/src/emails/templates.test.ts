@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { DeleteAccountEmail } from "./delete-account";
 import { renderAuthEmail } from "./render-email";
 import { ResetPasswordEmail } from "./reset-password";
+import { SignInCodeEmail } from "./sign-in-code";
 
 describe("auth email templates", () => {
 	test("reset password includes url and 1 hour copy", async () => {
@@ -24,5 +25,17 @@ describe("auth email templates", () => {
 		expect(text).toContain(url);
 		expect(text.toLowerCase()).toContain("permanently");
 		expect(text).toContain("24 hours");
+	});
+
+	test("sign-in code shows the code and 10 minutes, with no link", async () => {
+		const { html, text } = await renderAuthEmail(
+			SignInCodeEmail({ code: "482913" }),
+			"Your Sense sign-in code",
+		);
+		expect(html).toContain("482913");
+		expect(text).toContain("482913");
+		expect(text).toContain("10 minutes");
+		expect(text).toContain("This code expires");
+		expect(html).not.toContain("Paste this link");
 	});
 });
