@@ -43,6 +43,9 @@ export const session = pgTable(
 		// Set by the better-auth admin plugin when an Owner impersonates another
 		// account — stores the real staff member's user id for audit + stop flow.
 		impersonatedBy: text("impersonated_by"),
+		// Rough sign-in place for Settings → Security (host geo headers, migration 0058).
+		geoCity: text("geo_city"),
+		geoCountry: text("geo_country"),
 	},
 	(table) => [index("session_userId_idx").on(table.userId)],
 );

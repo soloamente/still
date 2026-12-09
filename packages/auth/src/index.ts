@@ -35,6 +35,7 @@ import {
 import { polarClient } from "./lib/payments";
 import { buildPolarCheckoutProducts } from "./lib/polar-checkout-products";
 import { sendEmail } from "./lib/send-email";
+import { sessionGeoFromHeaders } from "./lib/session-geo";
 import {
 	EMAIL_SIGN_IN_CODE,
 	passkeyRelyingParty,
@@ -183,6 +184,24 @@ function buildDiscordDatabaseHooks(): BetterAuthOptions["databaseHooks"] {
 	};
 }
 
+/** Session geo fill (always on) plus the Discord account hooks (when configured). */
+function buildDatabaseHooks(): BetterAuthOptions["databaseHooks"] {
+	return {
+		...buildDiscordDatabaseHooks(),
+		session: {
+			create: {
+				before: async (session, context) => {
+					const geo = sessionGeoFromHeaders(context?.headers);
+					if (!geo) return;
+					return {
+						data: { ...session, geoCity: geo.city, geoCountry: geo.country },
+					};
+				},
+			},
+		},
+	};
+}
+
 export function createAuth() {
 	const polarPlugin = buildPolarPlugin();
 	// Each provider is opt-in on its own env vars; merge whichever are configured
@@ -195,7 +214,7 @@ export function createAuth() {
 		Object.keys(mergedSocialProviders).length > 0
 			? mergedSocialProviders
 			: undefined;
-	const discordDatabaseHooks = buildDiscordDatabaseHooks();
+	const databaseHooks = buildDatabaseHooks();
 	const isDevelopment = env.NODE_ENV === "development";
 	const shouldSendVerificationEmail = !isDevelopment;
 
@@ -206,7 +225,7 @@ export function createAuth() {
 			schema: schema,
 		}),
 		...(socialProviders ? { socialProviders } : {}),
-		...(discordDatabaseHooks ? { databaseHooks: discordDatabaseHooks } : {}),
+		databaseHooks,
 		...(socialProviders
 			? {
 					account: {
@@ -294,6 +313,10 @@ export function createAuth() {
 			cookieCache: {
 				enabled: true,
 				maxAge: 5 * 60,
+			},
+			additionalFields: {
+				geoCity: { type: "string", required: false, input: false },
+				geoCountry: { type: "string", required: false, input: false },
 			},
 		},
 		advanced: {
