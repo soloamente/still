@@ -102,8 +102,10 @@ import {
 	buildSteamOpenIdRedirectUrl,
 	clearSteamConnectCookie,
 	createSteamConnectNonce,
+	parseSteamConnectReturn,
 	readSteamConnectNonceFromCookieHeader,
 	serializeSteamConnectCookie,
+	steamConnectSettingsPath,
 	validateSteamOpenIdCallbackParams,
 	verifySteamOpenIdCallback,
 	webAppOriginForSteamConnect,
@@ -1158,11 +1160,12 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			}),
 		},
 	)
-	.get("/steam/connect", async ({ user, request, status }) => {
+	.get("/steam/connect", async ({ user, request, query, status }) => {
 		if (!user) return status(401, "Sign in");
 		const origin = webAppOriginForSteamConnect(request);
 		const nonce = createSteamConnectNonce();
-		const returnTo = buildSteamConnectCallbackUrl(origin, nonce);
+		const target = parseSteamConnectReturn(query.return);
+		const returnTo = buildSteamConnectCallbackUrl(origin, nonce, target);
 		const redirectUrl = buildSteamOpenIdRedirectUrl({
 			returnTo,
 			realm: origin,
@@ -1185,6 +1188,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		}
 		const queryNonce =
 			typeof query.nonce === "string" ? query.nonce.trim() : "";
+		const target = parseSteamConnectReturn(query.return);
 		const cookieNonce = readSteamConnectNonceFromCookieHeader(
 			request.headers.get("cookie"),
 			user.id,
@@ -1193,7 +1197,11 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			return status(400, "Steam sign-in could not be verified");
 		}
 		const origin = webAppOriginForSteamConnect(request);
-		const expectedReturnTo = buildSteamConnectCallbackUrl(origin, queryNonce);
+		const expectedReturnTo = buildSteamConnectCallbackUrl(
+			origin,
+			queryNonce,
+			target,
+		);
 		if (
 			!validateSteamOpenIdCallbackParams({
 				params,
@@ -1223,7 +1231,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			return new Response(null, {
 				status: 302,
 				headers: {
-					Location: `${origin}/me/settings/profile?steam=already_linked`,
+					Location: `${origin}${steamConnectSettingsPath(target)}?steam=already_linked`,
 					"Set-Cookie": clearSteamConnectCookie(),
 				},
 			});
@@ -1238,7 +1246,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		return new Response(null, {
 			status: 302,
 			headers: {
-				Location: `${origin}/me/settings/profile`,
+				Location: `${origin}${steamConnectSettingsPath(target)}${target === "security" ? "?linked=steam" : ""}`,
 				"Set-Cookie": clearSteamConnectCookie(),
 			},
 		});

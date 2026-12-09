@@ -3,8 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
 	buildSteamConnectCallbackUrl,
 	buildSteamOpenIdRedirectUrl,
+	parseSteamConnectReturn,
 	readSteamConnectNonceFromCookieHeader,
 	STEAM_OPENID_ENDPOINT,
+	steamConnectSettingsPath,
 	steamIdFromOpenIdClaimedId,
 	validateSteamOpenIdCallbackParams,
 } from "./game-steam-openid";
@@ -87,5 +89,29 @@ describe("Steam connect callback guards", () => {
 				expectedNonce: "nonce-abc",
 			}),
 		).toBe(false);
+	});
+});
+
+describe("Steam connect return target", () => {
+	test("adds return=security to the callback URL only for Security", () => {
+		expect(
+			buildSteamConnectCallbackUrl("http://localhost:3001", "abc", "security"),
+		).toBe(
+			"http://localhost:3001/api/games/steam/connect/callback?nonce=abc&return=security",
+		);
+		expect(buildSteamConnectCallbackUrl("http://localhost:3001", "abc")).toBe(
+			"http://localhost:3001/api/games/steam/connect/callback?nonce=abc",
+		);
+	});
+
+	test("parses only the known target", () => {
+		expect(parseSteamConnectReturn("security")).toBe("security");
+		expect(parseSteamConnectReturn("https://evil.example")).toBe("profile");
+		expect(parseSteamConnectReturn(undefined)).toBe("profile");
+	});
+
+	test("maps the target to a fixed Settings path", () => {
+		expect(steamConnectSettingsPath("security")).toBe("/me/settings/security");
+		expect(steamConnectSettingsPath("profile")).toBe("/me/settings/profile");
 	});
 });

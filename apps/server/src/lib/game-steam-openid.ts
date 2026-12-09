@@ -73,11 +73,27 @@ export function webAppOriginForSteamConnect(request: Request): string {
 	return "http://localhost:3001";
 }
 
+/** Where the Steam connect round trip lands: only these two, never a free URL. */
+export type SteamConnectReturn = "profile" | "security";
+
+export function parseSteamConnectReturn(value: unknown): SteamConnectReturn {
+	return value === "security" ? "security" : "profile";
+}
+
+export function steamConnectSettingsPath(target: SteamConnectReturn): string {
+	return target === "security"
+		? "/me/settings/security"
+		: "/me/settings/profile";
+}
+
 export function buildSteamConnectCallbackUrl(
 	origin: string,
 	nonce: string,
+	target: SteamConnectReturn = "profile",
 ): string {
 	const url = new URL(`${origin}/api/games/steam/connect/callback`);
 	url.searchParams.set("nonce", nonce);
+	// Part of the OpenID return_to, so Steam's signature covers it too.
+	if (target === "security") url.searchParams.set("return", "security");
 	return url.toString();
 }
