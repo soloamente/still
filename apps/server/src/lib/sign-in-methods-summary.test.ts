@@ -19,11 +19,22 @@ describe("summarizeSignInMethods", () => {
 		]);
 	});
 
-	test("a passkey makes the only provider removable", () => {
+	// Better Auth refuses to unlink the last `account` row; passkeys and Steam aren't account rows.
+	test("a passkey alone doesn't make the only account removable", () => {
 		const out = summarizeSignInMethods({
 			configured: ["google"],
 			accounts: [{ providerId: "google", createdAt: linkedAt }],
 			steamLinkedAt: null,
+			passkeyCount: 1,
+		});
+		expect(out.providers[0]?.canRemove).toBe(false);
+	});
+
+	test("a passkey makes Steam removable when Steam is the only link", () => {
+		const out = summarizeSignInMethods({
+			configured: ["steam"],
+			accounts: [],
+			steamLinkedAt: linkedAt,
 			passkeyCount: 1,
 		});
 		expect(out.providers[0]?.canRemove).toBe(true);
@@ -57,7 +68,7 @@ describe("summarizeSignInMethods", () => {
 		expect(out.providers.map((p) => p.canRemove)).toEqual([true, true]);
 	});
 
-	test("Steam alone can't be removed; with Google both can", () => {
+	test("Steam alone can't be removed; with Google only Steam can", () => {
 		const steamOnly = summarizeSignInMethods({
 			configured: ["steam"],
 			accounts: [],
@@ -73,7 +84,8 @@ describe("summarizeSignInMethods", () => {
 			steamLinkedAt: linkedAt,
 			passkeyCount: 0,
 		});
-		expect(both.providers.map((p) => p.canRemove)).toEqual([true, true]);
+		// Google is the only account row, so Better Auth would refuse to unlink it.
+		expect(both.providers.map((p) => p.canRemove)).toEqual([false, true]);
 	});
 
 	test("a linked provider whose keys were removed still shows, after configured ones", () => {

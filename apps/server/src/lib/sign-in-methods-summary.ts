@@ -48,6 +48,11 @@ export function summarizeSignInMethods(
 
 	const hasPassword = input.accounts.some((a) => a.providerId === "credential");
 	const waysIn = linked.size + (hasPassword ? 1 : 0) + input.passkeyCount;
+	// Better Auth's unlink refuses the last `account` row (no `allowUnlinkingAll`);
+	// Steam lives in its own table and is unlinked through our API instead.
+	const canUnlinkAccountRow = input.accounts.length > 1;
+	const removable = (id: SignInProviderId) =>
+		waysIn > 1 && (id === "steam" || canUnlinkAccountRow);
 
 	const isConfigured = (id: SignInProviderId) => input.configured.includes(id);
 	const ordered = [
@@ -63,7 +68,7 @@ export function summarizeSignInMethods(
 			return {
 				id,
 				linkedAt: at ? at.toISOString() : null,
-				canRemove: at !== null && waysIn > 1,
+				canRemove: at !== null && removable(id),
 			};
 		}),
 	};

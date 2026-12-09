@@ -3,6 +3,7 @@
 import { cn } from "@still/ui/lib/utils";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { motion, useReducedMotion } from "motion/react";
+import { useId } from "react";
 
 import { SocialProviderIcon } from "@/components/auth/social-provider-icon";
 import type { SignInMethodTile as Tile } from "@/lib/me-security-api";
@@ -71,6 +72,14 @@ function ProviderMark({ tile, celebrate }: { tile: Tile; celebrate: boolean }) {
 }
 
 /** One provider on the Security logo grid: connect when greyed, menu when linked. */
+/** Why Disconnect is off: Better Auth keeps the last account row; Steam has its own table. */
+function keepReason(id: Tile["id"], label: string): string {
+	if (id === "steam") {
+		return "Steam is your only way to sign in. Add a password, passkey or another account first.";
+	}
+	return `${label} is your only connected account. Add a password or connect another account first.`;
+}
+
 export function SignInMethodTile({
 	tile,
 	celebrate,
@@ -78,6 +87,7 @@ export function SignInMethodTile({
 	onDisconnect,
 }: SignInMethodTileProps) {
 	const label = socialProviderLabel(tile.id);
+	const reasonId = useId();
 
 	if (!tile.linkedAt) {
 		return (
@@ -129,6 +139,7 @@ export function SignInMethodTile({
 					<>
 						{/* Visible reason instead of a hover tooltip, so keyboard and touch patrons see it too. */}
 						<MenuItem
+							aria-describedby={reasonId}
 							className={cn(
 								MENU_ROW_CLASS,
 								"cursor-not-allowed text-muted-foreground opacity-60",
@@ -138,9 +149,11 @@ export function SignInMethodTile({
 						>
 							Disconnect
 						</MenuItem>
-						<p className="max-w-60 px-3 pb-2 text-muted-foreground text-xs">
-							{label} is your only way to sign in. Add a password or passkey
-							first.
+						<p
+							className="max-w-60 px-3 pb-2 text-muted-foreground text-xs"
+							id={reasonId}
+						>
+							{keepReason(tile.id, label)}
 						</p>
 					</>
 				)}

@@ -81,6 +81,7 @@ export function DeviceCard({ device, index, onSignOut }: DeviceCardProps) {
 			{device.current ? null : (
 				<AlertDialog>
 					<AlertDialogTrigger
+						aria-label={`Sign out of ${device.label}, ${when}${place ? `, ${place}` : ""}`}
 						className={`${DESTRUCTIVE_PILL_CLASS} mt-3 self-start`}
 						type="button"
 					>
