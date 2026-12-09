@@ -2,7 +2,6 @@
 
 import { cn } from "@still/ui/lib/utils";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { motion, useReducedMotion } from "motion/react";
 
 import { SocialProviderIcon } from "@/components/auth/social-provider-icon";
@@ -125,22 +124,23 @@ export function SignInMethodTile({
 						Disconnect
 					</MenuItem>
 				) : (
-					<Tooltip>
-						<TooltipTrigger
-							aria-disabled="true"
+					<>
+						{/* Visible reason instead of a hover tooltip, so keyboard and touch patrons see it too. */}
+						<MenuItem
 							className={cn(
 								MENU_ROW_CLASS,
-								"cursor-not-allowed text-muted-foreground",
+								"cursor-not-allowed text-muted-foreground opacity-60",
 							)}
-							type="button"
+							disabled
+							value="disconnect"
 						>
 							Disconnect
-						</TooltipTrigger>
-						<TooltipContent className="z-[260] max-w-60 rounded-xl bg-foreground px-3 py-2 text-background text-xs">
+						</MenuItem>
+						<p className="max-w-60 px-3 pb-2 text-muted-foreground text-xs">
 							{label} is your only way to sign in. Add a password or passkey
 							first.
-						</TooltipContent>
-					</Tooltip>
+						</p>
+					</>
 				)}
 			</MenuContent>
 		</Menu>
