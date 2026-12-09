@@ -8,9 +8,11 @@ import { SocialProviderIcon } from "@/components/auth/social-provider-icon";
 import type { SignInMethodTile as Tile } from "@/lib/me-security-api";
 import { socialProviderLabel } from "@/lib/social-sign-in";
 
-const LINKED_DATE = new Intl.DateTimeFormat(undefined, {
+// English to match the surrounding copy; the browser locale gave "Connected 14 ago" in Italian.
+const LINKED_DATE = new Intl.DateTimeFormat("en", {
 	day: "numeric",
 	month: "short",
+	year: "numeric",
 });
 
 const TILE_CLASS =
