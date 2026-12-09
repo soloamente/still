@@ -1,0 +1,148 @@
+"use client";
+
+import { cn } from "@still/ui/lib/utils";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
+import { motion, useReducedMotion } from "motion/react";
+
+import { SocialProviderIcon } from "@/components/auth/social-provider-icon";
+import type { SignInMethodTile as Tile } from "@/lib/me-security-api";
+import { socialProviderLabel } from "@/lib/social-sign-in";
+
+const LINKED_DATE = new Intl.DateTimeFormat(undefined, {
+	day: "numeric",
+	month: "short",
+});
+
+const TILE_CLASS =
+	"flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.25rem] bg-background px-2 py-4 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-foreground/35 [@media(hover:hover)]:hover:bg-background/70";
+
+const MENU_CLASS =
+	"z-[250] min-w-48 rounded-2xl bg-popover p-1.5 text-popover-foreground transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none";
+
+const MENU_ROW_CLASS =
+	"flex w-full rounded-xl px-3 py-2 text-left text-sm outline-none";
+
+type SignInMethodTileProps = {
+	tile: Tile;
+	/** Play the just-linked animation once (from `?linked=<id>`). */
+	celebrate: boolean;
+	onConnect: (id: Tile["id"]) => void;
+	onDisconnect: (id: Tile["id"]) => void;
+};
+
+function ProviderMark({ tile, celebrate }: { tile: Tile; celebrate: boolean }) {
+	const reduceMotion = useReducedMotion();
+	const linked = tile.linkedAt !== null;
+	const animate = celebrate && !reduceMotion;
+	return (
+		<span className="relative flex size-10 items-center justify-center rounded-xl bg-card">
+			<motion.span
+				animate={
+					animate
+						? { filter: "grayscale(0)", opacity: 1, scale: [1, 1.12, 1] }
+						: undefined
+				}
+				className={cn("flex", !linked && "opacity-45 grayscale")}
+				initial={animate ? { filter: "grayscale(1)", opacity: 0.45 } : false}
+				transition={{ duration: 0.5, ease: "easeOut" }}
+			>
+				<SocialProviderIcon className="size-6" provider={tile.id} />
+			</motion.span>
+			{linked ? (
+				<motion.span
+					animate={{ scale: 1 }}
+					aria-hidden
+					className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-green-500 font-bold text-[10px] text-black"
+					initial={animate ? { scale: 0 } : false}
+					transition={{
+						delay: 0.35,
+						type: "spring",
+						stiffness: 500,
+						damping: 18,
+					}}
+				>
+					✓
+				</motion.span>
+			) : null}
+		</span>
+	);
+}
+
+/** One provider on the Security logo grid: connect when greyed, menu when linked. */
+export function SignInMethodTile({
+	tile,
+	celebrate,
+	onConnect,
+	onDisconnect,
+}: SignInMethodTileProps) {
+	const label = socialProviderLabel(tile.id);
+
+	if (!tile.linkedAt) {
+		return (
+			<button
+				aria-label={`Connect ${label}`}
+				className={TILE_CLASS}
+				onClick={() => onConnect(tile.id)}
+				type="button"
+			>
+				<ProviderMark celebrate={false} tile={tile} />
+				<span className="text-muted-foreground text-sm">{label}</span>
+			</button>
+		);
+	}
+
+	const linkedOn = LINKED_DATE.format(new Date(tile.linkedAt));
+	return (
+		<Menu>
+			<MenuTrigger
+				aria-label={`${label}, connected ${linkedOn}`}
+				className={TILE_CLASS}
+				type="button"
+			>
+				<ProviderMark celebrate={celebrate} tile={tile} />
+				<span className="font-semibold text-sm">{label}</span>
+			</MenuTrigger>
+			<MenuContent
+				align="center"
+				className={MENU_CLASS}
+				side="bottom"
+				sideOffset={6}
+			>
+				<p className="px-3 py-2 text-muted-foreground text-xs">
+					Connected {linkedOn}
+				</p>
+				{tile.canRemove ? (
+					<MenuItem
+						className={cn(
+							MENU_ROW_CLASS,
+							"cursor-pointer text-destructive data-highlighted:bg-destructive/10",
+						)}
+						destructive
+						onSelect={() => onDisconnect(tile.id)}
+						value="disconnect"
+					>
+						Disconnect
+					</MenuItem>
+				) : (
+					<Tooltip>
+						<TooltipTrigger
+							aria-disabled="true"
+							className={cn(
+								MENU_ROW_CLASS,
+								"cursor-not-allowed text-muted-foreground",
+							)}
+							type="button"
+						>
+							Disconnect
+						</TooltipTrigger>
+						<TooltipContent className="z-[260] max-w-60 rounded-xl bg-foreground px-3 py-2 text-background text-xs">
+							{label} is your only way to sign in. Add a password or passkey
+							first.
+						</TooltipContent>
+					</Tooltip>
+				)}
+			</MenuContent>
+		</Menu>
+	);
+}
