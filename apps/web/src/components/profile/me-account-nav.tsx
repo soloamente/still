@@ -3,6 +3,7 @@
 import IconBell from "@still/ui/icons/bell";
 import IconCinema from "@still/ui/icons/cinema";
 import IconGear from "@still/ui/icons/gear";
+import IconLockFill from "@still/ui/icons/lock-fill";
 import IconPeople from "@still/ui/icons/people";
 import IconSlider from "@still/ui/icons/slider";
 import IconTicket from "@still/ui/icons/ticket";
@@ -31,6 +32,7 @@ const ME_ACCOUNT_NAV_ICONS = {
 	"/me/settings/notifications": IconBell,
 	"/me/settings/catalogue": IconCinema,
 	"/me/settings/appearance": IconSlider,
+	"/me/settings/security": IconLockFill,
 	"/me/settings/subscription": IconTicket,
 	"/me/settings/data": Download,
 	"/me/settings/experience": IconGear,
