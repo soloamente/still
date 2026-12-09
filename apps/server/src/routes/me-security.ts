@@ -7,6 +7,8 @@ import { and, count, eq, gt, ne } from "drizzle-orm";
 import { Elysia } from "elysia";
 
 import { freshContext } from "../context";
+import { disconnectSteamForUser } from "../lib/game-steam-sync-db";
+import { hit } from "../lib/rate-limit";
 import { type DeviceKind, describeDevice } from "../lib/session-device";
 import {
 	type SignInMethodsSummary,
@@ -22,7 +24,7 @@ type SessionRow = {
 	updatedAt: Date;
 };
 
-/** Data access for the Security tab — injectable so route tests skip Neon. */
+/** Data access for the Security tab â€” injectable so route tests skip Neon. */
 export type MeSecurityStore = {
 	listSessions: (userId: string) => Promise<SessionRow[]>;
 	listAccounts: (
@@ -105,13 +107,7 @@ export const neonMeSecurityStore: MeSecurityStore = {
 			.returning({ id: session.id });
 		return rows.length;
 	},
-	deleteSteamLink: async (userId) => {
-		const rows = await db
-			.delete(patronSteamConnection)
-			.where(eq(patronSteamConnection.userId, userId))
-			.returning({ userId: patronSteamConnection.userId });
-		return rows.length > 0;
-	},
+	deleteSteamLink: (userId) => disconnectSteamForUser(userId),
 };
 
 type AuthState = {
@@ -119,7 +115,17 @@ type AuthState = {
 	session: { id: string } | null;
 };
 
+type RateLimitHit = (
+	key: string,
+	opts: { limit: number; windowMs: number },
+) => { ok: boolean; remaining: number; resetAt: number };
+
+const ACTION_RATE_LIMIT = { limit: 10, windowMs: 60_000 };
+const RATE_LIMIT_MESSAGE = "Too many requests. Try again in a minute.";
+
 interface MeSecurityRouteOptions {
+	/** Test seam — production uses the shared in-process limiter. */
+	rateLimitHit?: RateLimitHit;
 	deriveAuth?: () => AuthState;
 	store?: MeSecurityStore;
 	configuredProviders?: () => SignInProviderId[];
@@ -163,13 +169,16 @@ async function loadMethods(
 	});
 }
 
-/** Settings → Security: devices, sign-in methods, device sign-out, Steam disconnect. */
+/** Settings â†’ Security: devices, sign-in methods, device sign-out, Steam disconnect. */
 export function buildMeSecurityRoute(
 	options: MeSecurityRouteOptions = {},
 ): Elysia {
 	const store = options.store ?? neonMeSecurityStore;
 	const configuredProviders =
 		options.configuredProviders ?? enabledSignInProviders;
+	const checkLimit = options.rateLimitHit ?? hit;
+	const limited = (userId: string) =>
+		!checkLimit(`me-security:${userId}`, ACTION_RATE_LIMIT).ok;
 	const base = new Elysia({ prefix: "/api/me/security", tags: ["me"] });
 	const deriveAuth = options.deriveAuth;
 	const withAuth = (deriveAuth
@@ -197,6 +206,7 @@ export function buildMeSecurityRoute(
 				status,
 			} = ctx as typeof ctx & AuthState & { params: { id: string } };
 			if (!user || !current) return status(401, "Sign in");
+			if (limited(user.id)) return status(429, RATE_LIMIT_MESSAGE);
 			if (params.id === current.id) {
 				return status(400, "Use Log out to sign out of this device");
 			}
@@ -207,12 +217,17 @@ export function buildMeSecurityRoute(
 		.delete("/devices", async (ctx) => {
 			const { user, session: current, status } = ctx as typeof ctx & AuthState;
 			if (!user || !current) return status(401, "Sign in");
+			if (limited(user.id)) return status(429, RATE_LIMIT_MESSAGE);
 			const signedOut = await store.deleteOtherSessions(user.id, current.id);
 			return { ok: true as const, signedOut };
 		})
 		.delete("/steam", async (ctx) => {
-			const { user, status } = ctx as typeof ctx & AuthState;
-			if (!user) return status(401, "Sign in");
+			const { user, session: current, status } = ctx as typeof ctx & AuthState;
+			if (!user || !current) return status(401, "Sign in");
+			if (limited(user.id)) return status(429, RATE_LIMIT_MESSAGE);
+			// Accepted race: this last-method check and the delete below aren't atomic
+			// on Neon http (no transactions). It only matters if the patron removes
+			// another sign-in method at the very same moment.
 			const methods = await loadMethods(store, user.id, configuredProviders());
 			const steam = methods.providers.find((p) => p.id === "steam");
 			if (!steam?.linkedAt) return status(404, "Steam isn't connected");

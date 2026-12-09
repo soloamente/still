@@ -196,3 +196,24 @@ export async function runSteamSyncForPatron(input: {
 		.where(eq(patronSteamConnection.userId, input.userId));
 	return summary;
 }
+
+/**
+ * Removes a patron's Steam link and the Steam data synced from it (library +
+ * wishlist-seen markers). Diary logs and reviews stay. Neon http has no
+ * transactions, so deletes run in order with the connection last: a partial
+ * failure leaves the link in place and the disconnect can be retried.
+ * Returns whether a connection row was deleted.
+ */
+export async function disconnectSteamForUser(userId: string): Promise<boolean> {
+	await db
+		.delete(patronSteamLibrary)
+		.where(eq(patronSteamLibrary.userId, userId));
+	await db
+		.delete(patronSteamWishlistSeen)
+		.where(eq(patronSteamWishlistSeen.userId, userId));
+	const rows = await db
+		.delete(patronSteamConnection)
+		.where(eq(patronSteamConnection.userId, userId))
+		.returning({ userId: patronSteamConnection.userId });
+	return rows.length > 0;
+}

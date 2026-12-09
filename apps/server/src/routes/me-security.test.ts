@@ -44,13 +44,24 @@ function makeStore(overrides: Partial<MeSecurityStore> = {}): MeSecurityStore {
 	};
 }
 
-function makeApp(store: MeSecurityStore, signedIn = true) {
+const allowAll = () => ({ ok: true, remaining: 9, resetAt: 0 });
+
+function makeApp(
+	store: MeSecurityStore,
+	signedIn = true,
+	rateLimitHit: (key: string) => {
+		ok: boolean;
+		remaining: number;
+		resetAt: number;
+	} = allowAll,
+) {
 	return buildMeSecurityRoute({
 		deriveAuth: () =>
 			signedIn
 				? { user: ME, session: { id: CURRENT_SESSION } }
 				: { user: null, session: null },
 		store,
+		rateLimitHit,
 		configuredProviders: () => ["google", "steam"],
 	});
 }
@@ -179,5 +190,52 @@ describe("DELETE /api/me/security/steam", () => {
 		);
 		expect(res.status).toBe(200);
 		expect(removedFor).toBe(ME.id);
+	});
+});
+
+describe("rate limiting", () => {
+	test("429 without touching the store when the limiter says no", async () => {
+		const calls: string[] = [];
+		const store = makeStore({
+			deleteSession: async () => {
+				calls.push("session");
+				return true;
+			},
+			deleteOtherSessions: async () => {
+				calls.push("others");
+				return 0;
+			},
+			deleteSteamLink: async () => {
+				calls.push("steam");
+				return true;
+			},
+			steamLinkedAt: async () => now,
+		});
+		const keys: string[] = [];
+		const app = makeApp(store, true, (key) => {
+			keys.push(key);
+			return { ok: false, remaining: 0, resetAt: 0 };
+		});
+		for (const path of [
+			"/api/me/security/devices/ses_other",
+			"/api/me/security/devices",
+			"/api/me/security/steam",
+		]) {
+			const res = await app.handle(req("DELETE", path));
+			expect(res.status).toBe(429);
+		}
+		expect(calls).toEqual([]);
+		expect(keys).toEqual([
+			`me-security:${ME.id}`,
+			`me-security:${ME.id}`,
+			`me-security:${ME.id}`,
+		]);
+	});
+
+	test("401 when signed out on Steam disconnect", async () => {
+		const res = await makeApp(makeStore(), false).handle(
+			req("DELETE", "/api/me/security/steam"),
+		);
+		expect(res.status).toBe(401);
 	});
 });
