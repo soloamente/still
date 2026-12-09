@@ -25,6 +25,7 @@ import { listsRoute } from "../routes/lists";
 import { logsRoute } from "../routes/logs";
 import { meDataRoute } from "../routes/me-data";
 import { meDiscordRoute } from "../routes/me-discord";
+import { meSecurityRoute } from "../routes/me-security";
 import { membersRoute } from "../routes/members";
 import { monthRecapRoute } from "../routes/month-recap";
 import { moviesRoute } from "../routes/movies";
@@ -154,6 +155,7 @@ export const app = new Elysia({ aot: false })
 	.use(importRoute)
 	.use(meDataRoute)
 	.use(meDiscordRoute)
+	.use(meSecurityRoute)
 	.use(companionRoute)
 	.use(followsRoute)
 	.use(feedRoute)
