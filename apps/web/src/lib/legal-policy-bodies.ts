@@ -53,7 +53,7 @@ export const LEGAL_POLICY_SECTIONS: Record<
 				paragraphs: [
 					"Account details. Email, display name, handle, and how you sign in. If you use a password, we store a hash. If you connect Discord, Apple, or another provider, we receive the basic profile they send. We never see those providers’ passwords.",
 					`Your activity on ${name}. Diary logs, ratings, reviews (including optional voice notes), lists, watchlist, follows, quotes you save or submit, showcase picks, and similar taste activity.`,
-					"Security signals. Session cookies, tokens, and rough device or browser signals. We use these to keep accounts safe, limit abuse, and keep the service online. Presence and Discord activity only run when you turn them on.",
+					"Security signals. Session cookies, tokens, and rough device or browser signals, including the approximate city and country each sign-in comes from so you can recognise your devices in Settings → Security. We use these to keep accounts safe, limit abuse, and keep the service online. The location is stored with that sign-in and removed when you sign that device out. Presence and Discord activity only run when you turn them on.",
 					"Payments. Paid plans go through Polar, who act as merchant of record. Card details go to Polar, not into our database. We keep subscription status and the IDs we need to unlock plan features and help with billing problems.",
 					"Messages you send us. If you email our contact address, we keep the message so we can reply.",
 				],
