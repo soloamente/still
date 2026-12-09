@@ -1,3 +1,8 @@
+/*
+ * UI SDK cascade layer: must come before Tailwind (imported by globals.css) and
+ * resolves from the web app's node_modules, like the Zoah styles below.
+ */
+@import "@ui-sdk/core/layer.css";
 /* Workspace package CSS aliases are not expanded before Tailwind in Turbopack dev — use a relative path. */
 @import "../../../packages/ui/src/styles/globals.css";
 
