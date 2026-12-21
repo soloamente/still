@@ -269,7 +269,10 @@ async function getIgdbAccessToken(): Promise<string | null> {
 	}
 }
 
-async function postIgdb(path: string, body: string): Promise<unknown | null> {
+export async function postIgdb(
+	path: string,
+	body: string,
+): Promise<unknown | null> {
 	try {
 		const token = await getIgdbAccessToken();
 		if (!token) return null;

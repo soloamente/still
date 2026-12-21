@@ -10,6 +10,7 @@ import { authProvidersRoute } from "../routes/auth-providers";
 import { achievementsRoute, badgesRoute } from "../routes/badges";
 import { challengesRoute } from "../routes/challenges";
 import { chatRoute } from "../routes/chat";
+import { closeUpRoute } from "../routes/close-up";
 import { commentsRoute } from "../routes/comments";
 import { companionRoute } from "../routes/companion";
 import { devotedRequestRoute } from "../routes/devoted-request";
@@ -170,6 +171,7 @@ export const app = new Elysia({ aot: false })
 	.use(newsRoute)
 	.use(journalRoute)
 	.use(chatRoute)
+	.use(closeUpRoute)
 	.use(notificationsRoute)
 	.use(realtimePresenceRoute)
 	.use(realtimeConnectRoute)
