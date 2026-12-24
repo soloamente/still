@@ -214,20 +214,18 @@ export const polarWebhookRoute = new Elysia({
 	tags: ["polar"],
 }).post(
 	"/",
-	async ({ request, set }) => {
+	async ({ body, request, set }) => {
 		const secret = env.POLAR_WEBHOOK_SECRET;
 		if (!secret) {
 			set.status = 503;
 			return { error: "Polar webhook secret is not configured" };
 		}
 
-		// Signature verification requires the raw request body string.
-		const rawBody = await request.text();
-
 		let event: PolarWebhookEvent;
 		try {
 			event = readPolarWebhookEvent({
-				body: rawBody,
+				// The signature covers the exact text Polar sent.
+				body: typeof body === "string" ? body : "",
 				headers: request.headers,
 				secret,
 			});
@@ -245,7 +243,8 @@ export const polarWebhookRoute = new Elysia({
 		return { ok: true };
 	},
 	{
-		// Elysia auto-parse consumes the body stream; Polar needs the raw payload.
-		parse: "none",
+		// Keeps the raw text. Not "none": with `aot: false` Elysia ignores it and
+		// has already read the body by the time the route runs.
+		parse: "text",
 	},
 );

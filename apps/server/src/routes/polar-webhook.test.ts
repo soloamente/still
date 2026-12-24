@@ -31,7 +31,8 @@ function call(event: unknown, signingSecret = SECRET) {
 		.update(`msg_test.${timestamp}.${body}`)
 		.digest("base64");
 
-	return new Elysia().use(polarWebhookRoute).handle(
+	// Same mode as the live app, which reads the body before the route does.
+	return new Elysia({ aot: false }).use(polarWebhookRoute).handle(
 		new Request("http://localhost/api/polar/webhook", {
 			method: "POST",
 			headers: {
