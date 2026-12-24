@@ -135,6 +135,19 @@ describe("postCompanionNowWatching", () => {
 		});
 	});
 
+	test("reads the matched title's poster", async () => {
+		const posterUrl = "https://image.tmdb.org/t/p/w342/blade.jpg";
+		const result = await postCompanionNowWatching({
+			origin: "http://127.0.0.1:3001",
+			store: memoryCompanionTokenStore("device-token"),
+			media: MEDIA,
+			paused: false,
+			fetchImpl: async () =>
+				new Response(JSON.stringify({ watching: { posterUrl } })),
+		});
+		expect(result.posterUrl).toBe(posterUrl);
+	});
+
 	test("skips the request when the extension is not paired", async () => {
 		const store = memoryCompanionTokenStore();
 		let called = false;

@@ -39,14 +39,19 @@ export const DISCORD_PRESENCE_BRAND = "Sense";
 /**
  * Play and pause marks on the small image.
  * PNGs live in assets/ (inset glyph, not a full-bleed emoji). Discord's media
- * proxy cannot load localhost, so these are the public copies of those files.
+ * proxy cannot load localhost or files.catbox.moe, so the website serves copies
+ * from apps/web/public/companion/discord.
  */
-export const DISCORD_PLAY_IMAGE = "https://files.catbox.moe/yjkwtv.png";
-export const DISCORD_PAUSE_IMAGE = "https://files.catbox.moe/bwuol4.png";
+export const DISCORD_PLAY_IMAGE =
+	"https://sense.fans/companion/discord/play.png";
+export const DISCORD_PAUSE_IMAGE =
+	"https://sense.fans/companion/discord/pause.png";
 /** Same compass as the Exploring toast. Public copy of assets/discord-explore.png. */
-export const DISCORD_EXPLORE_IMAGE = "https://files.catbox.moe/e28hpt.png";
+export const DISCORD_EXPLORE_IMAGE =
+	"https://sense.fans/companion/discord/explore.png";
 /** Same info mark as the Viewing toast. Public copy of assets/discord-info.png. */
-export const DISCORD_INFO_IMAGE = "https://files.catbox.moe/mo87jp.png";
+export const DISCORD_INFO_IMAGE =
+	"https://sense.fans/companion/discord/info.png";
 
 /** While paused, rewrite the bar about once a second so it stays on the pause point. */
 export const DISCORD_PAUSE_TIMESTAMP_DRIFT_MS = 800;

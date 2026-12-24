@@ -1,3 +1,5 @@
+import { isCompanionServiceLogoUrl } from "./service-platform-brand";
+
 function artworkArea(image: { w?: number; h?: number }): number {
 	const width = typeof image.w === "number" ? image.w : 0;
 	const height = typeof image.h === "number" ? image.h : 0;
@@ -89,4 +91,17 @@ export function upgradeArtworkUrl(
 	}
 
 	return value;
+}
+
+/**
+ * Some players (Prime Video) only give artwork as in-page data Discord cannot
+ * load, which leaves the service logo. The poster Sense matched is better.
+ */
+export function withMatchedPoster(
+	image: string | null,
+	posterUrl: string | null,
+): string | null {
+	if (!posterUrl) return image;
+	if (image && !isCompanionServiceLogoUrl(image)) return image;
+	return posterUrl;
 }

@@ -30,7 +30,10 @@ import {
 	SENSE_COMPANION_WATCH_PORT,
 	type SenseMedia,
 } from "../src/presence/activity-log";
-import { upgradeArtworkUrl } from "../src/presence/artwork-url";
+import {
+	upgradeArtworkUrl,
+	withMatchedPoster,
+} from "../src/presence/artwork-url";
 import { buildCompanionAutologErrorNotice } from "../src/presence/autolog-error-handler";
 import {
 	type CompanionAutoLogReport,
@@ -101,6 +104,8 @@ export default defineBackground(() => {
 	let lastWatchKey: string | null = null;
 	/** Kept across throttled ticks so the Sense title button does not blink off. */
 	let cachedTitleUrl: string | null = null;
+	/** Kept across throttled ticks so the cover does not fall back to the logo. */
+	let cachedPosterUrl: string | null = null;
 	/** Same title key as `lastWatchKey` — survives heartbeat throttling. */
 	let cachedAutoLog: CompanionAutoLogReport | null = null;
 	let cachedAutoLogKey: string | null = null;
@@ -556,7 +561,22 @@ export default defineBackground(() => {
 						})
 					);
 				}
-				postDiscordHostMessage(withTitle);
+				const withCover =
+					withTitle.type === "sense-companion:activity" &&
+					withTitle.senseMedia != null &&
+					discordLayout.cover !== "none"
+						? {
+								...withTitle,
+								activity: {
+									...withTitle.activity,
+									largeImageKey: withMatchedPoster(
+										withTitle.activity.largeImageKey ?? null,
+										upgradeArtworkUrl(saved.posterUrl),
+									),
+								},
+							}
+						: withTitle;
+				postDiscordHostMessage(withCover);
 				discordTabId =
 					typeof tabId === "number" &&
 					message.type === "sense-companion:activity"
@@ -611,6 +631,7 @@ export default defineBackground(() => {
 				status: "skipped",
 				logged: null,
 				titleUrl: null,
+				posterUrl: null,
 				autoLog: null,
 			};
 		}
@@ -646,6 +667,7 @@ export default defineBackground(() => {
 				status: "sent",
 				logged: null,
 				titleUrl: cachedTitleUrl,
+				posterUrl: cachedPosterUrl,
 				autoLog: nextKey === cachedAutoLogKey ? cachedAutoLog : null,
 			};
 		}
@@ -660,6 +682,7 @@ export default defineBackground(() => {
 			lastWatchAt = now;
 			lastWatchKey = nextKey;
 			cachedTitleUrl = clear ? null : saved.titleUrl;
+			cachedPosterUrl = clear ? null : saved.posterUrl;
 			if (clear) {
 				cachedAutoLog = null;
 				cachedAutoLogKey = null;

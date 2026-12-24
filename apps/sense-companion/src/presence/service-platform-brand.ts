@@ -2,20 +2,20 @@
 export const DISCORD_TRACKING_WITH_SENSE = "Tracking with Sense";
 
 /**
- * Discord's image proxy cannot fetch Wikimedia, and it crops the artwork to a
- * square. These are public copies of assets/logos, with the mark inset so the
- * word is not cut off.
+ * Discord's image proxy cannot fetch Wikimedia or files.catbox.moe, and it crops
+ * the artwork to a square. The website serves these copies of assets/logos from
+ * apps/web/public/companion/discord, with the mark inset so the word is not cut off.
  */
 const SERVICE_LOGOS: Record<string, string> = {
-	netflix: "https://files.catbox.moe/gsj0xg.png",
-	"disney+": "https://files.catbox.moe/afytic.png",
-	disney: "https://files.catbox.moe/afytic.png",
-	"prime video": "https://files.catbox.moe/4fb97j.png",
-	prime: "https://files.catbox.moe/4fb97j.png",
-	"apple tv+": "https://files.catbox.moe/a0hlv0.png",
-	apple: "https://files.catbox.moe/a0hlv0.png",
-	"hbo max": "https://files.catbox.moe/lli45s.png",
-	max: "https://files.catbox.moe/lli45s.png",
+	netflix: "https://sense.fans/companion/discord/netflix.png",
+	"disney+": "https://sense.fans/companion/discord/disney.png",
+	disney: "https://sense.fans/companion/discord/disney.png",
+	"prime video": "https://sense.fans/companion/discord/prime.png",
+	prime: "https://sense.fans/companion/discord/prime.png",
+	"apple tv+": "https://sense.fans/companion/discord/apple.png",
+	apple: "https://sense.fans/companion/discord/apple.png",
+	"hbo max": "https://sense.fans/companion/discord/max.png",
+	max: "https://sense.fans/companion/discord/max.png",
 };
 
 function normalizeServiceKey(service: string): string {

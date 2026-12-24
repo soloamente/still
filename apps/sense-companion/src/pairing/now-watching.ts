@@ -81,11 +81,19 @@ export async function postCompanionNowWatching(input: {
 	status: "sent" | "skipped" | "unauthorized" | "unreachable";
 	logged: CompanionLoggedNotice | null;
 	titleUrl: string | null;
+	/** Poster of the title Sense matched. */
+	posterUrl: string | null;
 	autoLog: CompanionAutoLogReport | null;
 }> {
 	const token = await input.store.get();
 	if (!token) {
-		return { status: "skipped", logged: null, titleUrl: null, autoLog: null };
+		return {
+			status: "skipped",
+			logged: null,
+			titleUrl: null,
+			posterUrl: null,
+			autoLog: null,
+		};
 	}
 	const fetchImpl = input.fetchImpl ?? fetch;
 	const body = input.clear
@@ -120,6 +128,7 @@ export async function postCompanionNowWatching(input: {
 					status: "unauthorized",
 					logged: null,
 					titleUrl: null,
+					posterUrl: null,
 					autoLog: null,
 				};
 			}
@@ -127,11 +136,13 @@ export async function postCompanionNowWatching(input: {
 				status: "unreachable",
 				logged: null,
 				titleUrl: null,
+				posterUrl: null,
 				autoLog: null,
 			};
 		}
 		let logged: CompanionLoggedNotice | null = null;
 		let titleUrl: string | null = null;
+		let posterUrl: string | null = null;
 		let autoLog: CompanionAutoLogReport | null = null;
 		try {
 			const payload = (await response.json()) as unknown;
@@ -140,6 +151,7 @@ export async function postCompanionNowWatching(input: {
 				...readLoggedFields(payload),
 			});
 			titleUrl = readTitleUrl(payload);
+			posterUrl = readPosterUrl(payload);
 			if (typeof payload === "object" && payload !== null) {
 				autoLog = readCompanionAutoLogReport(
 					(payload as { autoLog?: unknown }).autoLog,
@@ -148,13 +160,14 @@ export async function postCompanionNowWatching(input: {
 		} catch (error) {
 			console.error("Sense Companion log notice failed", error);
 		}
-		return { status: "sent", logged, titleUrl, autoLog };
+		return { status: "sent", logged, titleUrl, posterUrl, autoLog };
 	} catch (error) {
 		console.error("Sense Companion heartbeat failed", error);
 		return {
 			status: "unreachable",
 			logged: null,
 			titleUrl: null,
+			posterUrl: null,
 			autoLog: null,
 		};
 	}
@@ -167,6 +180,16 @@ function readTitleUrl(body: unknown): string | null {
 		return null;
 	}
 	return titleUrl;
+}
+
+function readPosterUrl(body: unknown): string | null {
+	if (typeof body !== "object" || body === null) return null;
+	const watching = (body as { watching?: unknown }).watching;
+	if (typeof watching !== "object" || watching === null) return null;
+	const posterUrl = (watching as { posterUrl?: unknown }).posterUrl;
+	return typeof posterUrl === "string" && posterUrl.startsWith("https://")
+		? posterUrl
+		: null;
 }
 
 /** The API nests the diary row under `logged`. The toast reader wants those fields flat. */

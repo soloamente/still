@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { largestArtworkUrl, upgradeArtworkUrl } from "./artwork-url";
+import {
+	largestArtworkUrl,
+	upgradeArtworkUrl,
+	withMatchedPoster,
+} from "./artwork-url";
+import { companionServiceLogoUrl } from "./service-platform-brand";
 
 describe("largestArtworkUrl", () => {
 	test("uses the biggest poster Discord can fetch, not a huge webp", () => {
@@ -54,5 +59,24 @@ describe("upgradeArtworkUrl", () => {
 		expect(
 			upgradeArtworkUrl("https://image.tmdb.org/t/p/w200/poster.jpg"),
 		).toBe("https://image.tmdb.org/t/p/w780/poster.jpg");
+	});
+});
+
+describe("withMatchedPoster", () => {
+	const POSTER = "https://image.tmdb.org/t/p/w780/blade.jpg";
+	const LOGO = companionServiceLogoUrl("Prime Video");
+
+	test("puts the matched poster where only the service logo was left", () => {
+		expect(withMatchedPoster(LOGO, POSTER)).toBe(POSTER);
+		expect(withMatchedPoster(null, POSTER)).toBe(POSTER);
+	});
+
+	test("keeps the artwork the site gave", () => {
+		const site = "https://example.com/cover.jpg";
+		expect(withMatchedPoster(site, POSTER)).toBe(site);
+	});
+
+	test("keeps the logo when Sense has no poster", () => {
+		expect(withMatchedPoster(LOGO, null)).toBe(LOGO);
 	});
 });
