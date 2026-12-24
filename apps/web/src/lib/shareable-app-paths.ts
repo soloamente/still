@@ -8,6 +8,9 @@ const SHAREABLE_APP_PREFIXES = [
 	"/tv/",
 	"/profile/",
 	"/people/",
+	"/music/albums/",
+	"/music/songs/",
+	"/music/artists/",
 ] as const;
 
 /** True when an unsigned visitor (or social crawler) may view this `(app)` path. */

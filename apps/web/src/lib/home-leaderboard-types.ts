@@ -17,6 +17,8 @@ export type LeaderboardEntry = {
 	planTier: PlanTierId;
 	staffRole: StaffRole | null;
 	count: number;
+	/** Newest distinct posters behind the count, newest first. */
+	posterPaths?: string[];
 };
 
 export type LeaderboardPayload = {

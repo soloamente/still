@@ -6,7 +6,12 @@ import Link from "next/link";
 import type { DiaryLogRow } from "@/components/diary/diary-entry";
 import { StarRating } from "@/components/rating/star-rating";
 import { formatDate } from "@/lib/format";
-import { isTmdbCdnUrl, tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
 
 /** Build a TMDb `w342` poster URL from a path fragment or full URL (same contract as `MoviePoster`). */
 function tmdbPosterSrc(path: string | null): string | null {
@@ -38,12 +43,13 @@ export function DiaryStillTile({ row }: { row: DiaryLogRow }) {
 			<div className="relative aspect-[2/3] overflow-hidden rounded-md border border-border bg-card shadow-sm transition-transform duration-[var(--aker-duration-fast)] ease-[var(--aker-ease)] group-hover:-translate-y-0.5 group-hover:border-desert-orange/35">
 				{src ? (
 					<Image
-						src={src}
+						src={tmdbCorsSrc(src)}
 						alt=""
 						fill
 						sizes="(max-width:640px) 45vw, (max-width:1024px) 30vw, 200px"
 						className="object-cover"
 						unoptimized={isTmdbCdnUrl(src)}
+						crossOrigin={tmdbCrossOrigin(src)}
 					/>
 				) : (
 					<div className="grid size-full place-items-center text-muted-foreground">

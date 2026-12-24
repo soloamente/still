@@ -96,7 +96,7 @@ export function HomeJournalRail({ posts }: { posts: JournalListItem[] }) {
 				<div
 					ref={scrollRef}
 					className="scrollbar-none overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-					data-lenis-prevent-wheel
+					data-lenis-prevent-horizontal
 				>
 					<div className="flex min-w-full justify-center">
 						<ul className="flex w-max items-stretch gap-3">

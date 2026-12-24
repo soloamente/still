@@ -3,7 +3,10 @@
 import { cn } from "@still/ui/lib/utils";
 import type { ReactNode } from "react";
 
-import { posterSampledScrimStyle } from "@/lib/search-dialog-people-portrait-scrim";
+import {
+	posterSampledScrimStyle,
+	posterTwoLineScrimStyle,
+} from "@/lib/search-dialog-people-portrait-scrim";
 import { useSearchDialogPeoplePortraitScrimColor } from "@/lib/use-search-dialog-people-portrait-scrim-color";
 
 /**
@@ -17,12 +20,15 @@ export function PosterSampledScrim({
 	hideOnHover = true,
 	/** Default centered (catalogue); left + bottom for rails with two-line episode labels. */
 	contentAlign = "center",
+	/** The caption has a second line, which needs a deeper fade. */
+	isTwoLine = false,
 	className,
 }: {
 	posterUrl: string | null;
 	children: ReactNode;
 	hideOnHover?: boolean;
 	contentAlign?: "center" | "start";
+	isTwoLine?: boolean;
 	className?: string;
 }) {
 	const color = useSearchDialogPeoplePortraitScrimColor(posterUrl);
@@ -38,7 +44,11 @@ export function PosterSampledScrim({
 				hideOnHover &&
 					"opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0",
 			)}
-			style={posterSampledScrimStyle(color)}
+			style={
+				isTwoLine
+					? posterTwoLineScrimStyle(color)
+					: posterSampledScrimStyle(color)
+			}
 		>
 			{children}
 		</div>

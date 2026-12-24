@@ -19,6 +19,7 @@ function PopoverContent({
 	side = "bottom",
 	sideOffset = 8,
 	positionMethod,
+	portalContainer,
 	initialFocus = false,
 	children,
 	...props
@@ -27,11 +28,13 @@ function PopoverContent({
 		PopoverPrimitive.Positioner.Props,
 		"align" | "side" | "sideOffset" | "positionMethod"
 	> & {
+		/** Defaults to `body`. Pass one when the trigger is in a top-layer dialog. */
+		portalContainer?: HTMLElement | null;
 		initialFocus?: PopoverPrimitive.Popup.Props["initialFocus"];
 		positionerClassName?: string;
 	}) {
 	return (
-		<PopoverPrimitive.Portal>
+		<PopoverPrimitive.Portal container={portalContainer ?? undefined}>
 			<PopoverPrimitive.Positioner
 				className={cn("isolate z-50 outline-none", positionerClassName)}
 				align={align}
@@ -64,6 +67,7 @@ function PopoverAnchoredContent({
 	side = "top",
 	sideOffset = 8,
 	positionMethod,
+	portalContainer,
 	initialFocus = false,
 	children,
 	...props
@@ -72,6 +76,8 @@ function PopoverAnchoredContent({
 		PopoverPrimitive.Positioner.Props,
 		"align" | "side" | "sideOffset" | "positionMethod"
 	> & {
+		/** Defaults to `body`. Pass the dialog when it traps focus or clicks. */
+		portalContainer?: HTMLElement | null;
 		anchor: { x: number; y: number; height?: number } | null;
 		initialFocus?: PopoverPrimitive.Popup.Props["initialFocus"];
 		positionerClassName?: string;
@@ -89,7 +95,7 @@ function PopoverAnchoredContent({
 	if (!anchor) return null;
 
 	return (
-		<PopoverPrimitive.Portal>
+		<PopoverPrimitive.Portal container={portalContainer ?? undefined}>
 			<PopoverPrimitive.Positioner
 				className={cn("isolate z-50 outline-none", positionerClassName)}
 				anchor={virtualAnchor}

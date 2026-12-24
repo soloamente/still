@@ -15,27 +15,20 @@ import {
 import IconBell from "@still/ui/icons/bell";
 import IconBellFilled from "@still/ui/icons/bell-filled";
 import { cn } from "@still/ui/lib/utils";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-
 import { accountMenuContentClassName } from "@/components/app/app-user-account-menu";
-import {
-	type NotificationPreviewRow,
-	NotificationsDropdownPanel,
-} from "@/components/notifications/notifications-dropdown-panel";
-import { useNotificationsInbox } from "@/components/notifications/notifications-inbox-provider";
+import { IconDepthHover } from "@/components/home/icon-depth-hover";
+import { NotificationsDropdownPanel } from "@/components/notifications/notifications-dropdown-panel";
+import { useNotificationsPanel } from "@/components/notifications/use-notifications-panel";
 import {
 	BELL_RING_ORIGIN_CLASS,
 	ringBellElement,
 } from "@/lib/bell-ring-animation";
-import { notificationPayloadHref } from "@/lib/notification-href";
-import type { NotificationsInboxFilter } from "@/lib/notifications-inbox-filter";
 
 /** Matches {@link HOME_STICKY_HEADER_ICON_CLASS} in `home-sticky-chrome.tsx`. */
 const LOBBY_ICON_CLASS = "size-5 shrink-0";
 
-/** Shared notifications dropdown — lobby bell, detail top bars, and compact triggers. */
+/** Notifications popup for the header bell; phones use `MobileInboxSheet`. */
 export function NotificationsBellMenu({
 	authenticated,
 	variant = "lobby",
@@ -47,9 +40,10 @@ export function NotificationsBellMenu({
 	tooltip?: string;
 	showTooltip?: boolean;
 }) {
-	const router = useRouter();
-	const { rows, unreadCount, loading, refresh, markOneRead, markAllRead } =
-		useNotificationsInbox();
+	const menuActionsRef = useRef<DropdownMenuActions | null>(null);
+	const { panelProps, refresh, unreadCount } = useNotificationsPanel(() =>
+		menuActionsRef.current?.close(),
+	);
 	// Inbox unread hydrates client-side — gate chrome so SSR matches first paint.
 	const [unreadChromeReady, setUnreadChromeReady] = useState(false);
 	useEffect(() => {
@@ -57,8 +51,6 @@ export function NotificationsBellMenu({
 	}, []);
 	const hasUnread = unreadChromeReady && unreadCount > 0;
 	const [menuOpen, setMenuOpen] = useState(false);
-	const [filter, setFilter] = useState<NotificationsInboxFilter>("unread");
-	const menuActionsRef = useRef<DropdownMenuActions | null>(null);
 	const bellIconRef = useRef<HTMLSpanElement>(null);
 
 	function handleMenuOpenChange(next: boolean) {
@@ -66,31 +58,8 @@ export function NotificationsBellMenu({
 		if (next) {
 			// Only opening rings — closing the menu is not an event to celebrate.
 			ringBellElement(bellIconRef.current);
-			if (authenticated) void refresh();
+			if (authenticated) refresh();
 		}
-	}
-
-	function handleRowActivate(row: NotificationPreviewRow) {
-		if (row.kind === "taste.challenge") return;
-		void markOneRead(row);
-		const href = notificationPayloadHref(row.payload);
-		if (href) {
-			menuActionsRef.current?.close();
-			router.push(href);
-		}
-	}
-
-	function handleTasteChallengeAccept(row: NotificationPreviewRow) {
-		void markOneRead(row);
-		const href = notificationPayloadHref(row.payload);
-		menuActionsRef.current?.close();
-		if (href) router.push(href);
-	}
-
-	function handleTasteChallengeDecline(row: NotificationPreviewRow) {
-		void markOneRead(row);
-		menuActionsRef.current?.close();
-		toast.message("Challenge dismissed");
 	}
 
 	// Base UI `render` must receive a direct <Button /> template — not a wrapper component.
@@ -116,11 +85,13 @@ export function NotificationsBellMenu({
 								BELL_RING_ORIGIN_CLASS,
 							)}
 						>
-							{hasUnread ? (
-								<IconBellFilled aria-hidden className={LOBBY_ICON_CLASS} />
-							) : (
-								<IconBell aria-hidden className={LOBBY_ICON_CLASS} />
-							)}
+							<IconDepthHover motion="swing">
+								{hasUnread ? (
+									<IconBellFilled aria-hidden className={LOBBY_ICON_CLASS} />
+								) : (
+									<IconBell aria-hidden className={LOBBY_ICON_CLASS} />
+								)}
+							</IconDepthHover>
 							{hasUnread ? (
 								<span
 									className="absolute top-0 right-0 size-2 rounded-full bg-desert-orange ring-2 ring-background"
@@ -189,22 +160,9 @@ export function NotificationsBellMenu({
 				)}
 			>
 				<NotificationsDropdownPanel
+					{...panelProps}
 					authenticated={authenticated}
-					loading={loading}
-					rows={rows}
-					filter={filter}
-					onFilterChange={setFilter}
 					hasUnread={hasUnread}
-					onMarkAllRead={() => void markAllRead()}
-					onRowActivate={handleRowActivate}
-					onTasteChallengeAccept={handleTasteChallengeAccept}
-					onTasteChallengeDecline={handleTasteChallengeDecline}
-					onRowMarkRead={(row) => void markOneRead(row)}
-					onBeforeSheetOpen={() => menuActionsRef.current?.close()}
-					onSignIn={() => {
-						menuActionsRef.current?.close();
-						router.push("/sign-in");
-					}}
 				/>
 			</DropdownMenuContent>
 		</DropdownMenu>

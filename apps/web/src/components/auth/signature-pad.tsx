@@ -11,6 +11,9 @@ import {
 	useState,
 } from "react";
 
+import { WaxSeal } from "@/components/ui/wax-seal";
+import { WAX_SEAL_PRESS_MS } from "@/lib/wax-seal";
+
 /* ══ Signature pad ════════════════════════════════════════
    Sign on the line. The ink thins as the pen moves faster and
    pools as it slows, the way a real nib does — which is most
@@ -44,9 +47,11 @@ const INSET = 28;
 const CTA_H = 44;
 /* signed stack: continue + sign-again */
 const SIGNED_STACK_H = 72;
+/* the finished seal stays in view before the pad folds */
+const SEAL_REST_MS = 450;
 
 type Pt = { x: number; y: number; w: number };
-type Phase = "idle" | "signing" | "signed";
+type Phase = "idle" | "signing" | "sealing" | "signed";
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2);
@@ -107,6 +112,7 @@ export function SignaturePad({
 	/** Return false to keep the idle CTA (e.g. validation failed). */
 	onRequestStart,
 	onSignedChange,
+	sealInitial,
 }: {
 	pen?: number;
 	smooth?: number;
@@ -119,6 +125,8 @@ export function SignaturePad({
 	onRequestStart?: () => boolean;
 	/** True after the pad folds; false on clear or sign-again. */
 	onSignedChange?: (signed: boolean) => void;
+	/** Presses a wax seal with this initial beside the signature before it folds. */
+	sealInitial?: string;
 } = {}) {
 	const pad = useRef<HTMLDivElement>(null);
 	const strokes = useRef<Pt[][]>([]);
@@ -138,7 +146,10 @@ export function SignaturePad({
 	onSignedChangeRef.current = onSignedChange;
 
 	const signed = phase === "signed";
-	const open = phase === "signing" || (!asCreateAccount && !signed);
+	const sealing = phase === "sealing";
+	/* sealing keeps the pad up, but the pen is down for good */
+	const open = phase === "signing";
+	const unfolded = open || sealing;
 	const idle = asCreateAccount && phase === "idle";
 
 	useEffect(
@@ -192,6 +203,18 @@ export function SignaturePad({
 		onSignedChangeRef.current?.(true);
 	};
 
+	const finishSigning = () => {
+		if (!sealInitial) {
+			markSigned();
+			return;
+		}
+		setPhase("sealing");
+		later.current = window.setTimeout(
+			markSigned,
+			WAX_SEAL_PRESS_MS + SEAL_REST_MS,
+		);
+	};
+
 	const onDown = (e: PointerEvent<HTMLDivElement>) => {
 		if (!open || rewinding || signed) return;
 		try {
@@ -243,7 +266,7 @@ export function SignaturePad({
 		/* a pause after the last stroke is what signing IS */
 		later.current = window.setTimeout(() => {
 			if (!down.current && strokes.current.length) {
-				markSigned();
+				finishSigning();
 			}
 		}, 1500);
 	};
@@ -296,7 +319,7 @@ export function SignaturePad({
 		? CTA_H
 		: signed && asCreateAccount
 			? SIGNED_STACK_H
-			: open
+			: unfolded
 				? H
 				: CTA_H;
 
@@ -320,8 +343,8 @@ export function SignaturePad({
 			style={{
 				width: asCreateAccount ? "100%" : W,
 				height: frameH,
-				maxWidth: asCreateAccount && open ? W : undefined,
-				marginInline: asCreateAccount && open ? "auto" : undefined,
+				maxWidth: asCreateAccount && unfolded ? W : undefined,
+				marginInline: asCreateAccount && unfolded ? "auto" : undefined,
 			}}
 		>
 			{idle ? (
@@ -332,6 +355,13 @@ export function SignaturePad({
 					onClick={openPad}
 				>
 					<span className="sig-idle-label">Accept terms and policy</span>
+					{/* unseen: a browser's first seal takes about 300ms to set up,
+              so that is spent here and not when the stamp comes down */}
+					{sealInitial ? (
+						<span aria-hidden className="sig-seal sig-seal--warm">
+							<WaxSeal name={sealInitial} state="pressing" />
+						</span>
+					) : null}
 				</button>
 			) : (
 				<div
@@ -343,7 +373,8 @@ export function SignaturePad({
 					)}
 					data-ink={ink}
 					data-phase={asCreateAccount ? phase : signed ? "signed" : "signing"}
-					data-inked={(inked && !rewinding && open) || undefined}
+					data-inked={(inked && !rewinding && unfolded) || undefined}
+					data-sealing={sealing || undefined}
 					data-signed={signed || undefined}
 					role="application"
 					aria-label={signed ? "Signed" : "Signature pad"}
@@ -380,6 +411,11 @@ export function SignaturePad({
 						>
 							{ink$}
 						</svg>
+						{sealInitial && (sealing || signed) ? (
+							<span className="sig-seal">
+								<WaxSeal name={sealInitial} state="pressing" />
+							</span>
+						) : null}
 					</div>
 					<button
 						type="button"

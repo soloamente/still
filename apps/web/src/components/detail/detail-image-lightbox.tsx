@@ -18,12 +18,18 @@ import {
 	downloadTmdbImage,
 	tmdbImageDownloadFilename,
 } from "@/lib/download-tmdb-image";
-import { isIgdbCdnUrl } from "@/lib/igdb-image-url";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import { isIgdbCdnUrl, isSteamCdnUrl } from "@/lib/igdb-image-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /** Open / close morph — same feel as the diary poster growing into its dialog. */
 const MORPH_MS = 420;
 const MORPH_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+/** Backdrop and controls fade. */
+const CHROME_FADE_MS = 220;
 
 function findTile(id: string): HTMLElement | null {
 	return document.querySelector<HTMLElement>(
@@ -139,7 +145,7 @@ function LightboxDialog({
 	const reduceMotion = useReducedMotion();
 	const closeRef = useRef<HTMLButtonElement>(null);
 	const figureRef = useRef<HTMLElement>(null);
-	const backdropRef = useRef<HTMLButtonElement>(null);
+	const rootRef = useRef<HTMLDivElement>(null);
 	const closingRef = useRef(false);
 	const openedKeyRef = useRef<string | null>(null);
 	const [downloading, setDownloading] = useState(false);
@@ -182,18 +188,41 @@ function LightboxDialog({
 				el.style.visibility = "";
 			}
 		};
-		const to = tile?.getBoundingClientRect();
-		if (!figure || !to || reduceMotion || !isOnScreen(to)) {
+		let finished = false;
+		const finish = () => {
+			if (finished) return;
+			finished = true;
 			showAllTiles();
 			onClose();
+		};
+		// The close fade is driven here, not by a Motion `exit`: an exit fade
+		// would restart the backdrop at full opacity after this one had already
+		// faded it, flashing black while the image settles into its tile.
+		const fadeOut = (targets: Iterable<Element>, duration: number) => {
+			for (const el of targets) {
+				el.animate([{ opacity: 1 }, { opacity: 0 }], {
+					duration,
+					easing: "ease-out",
+					fill: "forwards",
+				});
+			}
+		};
+		const to = tile?.getBoundingClientRect();
+		if (!figure || !to || reduceMotion || !isOnScreen(to)) {
+			const root = rootRef.current;
+			if (!root || reduceMotion) {
+				finish();
+				return;
+			}
+			fadeOut([root], CHROME_FADE_MS);
+			window.setTimeout(finish, CHROME_FADE_MS);
 			return;
 		}
 		tile?.style.setProperty("visibility", "hidden");
-		backdropRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], {
-			duration: MORPH_MS * 0.8,
-			easing: "ease-out",
-			fill: "forwards",
-		});
+		fadeOut(
+			rootRef.current?.querySelectorAll("[data-lightbox-chrome]") ?? [],
+			MORPH_MS * 0.8,
+		);
 		figure.style.transformOrigin = "top left";
 		const animation = figure.animate(
 			[
@@ -202,13 +231,6 @@ function LightboxDialog({
 			],
 			{ duration: MORPH_MS * 0.85, easing: MORPH_EASE, fill: "forwards" },
 		);
-		let finished = false;
-		const finish = () => {
-			if (finished) return;
-			finished = true;
-			showAllTiles();
-			onClose();
-		};
 		animation.onfinish = finish;
 		// Background tabs pause animations — never leave the viewer stuck open.
 		window.setTimeout(finish, MORPH_MS + 200);
@@ -286,17 +308,22 @@ function LightboxDialog({
 			? slide.aspectRatio
 			: defaultAspectRatio;
 	const fullSrc = slide.srcFull ?? slide.src;
-	// Backdrop and controls fade; the image itself never fades, so it visibly
-	// grows out of (and back into) its card in the rail.
+	// Backdrop and controls fade in; the image itself never fades, so it visibly
+	// grows out of (and back into) its card in the rail. No `exit`: closing
+	// fades them in `requestClose`, then the dialog unmounts at once.
 	const chromeFade = {
+		"data-lightbox-chrome": "",
 		initial: { opacity: 0 },
 		animate: { opacity: 1 },
-		exit: { opacity: 0 },
-		transition: { duration: reduceMotion ? 0 : 0.22, ease: "easeOut" as const },
+		transition: {
+			duration: reduceMotion ? 0 : CHROME_FADE_MS / 1000,
+			ease: "easeOut" as const,
+		},
 	};
 
 	return (
 		<motion.div
+			ref={rootRef}
 			role="dialog"
 			aria-modal="true"
 			aria-label={`${kindLabel} ${index + 1} of ${total}: ${slide.label}`}
@@ -305,7 +332,6 @@ function LightboxDialog({
 		>
 			{/* Dimmed backdrop — tap anywhere outside the image to close. */}
 			<motion.button
-				ref={backdropRef}
 				type="button"
 				aria-label="Close"
 				tabIndex={-1}
@@ -364,14 +390,19 @@ function LightboxDialog({
 					}}
 				>
 					<Image
-						src={fullSrc}
+						src={tmdbCorsSrc(fullSrc)}
 						alt={slide.label}
 						fill
 						priority
 						sizes="92vw"
 						className="object-contain"
 						draggable={false}
-						unoptimized={isTmdbCdnUrl(fullSrc) || isIgdbCdnUrl(fullSrc)}
+						unoptimized={
+							isTmdbCdnUrl(fullSrc) ||
+							isIgdbCdnUrl(fullSrc) ||
+							isSteamCdnUrl(fullSrc)
+						}
+						crossOrigin={tmdbCrossOrigin(fullSrc)}
 					/>
 				</motion.figure>
 			</div>

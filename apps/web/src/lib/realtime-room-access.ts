@@ -1,5 +1,6 @@
 import {
 	isPatronAppRoomId,
+	parseListingGameRoomId,
 	parseListingMovieRoomId,
 	parseListingTvRoomId,
 } from "@still/realtime";
@@ -40,7 +41,8 @@ export function resolveStaticRealtimeRoomAccess(
 ): RealtimeRoomAccess | "defer" {
 	if (
 		parseListingMovieRoomId(roomId) != null ||
-		parseListingTvRoomId(roomId) != null
+		parseListingTvRoomId(roomId) != null ||
+		parseListingGameRoomId(roomId) != null
 	) {
 		return "allow";
 	}

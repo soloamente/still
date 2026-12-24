@@ -3,7 +3,6 @@
 import { Button } from "@ui-sdk/react/button";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useGameQuickLog } from "@/components/games/game-quick-log-sheet";
@@ -17,6 +16,7 @@ import {
 	shareText,
 } from "@/lib/close-up";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { toast } from "@/lib/toast";
 
 const SECONDARY =
 	"inline-flex min-h-11 items-center justify-center rounded-full bg-background px-5 font-medium text-sm disabled:opacity-40";

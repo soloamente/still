@@ -4,19 +4,57 @@ import { Button } from "@still/ui/components/button";
 import { Input } from "@still/ui/components/input";
 import { Label } from "@still/ui/components/label";
 import { Textarea } from "@still/ui/components/textarea";
-import { cn } from "@still/ui/lib/utils";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
-import { toast } from "sonner";
 
 import { QuoteTvEpisodePicker } from "@/components/quote/quote-tv-episode-picker";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
+import { toast } from "@/lib/toast";
+
+import {
+	StaffTable,
+	type StaffTableColumn,
+	StaffTableNote,
+	StaffTableRow,
+} from "./staff-table";
+import {
+	STAFF_BUTTON_CLASSNAME,
+	STAFF_DETAIL_CARD_CLASSNAME,
+	STAFF_FIELD_CLASSNAME,
+	STAFF_SEGMENTED_CLASSNAMES,
+	StaffSmallFilter,
+	StaffToolbarRow,
+} from "./staff-text-filter";
 
 type StaffQuotesMode = "queue" | "publish";
 
 type ListingKind = "movie" | "tv";
+
+const MODE_OPTIONS = [
+	{ id: "queue", label: "Queue" },
+	{ id: "publish", label: "Publish" },
+] as const satisfies readonly { id: StaffQuotesMode; label: string }[];
+
+const QUEUE_COLUMNS: StaffTableColumn[] = [
+	{ label: "Quote" },
+	{ label: "Title" },
+	{ label: "Submitted by" },
+	{ label: "When", align: "right" },
+];
+const QUEUE_TEMPLATE =
+	"minmax(0,2.4fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,0.8fr)";
+
+const SUBMITTED_FORMAT = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "numeric",
+});
+
+function formatSubmitted(iso: string): string {
+	const date = new Date(iso);
+	return Number.isNaN(date.getTime()) ? "—" : SUBMITTED_FORMAT.format(date);
+}
 
 type QuoteSubmissionRow = {
 	id: string;
@@ -135,7 +173,7 @@ export function StaffQuotesPanel() {
 			});
 			if (res.error) {
 				toast.error(
-					errorMessage(res.error.value, "Could not load quote submissions"),
+					errorMessage(res.error.value, "Couldn't load quote submissions"),
 				);
 				return;
 			}
@@ -152,10 +190,10 @@ export function StaffQuotesPanel() {
 			setSubmissions(items);
 			setSelectedId((prev) => {
 				if (prev && items.some((row) => row.id === prev)) return prev;
-				return items[0]?.id ?? null;
+				return null;
 			});
 		} catch {
-			toast.error("Could not load quote submissions");
+			toast.error("Couldn't load quote submissions");
 		} finally {
 			setLoadingQueue(false);
 		}
@@ -178,7 +216,7 @@ export function StaffQuotesPanel() {
 				.approve.post();
 			if (res.error) {
 				toast.error(
-					errorMessage(res.error.value, "Could not approve submission"),
+					errorMessage(res.error.value, "Couldn't approve submission"),
 				);
 				return;
 			}
@@ -203,7 +241,7 @@ export function StaffQuotesPanel() {
 				});
 			if (res.error) {
 				toast.error(
-					errorMessage(res.error.value, "Could not reject submission"),
+					errorMessage(res.error.value, "Couldn't reject submission"),
 				);
 				return;
 			}
@@ -301,7 +339,7 @@ export function StaffQuotesPanel() {
 				toast.error(
 					errorMessage(
 						res.error.value,
-						"Could not publish quote — open the title detail once if it is not cached",
+						"Couldn't publish quote — open the title detail once if it is not cached",
 					),
 				);
 				return;
@@ -318,328 +356,315 @@ export function StaffQuotesPanel() {
 
 	const publishPreviewHref = publishListingHref(publishForm);
 
-	return (
-		<section className="mb-10">
-			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-				<div>
-					<h2 className="font-medium text-lg">Quotes</h2>
+	const queueDetail = selectedSubmission ? (
+		<div className={STAFF_DETAIL_CARD_CLASSNAME}>
+			<div className="space-y-1">
+				<p className="font-medium text-sm">Quote</p>
+				<p className="text-pretty text-sm leading-relaxed">
+					{selectedSubmission.body}
+				</p>
+				{selectedSubmission.speaker ? (
 					<p className="text-muted-foreground text-sm">
-						Moderate patron submissions or publish staff lines directly to the
-						catalog.
+						— {selectedSubmission.speaker}
+						{selectedSubmission.timestampLabel
+							? ` · ${selectedSubmission.timestampLabel}`
+							: null}
 					</p>
-				</div>
+				) : null}
+			</div>
+
+			<div className="space-y-1 text-sm">
+				<p>
+					<span className="text-muted-foreground">Title:</span>{" "}
+					{selectedSubmission.listingTitle ?? "Unknown"}
+				</p>
+				<p>
+					<span className="text-muted-foreground">Submitter:</span>{" "}
+					{formatSubmitter(selectedSubmission)}
+				</p>
+			</div>
+
+			{(() => {
+				const href = submissionListingHref(selectedSubmission);
+				return href ? (
+					<Link
+						href={href}
+						className="inline-block text-muted-foreground text-sm transition-colors [@media(hover:hover)]:hover:text-foreground"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						Open Quotes tab
+					</Link>
+				) : null;
+			})()}
+
+			<div className="flex flex-col gap-2">
+				<Label htmlFor={`${fieldIdBase}-reject-note`}>
+					Reject note (optional)
+				</Label>
+				<Textarea
+					className={STAFF_FIELD_CLASSNAME}
+					id={`${fieldIdBase}-reject-note`}
+					value={rejectNote}
+					onChange={(event) => setRejectNote(event.target.value)}
+					rows={3}
+					placeholder="Why this quote was not added…"
+				/>
+			</div>
+
+			<div className="flex flex-wrap items-center gap-2 pt-1">
+				<Button
+					className={STAFF_BUTTON_CLASSNAME}
+					type="button"
+					disabled={queueBusy}
+					onClick={() => void approveSelected()}
+				>
+					Approve
+				</Button>
+				<Button
+					className={STAFF_BUTTON_CLASSNAME}
+					type="button"
+					variant="secondary"
+					disabled={queueBusy}
+					onClick={() => void rejectSelected()}
+				>
+					Reject
+				</Button>
+			</div>
+		</div>
+	) : null;
+
+	const publishFormNode = (
+		<form
+			className={STAFF_DETAIL_CARD_CLASSNAME}
+			onSubmit={(event) => {
+				event.preventDefault();
+				void publishStaffQuote();
+			}}
+		>
+			<div className="flex flex-col gap-2">
+				<p className="font-medium text-sm">Media</p>
 				<SegmentedPillToolbar
-					layoutId="staff-quotes-mode"
-					aria-label="Staff quotes mode"
-					value={mode}
-					onChange={setMode}
+					layoutId="staff-quotes-media"
+					aria-label="Quote listing kind"
+					value={publishForm.kind}
+					onChange={(kind) =>
+						setPublishForm((prev) => ({
+							...prev,
+							kind,
+							seasonNumber: kind === "movie" ? null : prev.seasonNumber,
+							episodeNumber: kind === "movie" ? null : prev.episodeNumber,
+						}))
+					}
 					options={[
-						{ id: "queue", label: "Queue" },
-						{ id: "publish", label: "Publish" },
+						{ id: "movie", label: "Film" },
+						{ id: "tv", label: "Show" },
 					]}
 				/>
 			</div>
 
-			{mode === "queue" ? (
-				<div className="grid gap-6 lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-					<div className="rounded-2xl bg-background p-2">
-						{loadingQueue ? (
-							<p className="px-2 py-3 text-muted-foreground text-sm">
-								Loading…
-							</p>
-						) : submissions.length === 0 ? (
-							<p className="px-2 py-3 text-muted-foreground text-sm">
-								No pending submissions.
-							</p>
-						) : (
-							<ul className="space-y-1">
-								{submissions.map((row) => {
-									const active = row.id === selectedId;
-									return (
-										<li key={row.id}>
-											<button
-												type="button"
-												className={cn(
-													"flex w-full flex-col rounded-xl px-3 py-2.5 text-left transition-colors duration-200",
-													active
-														? "bg-card text-foreground"
-														: "text-muted-foreground [@media(hover:hover)]:hover:bg-card/60 [@media(hover:hover)]:hover:text-foreground",
-												)}
-												onClick={() => {
-													setSelectedId(row.id);
-													setRejectNote("");
-												}}
-											>
-												<span className="line-clamp-2 font-medium text-sm">
-													{row.body}
-												</span>
-												<span className="mt-0.5 line-clamp-1 text-[11px]">
-													{row.listingTitle ?? "Unknown title"} ·{" "}
-													{formatSubmitter(row)}
-												</span>
-											</button>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-					</div>
-
-					<div className="space-y-4 rounded-2xl bg-background p-4 sm:p-5">
-						{selectedSubmission ? (
-							<>
-								<div className="space-y-1">
-									<p className="font-medium text-sm">Quote</p>
-									<p className="text-pretty text-sm leading-relaxed">
-										{selectedSubmission.body}
-									</p>
-									{selectedSubmission.speaker ? (
-										<p className="text-muted-foreground text-sm">
-											— {selectedSubmission.speaker}
-											{selectedSubmission.timestampLabel
-												? ` · ${selectedSubmission.timestampLabel}`
-												: null}
-										</p>
-									) : null}
-								</div>
-
-								<div className="space-y-1 text-sm">
-									<p>
-										<span className="text-muted-foreground">Title:</span>{" "}
-										{selectedSubmission.listingTitle ?? "Unknown"}
-									</p>
-									<p>
-										<span className="text-muted-foreground">Submitter:</span>{" "}
-										{formatSubmitter(selectedSubmission)}
-									</p>
-								</div>
-
-								{(() => {
-									const href = submissionListingHref(selectedSubmission);
-									return href ? (
-										<Link
-											href={href}
-											className="inline-block text-muted-foreground text-sm transition-colors [@media(hover:hover)]:hover:text-foreground"
-											target="_blank"
-											rel="noopener noreferrer"
-										>
-											Open Quotes tab
-										</Link>
-									) : null;
-								})()}
-
-								<div className="space-y-2">
-									<Label htmlFor={`${fieldIdBase}-reject-note`}>
-										Reject note (optional)
-									</Label>
-									<Textarea
-										id={`${fieldIdBase}-reject-note`}
-										value={rejectNote}
-										onChange={(event) => setRejectNote(event.target.value)}
-										rows={3}
-										placeholder="Why this quote was not added…"
-									/>
-								</div>
-
-								<div className="flex flex-wrap items-center gap-2 pt-1">
-									<Button
-										type="button"
-										disabled={queueBusy}
-										onClick={() => void approveSelected()}
-									>
-										Approve
-									</Button>
-									<Button
-										type="button"
-										variant="secondary"
-										disabled={queueBusy}
-										onClick={() => void rejectSelected()}
-									>
-										Reject
-									</Button>
-								</div>
-							</>
-						) : (
-							<p className="text-muted-foreground text-sm">
-								Select a pending submission to review.
-							</p>
-						)}
-					</div>
+			{publishForm.kind === "movie" ? (
+				<div className="flex flex-col gap-2">
+					<Label htmlFor={`${fieldIdBase}-movie-id`}>TMDb movie id</Label>
+					<Input
+						className={STAFF_FIELD_CLASSNAME}
+						id={`${fieldIdBase}-movie-id`}
+						inputMode="numeric"
+						value={publishForm.movieId}
+						onChange={(event) =>
+							setPublishForm((prev) => ({
+								...prev,
+								movieId: event.target.value,
+							}))
+						}
+						placeholder="550"
+						required
+					/>
 				</div>
 			) : (
-				<form
-					className="space-y-4 rounded-2xl bg-background p-4 sm:p-5"
-					onSubmit={(event) => {
-						event.preventDefault();
-						void publishStaffQuote();
-					}}
-				>
-					<div className="space-y-2">
-						<p className="font-medium text-sm">Media</p>
-						<SegmentedPillToolbar
-							layoutId="staff-quotes-media"
-							aria-label="Quote listing kind"
-							value={publishForm.kind}
-							onChange={(kind) =>
-								setPublishForm((prev) => ({
-									...prev,
-									kind,
-									seasonNumber: kind === "movie" ? null : prev.seasonNumber,
-									episodeNumber: kind === "movie" ? null : prev.episodeNumber,
-								}))
-							}
-							options={[
-								{ id: "movie", label: "Film" },
-								{ id: "tv", label: "Show" },
-							]}
-						/>
-					</div>
-
-					{publishForm.kind === "movie" ? (
-						<div className="space-y-2">
-							<Label htmlFor={`${fieldIdBase}-movie-id`}>TMDb movie id</Label>
-							<Input
-								id={`${fieldIdBase}-movie-id`}
-								inputMode="numeric"
-								value={publishForm.movieId}
-								onChange={(event) =>
-									setPublishForm((prev) => ({
-										...prev,
-										movieId: event.target.value,
-									}))
-								}
-								placeholder="550"
-								required
-							/>
-						</div>
-					) : (
-						<>
-							<div className="space-y-2">
-								<Label htmlFor={`${fieldIdBase}-tv-id`}>TMDb TV id</Label>
-								<Input
-									id={`${fieldIdBase}-tv-id`}
-									inputMode="numeric"
-									value={publishForm.tvId}
-									onChange={(event) =>
-										setPublishForm((prev) => ({
-											...prev,
-											tvId: event.target.value,
-											seasonNumber: null,
-											episodeNumber: null,
-										}))
-									}
-									placeholder="1399"
-									required
-								/>
-							</div>
-							{publishForm.tvId.trim() &&
-							Number.isFinite(Number.parseInt(publishForm.tvId, 10)) ? (
-								<QuoteTvEpisodePicker
-									tvId={Number.parseInt(publishForm.tvId, 10)}
-									seasonNumber={publishForm.seasonNumber}
-									episodeNumber={publishForm.episodeNumber}
-									onSeasonChange={(season) =>
-										setPublishForm((prev) => ({
-											...prev,
-											seasonNumber: season,
-											episodeNumber: null,
-										}))
-									}
-									onEpisodeChange={(episode) =>
-										setPublishForm((prev) => ({
-											...prev,
-											episodeNumber: episode,
-										}))
-									}
-									layout="sheet"
-								/>
-							) : null}
-						</>
-					)}
-
-					<div className="space-y-2">
-						<Label htmlFor={`${fieldIdBase}-quote-body`}>Quote</Label>
-						<Textarea
-							id={`${fieldIdBase}-quote-body`}
-							value={publishForm.body}
+				<>
+					<div className="flex flex-col gap-2">
+						<Label htmlFor={`${fieldIdBase}-tv-id`}>TMDb TV id</Label>
+						<Input
+							className={STAFF_FIELD_CLASSNAME}
+							id={`${fieldIdBase}-tv-id`}
+							inputMode="numeric"
+							value={publishForm.tvId}
 							onChange={(event) =>
 								setPublishForm((prev) => ({
 									...prev,
-									body: event.target.value,
+									tvId: event.target.value,
+									seasonNumber: null,
+									episodeNumber: null,
 								}))
 							}
-							rows={4}
-							maxLength={500}
-							placeholder="The line patrons will see on the Quotes tab…"
+							placeholder="1399"
 							required
 						/>
 					</div>
-
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-2">
-							<Label htmlFor={`${fieldIdBase}-speaker`}>
-								Speaker (optional)
-							</Label>
-							<Input
-								id={`${fieldIdBase}-speaker`}
-								value={publishForm.speaker}
-								onChange={(event) =>
-									setPublishForm((prev) => ({
-										...prev,
-										speaker: event.target.value,
-									}))
-								}
-								maxLength={120}
-								placeholder="Character or person"
-							/>
-						</div>
-						<div className="space-y-2">
-							<Label htmlFor={`${fieldIdBase}-timestamp`}>
-								Timestamp (optional)
-							</Label>
-							<Input
-								id={`${fieldIdBase}-timestamp`}
-								value={publishForm.timestamp}
-								onChange={(event) =>
-									setPublishForm((prev) => ({
-										...prev,
-										timestamp: event.target.value,
-									}))
-								}
-								placeholder="1:02:03 or 13:54"
-							/>
-						</div>
-					</div>
-
-					<div className="flex flex-wrap items-center gap-2 pt-1">
-						<Button type="submit" disabled={publishBusy}>
-							Publish to catalog
-						</Button>
-						{publishForm.kind === "movie" &&
-						publishForm.movieId.trim() &&
-						Number.isFinite(Number.parseInt(publishForm.movieId, 10)) ? (
-							<Button
-								type="button"
-								variant="secondary"
-								disabled={publishBusy || importBusy}
-								onClick={() => void importCatalogForMovie()}
-							>
-								{importBusy ? "Importing…" : "Import from provider"}
-							</Button>
-						) : null}
-						{publishPreviewHref ? (
-							<Link
-								href={publishPreviewHref}
-								className="text-muted-foreground text-sm transition-colors [@media(hover:hover)]:hover:text-foreground"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								Preview Quotes tab
-							</Link>
-						) : null}
-					</div>
-				</form>
+					{publishForm.tvId.trim() &&
+					Number.isFinite(Number.parseInt(publishForm.tvId, 10)) ? (
+						<QuoteTvEpisodePicker
+							tvId={Number.parseInt(publishForm.tvId, 10)}
+							seasonNumber={publishForm.seasonNumber}
+							episodeNumber={publishForm.episodeNumber}
+							onSeasonChange={(season) =>
+								setPublishForm((prev) => ({
+									...prev,
+									seasonNumber: season,
+									episodeNumber: null,
+								}))
+							}
+							onEpisodeChange={(episode) =>
+								setPublishForm((prev) => ({
+									...prev,
+									episodeNumber: episode,
+								}))
+							}
+							layout="sheet"
+						/>
+					) : null}
+				</>
 			)}
-		</section>
+
+			<div className="flex flex-col gap-2">
+				<Label htmlFor={`${fieldIdBase}-quote-body`}>Quote</Label>
+				<Textarea
+					className={STAFF_FIELD_CLASSNAME}
+					id={`${fieldIdBase}-quote-body`}
+					value={publishForm.body}
+					onChange={(event) =>
+						setPublishForm((prev) => ({
+							...prev,
+							body: event.target.value,
+						}))
+					}
+					rows={4}
+					maxLength={500}
+					placeholder="The line patrons will see on the Quotes tab…"
+					required
+				/>
+			</div>
+
+			<div className="grid gap-4 sm:grid-cols-2">
+				<div className="flex flex-col gap-2">
+					<Label htmlFor={`${fieldIdBase}-speaker`}>Speaker (optional)</Label>
+					<Input
+						className={STAFF_FIELD_CLASSNAME}
+						id={`${fieldIdBase}-speaker`}
+						value={publishForm.speaker}
+						onChange={(event) =>
+							setPublishForm((prev) => ({
+								...prev,
+								speaker: event.target.value,
+							}))
+						}
+						maxLength={120}
+						placeholder="Character or person"
+					/>
+				</div>
+				<div className="flex flex-col gap-2">
+					<Label htmlFor={`${fieldIdBase}-timestamp`}>
+						Timestamp (optional)
+					</Label>
+					<Input
+						className={STAFF_FIELD_CLASSNAME}
+						id={`${fieldIdBase}-timestamp`}
+						value={publishForm.timestamp}
+						onChange={(event) =>
+							setPublishForm((prev) => ({
+								...prev,
+								timestamp: event.target.value,
+							}))
+						}
+						placeholder="1:02:03 or 13:54"
+					/>
+				</div>
+			</div>
+
+			<div className="flex flex-wrap items-center gap-2 pt-1">
+				<Button
+					type="submit"
+					className={STAFF_BUTTON_CLASSNAME}
+					disabled={publishBusy}
+				>
+					Publish to catalog
+				</Button>
+				{publishForm.kind === "movie" &&
+				publishForm.movieId.trim() &&
+				Number.isFinite(Number.parseInt(publishForm.movieId, 10)) ? (
+					<Button
+						className={STAFF_BUTTON_CLASSNAME}
+						type="button"
+						variant="secondary"
+						disabled={publishBusy || importBusy}
+						onClick={() => void importCatalogForMovie()}
+					>
+						{importBusy ? "Importing…" : "Import from provider"}
+					</Button>
+				) : null}
+				{publishPreviewHref ? (
+					<Link
+						href={publishPreviewHref}
+						className="text-muted-foreground text-sm transition-colors [@media(hover:hover)]:hover:text-foreground"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						Preview Quotes tab
+					</Link>
+				) : null}
+			</div>
+		</form>
+	);
+
+	return (
+		<>
+			<StaffToolbarRow
+				start={
+					<StaffSmallFilter
+						aria-label="Quotes mode"
+						value={mode}
+						options={MODE_OPTIONS}
+						onChange={setMode}
+					/>
+				}
+				end={
+					mode === "queue" && submissions.length > 0 ? (
+						<span className="text-muted-foreground tabular-nums">
+							{submissions.length} pending
+						</span>
+					) : null
+				}
+			/>
+			{mode === "publish" ? (
+				<div className="px-1 pb-6">{publishFormNode}</div>
+			) : (
+				<StaffTable template={QUEUE_TEMPLATE} columns={QUEUE_COLUMNS}>
+					{loadingQueue ? <StaffTableNote>Loading…</StaffTableNote> : null}
+					{!loadingQueue && submissions.length === 0 ? (
+						<StaffTableNote>No pending submissions.</StaffTableNote>
+					) : null}
+					{submissions.map((row) => (
+						<StaffTableRow
+							key={row.id}
+							columns={QUEUE_COLUMNS}
+							isSelected={row.id === selectedId}
+							onSelect={() => {
+								setSelectedId((prev) => (prev === row.id ? null : row.id));
+								setRejectNote("");
+							}}
+							cells={[
+								`\u201c${row.body}\u201d`,
+								row.listingTitle ?? "Unknown title",
+								formatSubmitter(row),
+								formatSubmitted(row.createdAt),
+							]}
+						>
+							{row.id === selectedId ? queueDetail : null}
+						</StaffTableRow>
+					))}
+				</StaffTable>
+			)}
+		</>
 	);
 }

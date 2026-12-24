@@ -9,13 +9,16 @@ import {
 import { cn } from "@still/ui/lib/utils";
 import { Flame } from "lucide-react";
 import Image from "next/image";
-
+import { CinemaCardTile } from "@/components/gamification/cinema-card/cinema-card-tile";
 import {
 	ACHIEVEMENT_HEPTAGON_CLASS,
 	HEPTAGON_CLIP,
 	MilestoneBadgeGlyph,
 } from "@/components/gamification/milestone-badge-glyph";
+import type { CinemaCardData } from "@/lib/cinema-card/levels";
 import { formatDate } from "@/lib/format";
+import type { ProfileCategory } from "@/lib/profile-category";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Earned badge row from `GET /api/badges/of/:userId`. */
 export type ProfileEarnedBadge = {
@@ -28,6 +31,8 @@ export type ProfileEarnedBadge = {
 		tier: string;
 		category: string | null;
 		points: number;
+		/** Declarative unlock rule — `kind` decides the profile side. */
+		criteria?: Record<string, unknown> | null;
 	};
 	userBadge: { awardedAt: string | Date };
 };
@@ -41,6 +46,7 @@ export type ProfileUnlockedAchievement = {
 		description: string | null;
 		iconUrl: string | null;
 		target: number | null;
+		criteria?: Record<string, unknown> | null;
 	};
 	userAchievement: { unlockedAt: string | Date | null; progress: number };
 };
@@ -74,7 +80,41 @@ type ProfilePatronMilestonesProps = {
 	unlockedAchievements: ProfileUnlockedAchievement[];
 	/** Curator reach line for list badges — e.g. `12 public lists · 48 list likes`. */
 	curatorHeadline?: string | null;
+	/** Which side's trophies to show — shared (social, lists) appear on both. */
+	category?: ProfileCategory;
+	/** Films-seen card, on the film and TV side. */
+	cinemaCard?: CinemaCardData | null;
 };
+
+type TrophySide = ProfileCategory | "both";
+
+/** Criteria kinds about the person, not a medium — shown on both sides. */
+const SHARED_TROPHY_KINDS = new Set([
+	"followers_count",
+	"following_count",
+	"lists_count",
+	"review_likes",
+]);
+
+/**
+ * Which profile side a trophy belongs to, from its declarative criteria
+ * (`game_*` kinds are earned from game logs/reviews; film/TV kinds from the
+ * film/TV diary).
+ */
+function trophySide(
+	criteria: Record<string, unknown> | null | undefined,
+	category?: string | null,
+): TrophySide {
+	if (category === "games") return "games";
+	const kind = typeof criteria?.kind === "string" ? criteria.kind : "";
+	if (kind.startsWith("game_")) return "games";
+	if (SHARED_TROPHY_KINDS.has(kind)) return "both";
+	return "screen";
+}
+
+function trophyOnSide(side: TrophySide, category: ProfileCategory): boolean {
+	return side === "both" || side === category;
+}
 
 /**
  * Centered badge / achievement tray under the patron header — no card chrome.
@@ -85,19 +125,34 @@ export function ProfilePatronMilestones({
 	earnedBadges,
 	unlockedAchievements,
 	curatorHeadline = null,
+	category = "screen",
+	cinemaCard = null,
 }: ProfilePatronMilestonesProps) {
-	if (earnedBadges.length === 0 && unlockedAchievements.length === 0) {
+	const badges = earnedBadges.filter(({ badge }) =>
+		trophyOnSide(trophySide(badge.criteria, badge.category), category),
+	);
+	const achievements = unlockedAchievements.filter(({ achievement }) =>
+		trophyOnSide(trophySide(achievement.criteria), category),
+	);
+	const shownCard =
+		category === "screen" && cinemaCard && cinemaCard.films > 0
+			? cinemaCard
+			: null;
+	if (!shownCard && badges.length === 0 && achievements.length === 0) {
 		return null;
 	}
 
 	return (
 		<div className="mb-6 flex justify-center overflow-visible px-1 pt-1">
-			<TooltipProvider delay={280} closeDelay={80}>
+			<TooltipProvider>
 				<ul
 					className="flex max-w-full flex-wrap justify-center gap-x-7 gap-y-5 overflow-visible px-1"
 					aria-label={`Badges and achievements for @${handle}`}
 				>
-					{earnedBadges.map(({ badge, userBadge }) => {
+					{shownCard ? (
+						<CinemaCardTile card={shownCard} handle={handle} />
+					) : null}
+					{badges.map(({ badge, userBadge }) => {
 						const body = badge.description?.trim();
 						const curatorReach =
 							badge.category === "curator" && curatorHeadline?.trim()
@@ -156,7 +211,7 @@ export function ProfilePatronMilestones({
 							</li>
 						);
 					})}
-					{unlockedAchievements.map(({ achievement: ach, userAchievement }) => {
+					{achievements.map(({ achievement: ach, userAchievement }) => {
 						const body = ach.description?.trim();
 						const unlockedLine = formatOnDateLine(
 							"Unlocked on",
@@ -189,7 +244,8 @@ export function ProfilePatronMilestones({
 												>
 													{ach.iconUrl ? (
 														<Image
-															src={ach.iconUrl}
+															src={tmdbCorsSrc(ach.iconUrl)}
+															crossOrigin={tmdbCrossOrigin(ach.iconUrl)}
 															alt=""
 															width={28}
 															height={28}

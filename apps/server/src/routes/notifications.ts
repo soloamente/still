@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 
 import { context } from "../context";
+import { withNotificationVisuals } from "../lib/notification-visuals";
+import { withSealedRecommendations } from "../lib/recommendation-seal";
 
 type NotificationRow = typeof notification.$inferSelect;
 
@@ -191,7 +193,11 @@ export const notificationsRoute = new Elysia({
 				.where(eq(notification.userId, user.id))
 				.orderBy(desc(notification.createdAt))
 				.limit(limit);
-			return await withBadgeArtwork(await withNavigationHints(rows));
+			return await withNotificationVisuals(
+				await withBadgeArtwork(
+					await withNavigationHints(await withSealedRecommendations(rows)),
+				),
+			);
 		},
 		{ query: t.Object({ limit: t.Optional(t.String()) }) },
 	)

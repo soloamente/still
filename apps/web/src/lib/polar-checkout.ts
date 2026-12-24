@@ -1,10 +1,7 @@
 import { authClient } from "@/lib/auth-client";
 import { fetchCheckoutDiscountClient } from "@/lib/fetch-checkout-discount-client";
 
-export {
-	canManagePolarBilling,
-	pricingTierCtaLabel,
-} from "@/lib/polar-billing";
+export { canManagePolarBilling } from "@/lib/polar-billing";
 
 /** Open Polar customer portal — upgrades, downgrades, and billing interval changes. */
 export async function openPolarCustomerPortal(): Promise<void> {

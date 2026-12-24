@@ -6,13 +6,13 @@ import { cn } from "@still/ui/lib/utils";
 import { Loader2 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
-import { toast } from "sonner";
 
 import { ListItemNoteDisplay } from "@/components/list/list-item-note-display";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { LIST_ITEM_NOTE_MAX_CHARS } from "@/lib/list-quality";
 import { patchListItemNote } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 
 /** Matches list create/edit dialogs — flat canvas field on card surfaces. */
 const LIST_NOTE_FIELD_CLASS =

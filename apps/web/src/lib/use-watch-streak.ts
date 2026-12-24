@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { api } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import type { WatchStreakSnapshot } from "@/lib/watch-streak-types";
 
 /**
@@ -17,16 +17,7 @@ export function useWatchStreak() {
 	const load = useCallback(async () => {
 		try {
 			const res = await api.api.streaks.me.get();
-			if (res.error) {
-				const message =
-					typeof res.error.value === "string" ? res.error.value : null;
-				if (message?.includes("migration")) {
-					console.warn("[useWatchStreak]", message);
-				}
-				setStreak(null);
-				return;
-			}
-			if (!res.data?.streak) {
+			if (res.error || !res.data?.streak) {
 				setStreak(null);
 				return;
 			}
@@ -50,7 +41,7 @@ export function useWatchStreak() {
 				const message =
 					typeof res.error.value === "string"
 						? res.error.value
-						: "Could not use a shield";
+						: "Couldn't use a shield";
 				toast.error(message);
 				return false;
 			}

@@ -2,6 +2,7 @@
 
 import {
 	IconSearchDialogCinema,
+	IconSearchDialogGames,
 	IconSearchDialogLists,
 	IconSearchDialogMagnifier,
 	IconSearchDialogTv,
@@ -9,21 +10,38 @@ import {
 } from "@still/ui/icons/search-dialog-glyphs";
 import { cn } from "@still/ui/lib/utils";
 import { type MouseEvent, type ReactNode, useState } from "react";
+import { GameFactIcon } from "@/components/games/game-fact-icon";
 import { SearchDialogGenreIcon } from "@/components/home/search-dialog-genre-icon";
 import { SearchDialogStudioLogo } from "@/components/home/search-dialog-studio-logo";
+import {
+	facetLabel,
+	MusicFacetIcon,
+} from "@/components/music/music-facet-badge";
 import { WatchlistProviderCircleLogo } from "@/components/watchlist/watchlist-provider-circle-logo";
 import { searchDialogStudioHasLogo } from "@/lib/search-dialog-studio-logo";
-
-import type { SearchTag } from "@/lib/search-query-tags";
+import { type SearchTag, studioUsesOwnLogo } from "@/lib/search-query-tags";
 
 function pillLabel(tag: SearchTag): string {
 	if (tag.kind === "studio") return tag.name;
 	if (tag.kind === "streaming") return tag.name;
 	if (tag.kind === "media") {
-		return tag.listingKind === "movie" ? "Films" : "TV shows";
+		switch (tag.listingKind) {
+			case "movie":
+				return "Films";
+			case "tv":
+				return "TV shows";
+			case "game":
+				return "Games";
+			default: {
+				const unreachable: never = tag;
+				return unreachable;
+			}
+		}
 	}
 	if (tag.kind === "genre") return tag.name;
 	if (tag.kind === "curated") return tag.label;
+	if (tag.kind === "gameFacet") return tag.name;
+	if (tag.kind === "musicFacet") return facetLabel(tag.name);
 	return "Lists";
 }
 
@@ -125,13 +143,16 @@ export function SearchTagLeadingMark({
 		return <IconSearchDialogTv size={20} className={iconClass} />;
 	}
 	if (tag.kind === "studio") {
-		const hasLogo = searchDialogStudioHasLogo(tag.id, tag.logoUrl, tag.name);
+		const isGameStudio = studioUsesOwnLogo(tag);
+		const hasLogo =
+			isGameStudio || searchDialogStudioHasLogo(tag.id, tag.logoUrl, tag.name);
 		if (hasLogo) {
 			return (
 				<SearchDialogStudioLogo
 					studioId={tag.id}
 					studioName={tag.name}
 					fallbackLogoUrl={tag.logoUrl}
+					isGameStudio={isGameStudio}
 					variant={
 						size === "recent"
 							? SEARCH_DIALOG_RECENT_STUDIO_LOGO_VARIANT
@@ -155,15 +176,30 @@ export function SearchTagLeadingMark({
 			/>
 		);
 	}
+	if (tag.kind === "musicFacet") {
+		return <MusicFacetIcon facet={tag.facet} className={iconClass} />;
+	}
+	if (tag.kind === "gameFacet") {
+		return (
+			<GameFactIcon facet={tag.facet} name={tag.name} className={iconClass} />
+		);
+	}
 	if (tag.kind === "lists") {
 		return <IconSearchDialogLists className={iconClass} />;
 	}
 	if (tag.kind === "media") {
-		return tag.listingKind === "tv" ? (
-			<IconSearchDialogTv size={20} className={iconClass} />
-		) : (
-			<IconSearchDialogCinema size={20} className={iconClass} />
-		);
+		switch (tag.listingKind) {
+			case "tv":
+				return <IconSearchDialogTv size={20} className={iconClass} />;
+			case "game":
+				return <IconSearchDialogGames size={20} className={iconClass} />;
+			case "movie":
+				return <IconSearchDialogCinema size={20} className={iconClass} />;
+			default: {
+				const unreachable: never = tag;
+				return unreachable;
+			}
+		}
 	}
 	return <IconSearchDialogMagnifier className={iconClass} />;
 }
@@ -246,7 +282,8 @@ export function SearchTagPill({
 	const label = pillLabel(tag);
 	const hasLogo =
 		(tag.kind === "studio" &&
-			searchDialogStudioHasLogo(tag.id, tag.logoUrl, tag.name)) ||
+			(studioUsesOwnLogo(tag) ||
+				searchDialogStudioHasLogo(tag.id, tag.logoUrl, tag.name))) ||
 		(tag.kind === "streaming" && Boolean(tag.logoUrl));
 	const editable = variant === "editable" && onRemove != null;
 	const compact = density === "compact";
@@ -277,6 +314,7 @@ export function SearchTagPill({
 					studioId={tag.id}
 					studioName={tag.name}
 					fallbackLogoUrl={tag.logoUrl}
+					isGameStudio={studioUsesOwnLogo(tag)}
 					variant={compact ? "pillCompact" : "pill"}
 				/>
 			) : hasLogo && tag.kind === "streaming" ? (

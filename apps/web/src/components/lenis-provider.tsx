@@ -2,6 +2,7 @@
 
 import type { LenisOptions } from "lenis";
 import "lenis/dist/lenis.css";
+import "./lenis-overrides.css";
 import { ReactLenis } from "lenis/react";
 import {
 	createContext,
@@ -84,7 +85,7 @@ export function useSmoothScrollPreference(): SmoothScrollPreferenceValue {
 
 /**
  * Global scrolling (Lenis). Smooth wheel is **opt-in** via profile `preferences.smoothScroll`
- * (Settings → Experience). `root` mode attaches to `window` without extra scroll wrappers.
+ * (Settings → Appearance). `root` mode attaches to `window` without extra scroll wrappers.
  */
 export function LenisProvider({ children }: { children: ReactNode }) {
 	const [smoothScrollEnabled, setSmoothScrollEnabled] = useState(false);

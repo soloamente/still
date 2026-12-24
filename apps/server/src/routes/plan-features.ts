@@ -92,7 +92,7 @@ export const planFeaturesRoute = new Elysia({
 			const msg = e instanceof Error ? e.message : String(e);
 			if (msg === "UNAUTHORIZED") return status(401, "Sign in");
 			if (msg === "FORBIDDEN") return status(403, "Not allowed");
-			return status(500, msg);
+			throw e;
 		}
 	})
 	.post(
@@ -126,7 +126,7 @@ export const planFeaturesRoute = new Elysia({
 				const msg = e instanceof Error ? e.message : String(e);
 				if (msg === "UNAUTHORIZED") return status(401, "Sign in");
 				if (msg === "FORBIDDEN") return status(403, "Not allowed");
-				return status(500, msg);
+				throw e;
 			}
 		},
 		{
@@ -169,7 +169,7 @@ export const planFeaturesRoute = new Elysia({
 				const msg = e instanceof Error ? e.message : String(e);
 				if (msg === "UNAUTHORIZED") return status(401, "Sign in");
 				if (msg === "FORBIDDEN") return status(403, "Not allowed");
-				return status(500, msg);
+				throw e;
 			}
 		},
 		{
@@ -191,6 +191,6 @@ export const planFeaturesRoute = new Elysia({
 			const msg = e instanceof Error ? e.message : String(e);
 			if (msg === "UNAUTHORIZED") return status(401, "Sign in");
 			if (msg === "FORBIDDEN") return status(403, "Not allowed");
-			return status(500, msg);
+			throw e;
 		}
 	});

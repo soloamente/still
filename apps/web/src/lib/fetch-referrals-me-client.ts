@@ -32,7 +32,7 @@ export async function fetchReferralsMeClient(): Promise<ReferralsMeResponse> {
 		const message =
 			response.status === 401
 				? "Sign in to view your referral link"
-				: "Could not load referral details";
+				: "Couldn't load referral details";
 		throw new Error(message);
 	}
 

@@ -27,6 +27,7 @@ import {
 import { clampHiddenCount } from "./leaderboard-hidden-count";
 import type { LeaderboardPeriod } from "./leaderboard-period";
 import { resolveLeaderboardWindow } from "./leaderboard-period";
+import { fetchLogPostersByPatron } from "./leaderboard-posters";
 import { leaderboardPublicProfileConditions } from "./leaderboard-profile-eligibility";
 import {
 	fetchPatronAvatarBadgeMaps,
@@ -35,7 +36,8 @@ import {
 import { readAvatarIsAnimatedPref } from "./profile-media";
 import { ledgerDisplayRatingForTvLog } from "./tv-title-score";
 
-export type LeaderboardKind = "films" | "tv" | "episodes";
+/** `games` = public game logs marked Finished (one per patron per game). */
+export type LeaderboardKind = "films" | "tv" | "episodes" | "games";
 
 export const LEADERBOARD_DEFAULT_LIMIT = 50;
 export const LEADERBOARD_MAX_LIMIT = 50;
@@ -58,6 +60,8 @@ export type LeaderboardEntry = {
 	planTier: PlanTierId;
 	staffRole: StaffRole | null;
 	count: number;
+	/** Newest titles behind the count — only when asked for (`withPosters`). */
+	posterPaths: string[];
 };
 
 export type LeaderboardResult = {
@@ -325,6 +329,9 @@ async function blockedUserIdsForViewer(viewerId: string): Promise<string[]> {
 
 function mediaFilter(kind: LeaderboardKind) {
 	if (kind === "films") return isNotNull(log.movieId);
+	if (kind === "games") {
+		return and(isNotNull(log.gameId), eq(log.gameStatus, "finished"));
+	}
 	return isNotNull(log.tvId);
 }
 
@@ -443,6 +450,8 @@ export async function fetchLeaderboard(opts: {
 	window?: { start: Date; end: Date };
 	page?: number;
 	limit?: number;
+	/** Adds each patron's newest posters (Community boards; month recap skips it). */
+	withPosters?: boolean;
 }): Promise<LeaderboardResult> {
 	const page = opts.page ?? 1;
 	const limit = opts.limit ?? LEADERBOARD_DEFAULT_LIMIT;
@@ -484,7 +493,18 @@ export async function fetchLeaderboard(opts: {
 
 	// Community Film/TV ranks — public profiles only; counts use public diary logs.
 	const userIds = pageRows.map((row) => row.userId);
-	const badgeMaps = await fetchPatronAvatarBadgeMaps(userIds);
+	const [badgeMaps, postersByPatron] = await Promise.all([
+		fetchPatronAvatarBadgeMaps(userIds),
+		opts.withPosters && opts.kind !== "games"
+			? fetchLogPostersByPatron({
+					userIds: pageRows
+						.filter((row) => Number(row.count) > 0)
+						.map((row) => row.userId),
+					media: opts.kind === "films" ? "movie" : "tv",
+					where: publicLogWindowConditions(opts.kind, start, end),
+				})
+			: new Map<string, string[]>(),
+	]);
 
 	const entries: LeaderboardEntry[] = pageRows.map((row, index) => ({
 		rank: offset + index + 1,
@@ -497,6 +517,7 @@ export async function fetchLeaderboard(opts: {
 		),
 		...patronAvatarBadgeFields(row.userId, badgeMaps),
 		count: Number(row.count),
+		posterPaths: postersByPatron.get(row.userId) ?? [],
 	}));
 
 	let viewer: { rank: number; count: number } | null = null;

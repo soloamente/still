@@ -5,18 +5,18 @@
  * Settings chrome (section, how-to, Import/Clear) vs onboarding body via `variant`.
  */
 import { Button } from "@still/ui/components/button";
+import { CheckGlyph12 } from "@still/ui/icons/nucleo-ui/CheckGlyph12";
+import { CircleWarningGlyph18 } from "@still/ui/icons/nucleo-ui/CircleWarningGlyph18";
+import { CloudUploadGlyph18 } from "@still/ui/icons/nucleo-ui/CloudUploadGlyph18";
+import { FileContentGlyph18 } from "@still/ui/icons/nucleo-ui/FileContentGlyph18";
+import { XmarkGlyph18 } from "@still/ui/icons/nucleo-ui/XmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Check, CircleAlert, FileSpreadsheet, Upload, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 import type { ImportPanelRunner } from "@/components/profile/import-panel-runner";
-import {
-	MeSettingsPanel,
-	MeSettingsSection,
-} from "@/components/profile/me-settings-layout";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { toast } from "@/lib/toast";
 
 export type LetterboxdImportPanelProps = {
 	variant: "settings" | "onboarding";
@@ -45,20 +45,19 @@ const LETTERBOXD_PICK_FILES = [
 	{
 		fileName: "ratings.csv",
 		title: "ratings.csv",
-		detail: "Star ratings — merged into matching diary rows",
+		detail: "Star ratings, merged into matching diary entries",
 		label: "Optional",
 	},
 	{
 		fileName: "watched.csv",
 		title: "watched.csv",
-		detail:
-			"Films marked watched without a diary entry — fills gaps after diary import",
+		detail: "Films marked watched without a diary entry",
 		label: "Optional",
 	},
 	{
 		fileName: "watchlist.csv",
 		title: "watchlist.csv",
-		detail: "Films to watch — skipped when already in your diary",
+		detail: "Films to watch, unless they are already in your diary",
 		label: "Optional",
 	},
 	{
@@ -167,7 +166,7 @@ function formatImportToast(result: ImportResult) {
 		);
 	}
 	if (parts.length === 0) {
-		return "Letterboxd import finished — no new items added";
+		return "Letterboxd import finished. Nothing new to add.";
 	}
 	return `Imported ${parts.join(" · ")}`;
 }
@@ -277,7 +276,7 @@ export function LetterboxdImportPanel({
 				toast.error(
 					typeof data?.error === "string"
 						? data.error
-						: "Import failed — check your CSV files",
+						: "Couldn't import those files. Check the CSVs and try again.",
 				);
 				return false;
 			}
@@ -297,7 +296,7 @@ export function LetterboxdImportPanel({
 			succeeded = true;
 		} catch (err) {
 			console.error("[letterboxd-import]", err);
-			toast.error("Import failed — try again");
+			toast.error("Couldn't import from Letterboxd. Try again.");
 			return false;
 		} finally {
 			setIsImporting(false);
@@ -316,7 +315,7 @@ export function LetterboxdImportPanel({
 
 	const fileCatalog = (
 		<div className="space-y-3">
-			<p className="font-medium text-foreground text-sm">Recognized files</p>
+			<p className="font-medium text-foreground text-sm">What each file adds</p>
 			{/* Catalog only — picking happens in the dropzone, not these rows. */}
 			<ul className="grid gap-2 sm:grid-cols-2">
 				{LETTERBOXD_PICK_FILES.map((spec) => {
@@ -324,14 +323,14 @@ export function LetterboxdImportPanel({
 					return (
 						<li
 							key={spec.fileName}
-							className="flex gap-3 rounded-2xl bg-background px-4 py-3"
+							className="flex gap-3 rounded-2xl bg-card px-4 py-3"
 						>
 							<span
 								className={cn(
 									"t-icon-swap mt-0.5 size-5 shrink-0 place-items-center rounded-full",
 									picked
 										? "bg-foreground text-background"
-										: "bg-card text-muted-foreground",
+										: "bg-foreground/8 text-muted-foreground",
 								)}
 								data-state={picked ? "b" : "a"}
 								aria-hidden
@@ -346,7 +345,7 @@ export function LetterboxdImportPanel({
 									className="t-icon flex size-5 items-center justify-center"
 									data-icon="b"
 								>
-									<Check className="size-3" strokeWidth={2.5} />
+									<CheckGlyph12 aria-hidden className="size-3" />
 								</span>
 							</span>
 							<div className="min-w-0 space-y-0.5">
@@ -366,7 +365,7 @@ export function LetterboxdImportPanel({
 			</ul>
 			<p className="max-w-prose text-pretty text-muted-foreground text-xs leading-relaxed">
 				Sense reads diary, ratings, watched, watchlist, reviews, and liked
-				films. Comments, custom lists, and TV stay out — use Anilist for TV.
+				films. Comments, custom lists and TV shows are not imported.
 			</p>
 		</div>
 	);
@@ -401,8 +400,14 @@ export function LetterboxdImportPanel({
 									className="relative flex size-4 shrink-0 items-center justify-center rounded-full bg-background text-foreground"
 									aria-hidden
 								>
-									<Check className="size-2.5 stroke-[2.5] transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-0" />
-									<X className="absolute size-2.5 stroke-[2.5] opacity-0 transition-opacity duration-150 [@media(hover:hover)]:group-hover:opacity-100" />
+									<CheckGlyph12
+										aria-hidden
+										className="size-2.5 transition-opacity duration-150 group-focus-visible:opacity-0 [@media(hover:hover)]:group-hover:opacity-0"
+									/>
+									<XmarkGlyph18
+										aria-hidden
+										className="absolute size-2.5 opacity-0 transition-opacity duration-150 group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+									/>
 								</span>
 								{spec.fileName}
 							</button>
@@ -446,17 +451,17 @@ export function LetterboxdImportPanel({
 					if (e.dataTransfer.files.length) applyPicked(e.dataTransfer.files);
 				}}
 				className={cn(
-					"flex cursor-pointer select-none flex-col items-center justify-center gap-3 rounded-2xl bg-background px-6 py-8 text-center transition-colors duration-200 ease-out motion-reduce:transition-none sm:rounded-3xl",
+					"flex cursor-pointer select-none flex-col items-center justify-center gap-3 rounded-2xl px-6 py-8 text-center transition-colors duration-200 ease-out motion-reduce:transition-none sm:rounded-3xl",
+					isSettings ? "min-h-40" : "min-h-[14rem] sm:min-h-[16rem]",
 					isSettings
-						? "min-h-48 xl:min-h-64"
-						: "min-h-[14rem] sm:min-h-[16rem]",
-					DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+						? "bg-card [@media(hover:hover)]:hover:bg-foreground/8"
+						: cn("bg-background", DETAIL_CANVAS_ON_CARD_HOVER_CLASS),
 					dragActive && "bg-muted/30",
 					isImporting && "pointer-events-none opacity-60",
 				)}
 			>
-				<span className="flex size-11 items-center justify-center rounded-full bg-card text-muted-foreground sm:size-12">
-					<Upload className="size-5 sm:size-6" strokeWidth={1.75} aria-hidden />
+				<span className="flex size-11 items-center justify-center rounded-full bg-foreground/8 text-muted-foreground sm:size-12">
+					<CloudUploadGlyph18 className="size-5 sm:size-6" aria-hidden />
 				</span>
 				<span className="space-y-1">
 					<span
@@ -477,11 +482,10 @@ export function LetterboxdImportPanel({
 					{selectedFiles.map((file) => (
 						<li
 							key={fileKey(file)}
-							className="inline-flex max-w-full items-center gap-2 rounded-full bg-background px-3 py-1.5 font-mono text-foreground text-xs"
+							className="inline-flex max-w-full items-center gap-2 rounded-full bg-card px-3 py-1.5 font-mono text-foreground text-xs"
 						>
-							<FileSpreadsheet
+							<FileContentGlyph18
 								className="size-3.5 shrink-0 text-muted-foreground"
-								strokeWidth={1.75}
 								aria-hidden
 							/>
 							<span className="truncate">{file.name}</span>
@@ -510,13 +514,12 @@ export function LetterboxdImportPanel({
 					tabIndex={-1}
 					className="flex items-start gap-2 text-muted-foreground text-sm outline-none"
 				>
-					<CircleAlert
+					<CircleWarningGlyph18
 						className="mt-0.5 size-4 shrink-0 text-foreground/70"
-						strokeWidth={1.75}
 						aria-hidden
 					/>
 					<span>
-						Add at least one recognized file — for example{" "}
+						Add at least one of the files below, for example{" "}
 						<span className="font-mono text-foreground/90 text-xs">
 							diary.csv
 						</span>{" "}
@@ -572,7 +575,10 @@ export function LetterboxdImportPanel({
 
 	const importResult = lastResult ? (
 		<div
-			className="t-panel-slide rounded-2xl bg-background px-4 py-4 [--panel-translate-y:12px]"
+			className={cn(
+				"t-panel-slide rounded-2xl px-4 py-4 [--panel-translate-y:12px]",
+				isSettings ? "bg-card" : "bg-background",
+			)}
 			data-open={resultOpen ? "true" : "false"}
 			role="status"
 		>
@@ -700,7 +706,7 @@ export function LetterboxdImportPanel({
 	const body = (
 		<>
 			{isSettings ? (
-				<ol className="grid gap-5 sm:grid-cols-3 sm:gap-4">
+				<ol className="flex flex-col gap-4">
 					{[
 						{
 							step: "1",
@@ -740,7 +746,7 @@ export function LetterboxdImportPanel({
 							),
 						},
 					].map((item) => (
-						<li key={item.step} className="space-y-2">
+						<li key={item.step} className="space-y-0.5">
 							<div className="flex items-center gap-3">
 								<span
 									className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card font-medium text-foreground text-sm tabular-nums"
@@ -752,7 +758,7 @@ export function LetterboxdImportPanel({
 									{item.title}
 								</p>
 							</div>
-							<p className="text-pretty text-muted-foreground text-sm leading-relaxed max-sm:pl-11">
+							<p className="text-pretty pl-11 text-muted-foreground text-sm leading-relaxed">
 								{item.body}
 							</p>
 						</li>
@@ -760,14 +766,10 @@ export function LetterboxdImportPanel({
 				</ol>
 			) : null}
 
-			{/* Settings: dropzone leads on the left; catalog sits beside it on xl.
+			{/* Settings: dropzone, then what each file adds.
 			    Onboarding: tall dropzone specimen + compact filename chips. */}
 			<div
-				className={
-					isSettings
-						? "grid gap-8 xl:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] xl:items-start xl:gap-10"
-						: "flex flex-col gap-5"
-				}
+				className={isSettings ? "flex flex-col gap-6" : "flex flex-col gap-5"}
 			>
 				{dropzone}
 				{isSettings ? fileCatalog : onboardingFileHints}
@@ -777,19 +779,9 @@ export function LetterboxdImportPanel({
 		</>
 	);
 
-	if (isSettings) {
-		return (
-			<MeSettingsSection
-				className="flex-none"
-				title="Import from Letterboxd"
-				description="Bring your Letterboxd diary into Sense. Export from Letterboxd, then add the CSVs below."
-			>
-				<MeSettingsPanel featured className="flex-none space-y-8">
-					{body}
-				</MeSettingsPanel>
-			</MeSettingsSection>
-		);
-	}
-
-	return <div className="space-y-8">{body}</div>;
+	return (
+		<div className={isSettings ? "space-y-6 pt-1 pb-5" : "space-y-8"}>
+			{body}
+		</div>
+	);
 }

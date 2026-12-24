@@ -26,7 +26,7 @@ export type SearchDialogPosterRailItem = {
 	id: number;
 	title: string;
 	posterUrl: string | null;
-	listingKind: "movie" | "tv";
+	listingKind: "movie" | "tv" | "game";
 };
 
 /**

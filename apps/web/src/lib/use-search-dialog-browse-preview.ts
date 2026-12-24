@@ -19,16 +19,23 @@ export type SearchDialogBrowsePreviewItem = {
 	title: string;
 	posterUrl: string | null;
 	listingKind: "movie" | "tv" | "game";
+	/** Shows use these on their wide tiles. */
+	backdropUrl?: string | null;
+	firstAirYear?: string | null;
 };
 
 /** Horizontal poster rail shows more than the old 2×2 browse column. */
 const PREVIEW_LIMIT = 10;
 const STUDIO_PREVIEW_LIMIT = 12;
+/** Shows sit in two rows, so the same width holds more. */
+const TV_PREVIEW_LIMIT = 16;
 
 type TmdbSheetRow = {
 	id: number;
 	title?: string;
 	poster_url?: string | null;
+	backdrop_url?: string | null;
+	first_air_date?: string | null;
 };
 
 function previewItemKey(item: SearchDialogBrowsePreviewItem): string {
@@ -63,22 +70,24 @@ function mapTmdbSheetRows(
 			title: row.title ?? "Untitled",
 			posterUrl: row.poster_url ?? null,
 			listingKind,
+			backdropUrl: row.backdrop_url ?? null,
+			firstAirYear: row.first_air_date?.slice(0, 4) || null,
 		})),
 		limit,
 	);
 }
 
+/** Recent popular games — empty Games search uses the same list as the Popular chip. */
 async function fetchGamesBrowsePreview(
 	signal: AbortSignal,
 ): Promise<SearchDialogBrowsePreviewItem[]> {
-	const res = await fetchGamesSearch("", { signal, limit: PREVIEW_LIMIT });
+	const res = await fetchGamesSearch("", {
+		signal,
+		limit: PREVIEW_LIMIT,
+	});
 	if (res.error || signal.aborted) return [];
 	const payload = res.data as {
-		results?: Array<{
-			igdbId: number;
-			title: string;
-			coverUrl: string | null;
-		}>;
+		results?: Array<{ igdbId: number; title: string; coverUrl: string | null }>;
 	} | null;
 	return (payload?.results ?? []).map((row) => ({
 		id: row.igdbId,
@@ -127,16 +136,12 @@ async function fetchBrowsePreview(
 				});
 				if (res.error || signal.aborted) return [];
 				const payload = res.data as { results?: TmdbSheetRow[] } | null;
-				return mapTmdbSheetRows(
-					payload?.results ?? [],
-					"tv",
-					STUDIO_PREVIEW_LIMIT,
-				);
+				return mapTmdbSheetRows(payload?.results ?? [], "tv", TV_PREVIEW_LIMIT);
 			}
 			const res = await fetchTvPopular(1, { signal });
 			if (res.error || signal.aborted) return [];
 			const payload = res.data as { results?: TmdbSheetRow[] } | null;
-			return mapTmdbSheetRows(payload?.results ?? [], "tv");
+			return mapTmdbSheetRows(payload?.results ?? [], "tv", TV_PREVIEW_LIMIT);
 		}
 		case "people":
 			return [];
@@ -154,7 +159,7 @@ export function useSearchDialogBrowsePreview(
 	category: SearchDialogBrowseCategory,
 	studioCompanyId: number | null,
 	enabled: boolean,
-	/** When true (e.g. patron opened search on `/games`), suggest local game titles. */
+	/** Games tab of this same dialog — empty rail shows the local game catalogue. */
 	preferGames = false,
 ) {
 	const [items, setItems] = useState<SearchDialogBrowsePreviewItem[]>([]);

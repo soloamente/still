@@ -10,6 +10,7 @@ import {
 	isAppThemeLight,
 	resolveAppTheme,
 } from "@/lib/app-themes";
+import { isLogoDevCdnUrl } from "@/lib/logo-dev-company-logo-url";
 import { resolveStudioThemedLogoUrl } from "@/lib/search-dialog-studio-logo";
 import {
 	searchDialogStudioPillLogoDevUrl,
@@ -140,12 +141,18 @@ export function SearchDialogStudioLogo({
 	fallbackLogoUrl,
 	variant = "rail",
 	className,
+	isGameStudio = false,
 }: {
 	studioId: number;
 	studioName: string;
 	fallbackLogoUrl: string | null;
 	variant?: SearchDialogStudioLogoVariant;
 	className?: string;
+	/**
+	 * Game companies carry their own logo. A lookup by name finds unrelated
+	 * companies, and film studio artwork is keyed by TMDb ids, so both are skipped.
+	 */
+	isGameStudio?: boolean;
 }) {
 	const { theme, resolvedTheme } = useTheme();
 	const appTheme = resolveAppTheme(
@@ -153,18 +160,21 @@ export function SearchDialogStudioLogo({
 	);
 	const tmdbLogoUrl = fallbackLogoUrl?.trim() || null;
 	const themedUrl = useMemo(
-		() => resolveStudioThemedLogoUrl(studioId, appTheme),
-		[studioId, appTheme],
+		() =>
+			isGameStudio ? null : resolveStudioThemedLogoUrl(studioId, appTheme),
+		[isGameStudio, studioId, appTheme],
 	);
 
 	const logoDevUrl = useMemo(() => {
-		if (!searchDialogStudioPillUsesLogoDev(variant)) return null;
+		if (isGameStudio || !searchDialogStudioPillUsesLogoDev(variant)) {
+			return null;
+		}
 		return searchDialogStudioPillLogoDevUrl({
 			studioId,
 			studioName,
 			size: variant,
 		});
-	}, [studioId, studioName, variant]);
+	}, [isGameStudio, studioId, studioName, variant]);
 
 	const [src, setSrc] = useState(
 		() => logoDevUrl ?? tmdbLogoUrl ?? themedUrl ?? "",
@@ -207,10 +217,11 @@ export function SearchDialogStudioLogo({
 	const { frame, image } = VARIANT_CLASS[variant];
 	const isRemote = src.startsWith("http");
 	const pixelSize = variantPixelSize(variant);
-	const usesLogoDevPlate = sourceKind === "logoDev";
+	const logoDevPlate = sourceKind === "logoDev" || isLogoDevCdnUrl(src);
 	// TMDb company logos are dark ink — invert to white on dark shells (not Lucid).
-	const invertApiLogoForDark =
-		sourceKind === "tmdb" && !isAppThemeLight(appTheme);
+	// Logo.dev plates already include their own background, including game-studio tiles.
+	const inkLogo = sourceKind === "tmdb" && !isLogoDevCdnUrl(src);
+	const invertApiLogoForDark = inkLogo && !isAppThemeLight(appTheme);
 
 	return (
 		<span
@@ -218,10 +229,10 @@ export function SearchDialogStudioLogo({
 				"inline-flex shrink-0 items-center justify-center overflow-hidden",
 				frame,
 				// Logo.dev JPG already includes a light plate — skip nested chip tint.
-				sourceKind === "tmdb" &&
+				inkLogo &&
 					(variant === "pillTiny" || variant === "pillDialog") &&
 					"bg-card",
-				sourceKind === "tmdb" &&
+				inkLogo &&
 					variant !== "pillTiny" &&
 					variant !== "pillDialog" &&
 					variant !== "pillRecent" && [
@@ -237,15 +248,15 @@ export function SearchDialogStudioLogo({
 				width={pixelSize}
 				height={pixelSize}
 				className={cn(
-					usesLogoDevPlate && "size-full object-cover",
-					!usesLogoDevPlate && sourceKind === "tmdb" && "object-contain p-0.5",
-					!usesLogoDevPlate && sourceKind === "themed" && image,
-					sourceKind === "tmdb" && variant === "rail" && "size-14 p-1.5",
-					sourceKind === "tmdb" && variant === "suggestion" && "size-8 p-0.5",
-					sourceKind === "tmdb" &&
+					logoDevPlate && "size-full object-cover",
+					!logoDevPlate && inkLogo && "object-contain p-0.5",
+					!logoDevPlate && sourceKind === "themed" && image,
+					inkLogo && variant === "rail" && "size-14 p-1.5",
+					inkLogo && variant === "suggestion" && "size-8 p-0.5",
+					inkLogo &&
 						(variant === "pillTiny" || variant === "pillDialog") &&
 						"size-full p-0.5",
-					sourceKind === "tmdb" &&
+					inkLogo &&
 						variant === "pillRecent" &&
 						"size-full object-contain p-0.5",
 					invertApiLogoForDark && "brightness-0 invert",

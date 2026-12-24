@@ -58,3 +58,10 @@ export function formatStoredLogRatingDisplay(
 export function isValidStoredLogRating(stored: number): boolean {
 	return Number.isInteger(stored) && stored >= 0 && stored <= TENTHS_MAX;
 }
+
+/** True for API/DB tenths that mean a full 10. */
+export function isTopStoredLogRating(
+	stored: number | null | undefined,
+): boolean {
+	return stored === TENTHS_MAX;
+}

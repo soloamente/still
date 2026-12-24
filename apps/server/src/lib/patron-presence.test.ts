@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { PresenceStatus } from "@still/realtime";
 
 import {
 	appendViewerSelfPresence,
@@ -34,6 +35,48 @@ function row(
 		isMutualWithViewer: overrides.isMutualWithViewer ?? true,
 	};
 }
+
+describe("chosen presence status", () => {
+	const active = new Set(["usr_2"]);
+
+	function stateFor(status: PresenceStatus, activity: "active" | "away") {
+		const presence = pickVisiblePresenceForViewer(
+			VIEWER_ID,
+			[row({})],
+			active,
+			new Map([["usr_2", activity]]),
+			new Map([["usr_2", status]]),
+		);
+		return presence[0]?.state ?? null;
+	}
+
+	test("a chosen status beats the latest heartbeat", () => {
+		expect(stateFor("away", "active")).toBe("away");
+		expect(stateFor("dnd", "away")).toBe("dnd");
+	});
+
+	test("online still follows the heartbeat", () => {
+		expect(stateFor("online", "active")).toBe("active");
+		expect(stateFor("online", "away")).toBe("away");
+	});
+
+	test("appearing offline leaves the person out, even for mutual follows", () => {
+		expect(stateFor("offline", "active")).toBeNull();
+	});
+
+	test("the viewer sees their own chosen status, offline included", () => {
+		const presence = appendViewerSelfPresence({
+			viewerId: VIEWER_ID,
+			viewerHandle: "me",
+			viewerStatus: "offline",
+			requestedHandles: ["me"],
+			activeUserIds: new Set([VIEWER_ID]),
+			activityByUserId: new Map([[VIEWER_ID, "active"]]),
+			presence: [],
+		});
+		expect(presence).toEqual([{ handle: "me", state: "offline" }]);
+	});
+});
 
 describe("pickVisibleOnlineHandles", () => {
 	test("excludes the viewer's own handle", () => {

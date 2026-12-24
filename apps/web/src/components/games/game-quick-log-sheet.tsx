@@ -1,9 +1,7 @@
 "use client";
 
 import { Button } from "@still/ui/components/button";
-import { Input } from "@still/ui/components/input";
 import { Label } from "@still/ui/components/label";
-import { stillToast } from "@still/ui/components/still-toast";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -12,11 +10,12 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { toast } from "sonner";
 import { create } from "zustand";
+import { GameHoursField } from "@/components/games/game-hours-field";
 import {
 	type GameLogStatus,
 	GameStatusDatePills,
@@ -37,6 +36,7 @@ import {
 } from "@/lib/app-mobile-vaul";
 import { MODAL_SHEET_SCROLL_CLASS } from "@/lib/app-modal-layer";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { gameHoursFromLog, gameHoursPayload } from "@/lib/game-hours-input";
 import { labelForGamePlatformGroup } from "@/lib/game-platform-labels";
 import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import {
@@ -48,6 +48,8 @@ import { LOG_RATING_MORPH_TRANSITION } from "@/lib/log-rating-motion";
 import { formatTodayYmd, isValidYmd } from "@/lib/log-watched-date";
 import { shouldRefreshRouteAfterMutation } from "@/lib/router-refresh-after-mutation";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { toast } from "@/lib/toast";
+import { useLatestFormRun } from "@/lib/use-latest-form-run";
 
 const DEFAULT_RATING = 7;
 
@@ -131,9 +133,12 @@ function GameQuickLogBody({
 	const [gamePlatform, setGamePlatform] = useState(
 		existing?.gamePlatform ?? args.platforms[0] ?? "pc",
 	);
-	const [hours, setHours] = useState(() =>
-		existing?.gameHours != null ? String(existing.gameHours) : "",
-	);
+	const [initialHours] = useState(() => gameHoursFromLog(existing?.gameHours));
+	/** Only read on save, so holding or dragging hours never redraws the sheet. */
+	const hoursRef = useRef(initialHours);
+	const handleHoursChange = useCallback((hours: number | null) => {
+		hoursRef.current = hours;
+	}, []);
 	const [watchedDate, setWatchedDate] = useState(() =>
 		existing?.watchedAt ? isoToLocalYmd(existing.watchedAt) : formatTodayYmd(),
 	);
@@ -145,82 +150,67 @@ function GameQuickLogBody({
 
 	const canSubmit = useMemo(() => {
 		if (platformOptions.length > 0 && !gamePlatform) return false;
-		if (hours.trim() !== "") {
-			const parsed = Number.parseFloat(hours);
-			if (!Number.isFinite(parsed) || parsed < 0) return false;
-		}
 		return isValidYmd(watchedDate);
-	}, [gamePlatform, hours, platformOptions.length, watchedDate]);
+	}, [gamePlatform, platformOptions.length, watchedDate]);
 
 	/** A score only makes sense once the game is over (Finished or Dropped). */
 	const canRate = gameStatus !== "playing";
 
-	/** **Save rating** stores the score; **Skip** logs the game without one. */
-	const submit = useCallback(
-		async ({ includeRating }: { includeRating: boolean }) => {
-			if (!canSubmit) return;
-			setSaving(true);
-			try {
-				const hoursValue =
-					hours.trim() === "" ? undefined : Number.parseFloat(hours);
-				const payload = {
-					gameId: args.gameId,
-					gameStatus,
-					...(gamePlatform ? { gamePlatform } : {}),
-					...(hoursValue !== undefined ? { gameHours: hoursValue } : {}),
-					watchedAt: ymdToNoonIso(watchedDate),
-					...(includeRating
-						? { rating: logRatingToStored(ratingDisplay) ?? undefined }
-						: {}),
-					...(visibilityTouched ? { visibility } : {}),
-				};
+	const latestSubmit = useLatestFormRun(args, submit);
 
-				const response = await fetch(`${stillApiOrigin()}/api/logs`, {
-					method: "POST",
-					credentials: "include",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(payload),
-				});
-				const data = (await response.json().catch(() => null)) as {
-					note?: string | null;
-				} | null;
-				if (!response.ok) {
-					toast.error("Could not save this game log");
-					return;
-				}
-				if (data?.note) toast.message(data.note);
-				else {
-					stillToast.updated(
-						isEdit ? `Updated “${args.title}”` : `Logged “${args.title}”`,
-					);
-				}
-				args.onSuccess?.();
-				if (shouldRefreshRouteAfterMutation(pathname)) {
-					router.refresh();
-				}
-				onClose();
-			} catch {
-				toast.error("Could not save this game log");
-			} finally {
-				setSaving(false);
+	/** **Save rating** stores the score; **Skip** logs the game without one. */
+	async function submit({ includeRating }: { includeRating: boolean }) {
+		if (!canSubmit) return;
+		setSaving(true);
+		try {
+			const payload = {
+				gameId: args.gameId,
+				gameStatus,
+				...(gamePlatform ? { gamePlatform } : {}),
+				...gameHoursPayload(hoursRef.current, existing?.gameHours),
+				watchedAt: ymdToNoonIso(watchedDate),
+				...(includeRating
+					? { rating: logRatingToStored(ratingDisplay) ?? undefined }
+					: {}),
+				...(visibilityTouched ? { visibility } : {}),
+			};
+
+			const response = await fetch(`${stillApiOrigin()}/api/logs`, {
+				method: "POST",
+				credentials: "include",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+			const data = (await response.json().catch(() => null)) as {
+				note?: string | null;
+			} | null;
+			if (!response.ok) {
+				toast.failed("Couldn't save this game log", () =>
+					(latestSubmit(args) ?? submit)({ includeRating }),
+				);
+				return;
 			}
-		},
-		[
-			args,
-			canSubmit,
-			gamePlatform,
-			gameStatus,
-			hours,
-			isEdit,
-			onClose,
-			pathname,
-			ratingDisplay,
-			router,
-			visibility,
-			visibilityTouched,
-			watchedDate,
-		],
-	);
+			if (data?.note) toast.message(data.note);
+			else {
+				toast.success(isEdit ? "Diary updated" : "Added to your diary", {
+					art: { title: args.title, posterUrl: args.coverUrl },
+					score: includeRating ? ratingDisplay : null,
+				});
+			}
+			args.onSuccess?.();
+			if (shouldRefreshRouteAfterMutation(pathname)) {
+				router.refresh();
+			}
+			// A retry can land after this sheet has closed.
+			if (latestSubmit(args)) onClose();
+		} catch {
+			toast.failed("Couldn't save this game log", () =>
+				(latestSubmit(args) ?? submit)({ includeRating }),
+			);
+		} finally {
+			setSaving(false);
+		}
+	}
 
 	return (
 		<div className="relative flex max-h-[min(92svh,720px)] flex-col overflow-hidden rounded-t-[2rem] bg-card px-6 pt-6 pb-28 shadow-2xl md:rounded-[2rem] md:px-8 md:pt-8">
@@ -279,6 +269,8 @@ function GameQuickLogBody({
 									triggerClassName="h-11 w-auto gap-1.5 rounded-full bg-card px-4 font-medium text-sm"
 									contentClassName="w-auto min-w-44"
 									popoverAlign="end"
+									popoverSide="bottom"
+									surface="card"
 								/>
 							</div>
 						) : null}
@@ -294,6 +286,7 @@ function GameQuickLogBody({
 								transition={LOG_RATING_MORPH_TRANSITION}
 							>
 								<LogRatingHeroSlider
+									sweepAtEnds
 									className="pt-5"
 									value={clampLogRatingDisplay(ratingDisplay)}
 									onChange={setRatingDisplay}
@@ -304,21 +297,15 @@ function GameQuickLogBody({
 					</AnimatePresence>
 				</div>
 
-				<div className="mb-5 space-y-2">
+				<div className="mb-5 flex flex-col items-center gap-2">
 					<Label htmlFor="game-hours" className="text-muted-foreground text-xs">
 						Hours played (optional)
 					</Label>
-					<Input
+					<GameHoursField
 						id="game-hours"
-						type="number"
-						min={0}
-						step={0.1}
-						inputMode="decimal"
-						className="rounded-2xl border-transparent bg-background text-base"
-						value={hours}
-						onChange={(e) => setHours(e.target.value)}
-						autoComplete="off"
-						spellCheck={false}
+						initialValue={initialHours}
+						onChange={handleHoursChange}
+						className="w-full"
 					/>
 				</div>
 

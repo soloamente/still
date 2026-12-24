@@ -1,6 +1,7 @@
 "use client";
 
-import { ZoomIn, ZoomOut } from "lucide-react";
+import { MagnifierMinusGlyph18 } from "@still/ui/icons/nucleo-ui/MagnifierMinusGlyph18";
+import { MagnifierPlusGlyph18 } from "@still/ui/icons/nucleo-ui/MagnifierPlusGlyph18";
 import { SenseTrackSlider } from "@/components/ui/sense-track-slider";
 
 type ImageCropZoomSliderProps = {
@@ -36,12 +37,8 @@ export function ImageCropZoomSlider({
 			decreaseLabel="Zoom out"
 			increaseLabel="Zoom in"
 			valueText={`${Math.round(unit * 100)} percent zoom`}
-			decreaseIcon={
-				<ZoomOut className="size-4" strokeWidth={1.75} aria-hidden />
-			}
-			increaseIcon={
-				<ZoomIn className="size-4" strokeWidth={1.75} aria-hidden />
-			}
+			decreaseIcon={<MagnifierMinusGlyph18 className="size-4" aria-hidden />}
+			increaseIcon={<MagnifierPlusGlyph18 className="size-4" aria-hidden />}
 		/>
 	);
 }

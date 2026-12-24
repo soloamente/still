@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useOptionalAuthLegalDrawer } from "@/components/auth/auth-legal-drawer";
 import { AuthServerError } from "@/components/auth/auth-motion-field";
 import { SocialProviderIcon } from "@/components/auth/social-provider-icon";
+import { HoverHint } from "@/components/ui/hover-hint";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -151,27 +152,33 @@ export function SocialSignInButtons({
 			{secondary.length > 0 ? (
 				<div className="grid auto-cols-fr grid-flow-col gap-2">
 					{secondary.map((provider) => (
-						<button
-							aria-label={accessibleName(provider)}
-							className={SOCIAL_BUTTON_CLASS}
-							disabled={pendingProvider !== null}
+						<HoverHint
 							key={provider}
-							onClick={() => handleContinue(provider)}
-							title={`Continue with ${socialProviderLabel(provider)}`}
-							type="button"
+							label={`Continue with ${socialProviderLabel(provider)}`}
 						>
-							{pendingProvider === provider ? (
-								<Spinner aria-hidden size={16} />
-							) : (
-								<SocialProviderIcon className="size-4.5" provider={provider} />
-							)}
-							{lastUsed === provider ? (
-								<span
-									aria-hidden
-									className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground/60"
-								/>
-							) : null}
-						</button>
+							<button
+								aria-label={accessibleName(provider)}
+								className={SOCIAL_BUTTON_CLASS}
+								disabled={pendingProvider !== null}
+								onClick={() => handleContinue(provider)}
+								type="button"
+							>
+								{pendingProvider === provider ? (
+									<Spinner aria-hidden size={16} />
+								) : (
+									<SocialProviderIcon
+										className="size-4.5"
+										provider={provider}
+									/>
+								)}
+								{lastUsed === provider ? (
+									<span
+										aria-hidden
+										className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground/60"
+									/>
+								) : null}
+							</button>
+						</HoverHint>
 					))}
 				</div>
 			) : null}

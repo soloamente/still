@@ -4,7 +4,6 @@ import { Button } from "@still/ui/components/button";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2, PenLine } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
@@ -14,6 +13,7 @@ import { useReviewComposer } from "@/components/review/review-composer";
 import { authClient } from "@/lib/auth-client";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { toast } from "@/lib/toast";
 
 export function GameDetailCommunityReviews({
 	gameId,
@@ -104,7 +104,7 @@ export function GameDetailCommunityReviews({
 				toast.message(note);
 			}
 		} catch {
-			toast.error("Could not publish Steam review");
+			toast.error("Couldn't publish Steam review");
 		} finally {
 			setSteamBusy(false);
 		}

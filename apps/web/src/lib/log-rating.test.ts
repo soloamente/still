@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	formatLogRatingDisplay,
 	formatStoredLogRatingDisplay,
+	isTopStoredLogRating,
 	logRatingToDisplay,
 	logRatingToStored,
 } from "./log-rating";
@@ -77,5 +78,14 @@ describe("formatLogRatingDisplay", () => {
 describe("formatStoredLogRatingDisplay", () => {
 	test("87 stored → 8.7", () => {
 		expect(formatStoredLogRatingDisplay(87)).toBe("8.7");
+	});
+});
+
+describe("isTopStoredLogRating", () => {
+	test("is true only for a stored 10.0", () => {
+		expect(isTopStoredLogRating(100)).toBe(true);
+		expect(isTopStoredLogRating(99)).toBe(false);
+		expect(isTopStoredLogRating(10)).toBe(false);
+		expect(isTopStoredLogRating(null)).toBe(false);
 	});
 });

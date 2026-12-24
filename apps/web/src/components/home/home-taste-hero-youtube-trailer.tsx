@@ -21,16 +21,25 @@ export function HomeTasteHeroYouTubeTrailer({
 	videoId,
 	origin,
 	className,
+	muted = true,
 	onBlocked,
+	onPlaying,
 }: {
 	videoId: string;
 	origin: string | null;
 	className?: string;
+	/** Always starts muted. Turning this off afterwards needs a tap or click. */
+	muted?: boolean;
 	onBlocked: () => void;
+	/** First frame is moving. Fires again if the video restarts. */
+	onPlaying?: () => void;
 }) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const onBlockedRef = useRef(onBlocked);
 	onBlockedRef.current = onBlocked;
+	const onPlayingRef = useRef(onPlaying);
+	onPlayingRef.current = onPlaying;
+	const playerRef = useRef<YouTubePlayer | null>(null);
 
 	useEffect(() => {
 		const host = hostRef.current;
@@ -83,6 +92,7 @@ export function HomeTasteHeroYouTubeTrailer({
 							}
 						},
 						onReady: (event) => {
+							playerRef.current = event.target;
 							try {
 								event.target.mute();
 								event.target.playVideo();
@@ -110,6 +120,9 @@ export function HomeTasteHeroYouTubeTrailer({
 							) {
 								clearWatchdog();
 							}
+							if (event.data === YT.PlayerState.PLAYING && !cancelled) {
+								onPlayingRef.current?.();
+							}
 						},
 					},
 				});
@@ -128,9 +141,16 @@ export function HomeTasteHeroYouTubeTrailer({
 				// Player may already be torn down with the host.
 			}
 			player = null;
+			playerRef.current = null;
 			host.replaceChildren();
 		};
 	}, [origin, videoId]);
+
+	useEffect(() => {
+		// `null` until the player is ready, and it starts muted on its own.
+		if (muted) playerRef.current?.mute();
+		else playerRef.current?.unMute();
+	}, [muted]);
 
 	return (
 		<div

@@ -1,0 +1,208 @@
+/*
+ * Wax seal. The art is drawn by scripts/render-wax-seals.py.
+ * Press: 1100ms (WAX_SEAL_PRESS_MS), the stamp lands at 560ms.
+ * Break: 620ms.
+ * `--wax-seal-wait` holds the press back, for a seal that lands on something.
+ */
+
+.wax-seal {
+	position: relative;
+	display: block;
+	flex: none;
+	pointer-events: none;
+}
+
+.wax-seal-art {
+	position: absolute;
+	inset: 0;
+	background-position: center;
+	background-size: contain;
+	background-repeat: no-repeat;
+}
+
+.wax-seal-drop {
+	position: absolute;
+	inset: 38%;
+	border-radius: 999px;
+	background: #a8202e;
+	animation: wax-seal-drop 260ms cubic-bezier(0.5, 0, 0.9, 0.5)
+		calc(var(--wax-seal-wait, 0ms) + var(--drop-delay)) both;
+}
+
+.wax-seal-poured {
+	animation: wax-seal-pour 620ms linear calc(var(--wax-seal-wait, 0ms) + 120ms)
+		both;
+}
+
+.wax-seal[data-state="pressing"] .wax-seal-mark {
+	animation: wax-seal-settle 420ms cubic-bezier(0.22, 1, 0.36, 1)
+		calc(var(--wax-seal-wait, 0ms) + 600ms) both;
+}
+
+.wax-seal-stamp {
+	animation: wax-seal-stamp 760ms linear calc(var(--wax-seal-wait, 0ms) + 340ms)
+		both;
+}
+
+/* The crack: both halves share one jagged edge. */
+.wax-seal-left {
+	clip-path: polygon(
+		0 0,
+		56% 0,
+		50% 14%,
+		57% 27%,
+		47% 41%,
+		54% 55%,
+		44% 68%,
+		51% 82%,
+		45% 100%,
+		0 100%
+	);
+	animation: wax-seal-left 620ms linear both;
+}
+
+.wax-seal-right {
+	clip-path: polygon(
+		100% 0,
+		56% 0,
+		50% 14%,
+		57% 27%,
+		47% 41%,
+		54% 55%,
+		44% 68%,
+		51% 82%,
+		45% 100%,
+		100% 100%
+	);
+	animation: wax-seal-right 620ms linear both;
+}
+
+@keyframes wax-seal-drop {
+	from {
+		opacity: 0;
+		transform: translate(var(--drop-x), var(--drop-y)) scale(0.6);
+	}
+	8% {
+		opacity: 1;
+	}
+	85% {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+		transform: none;
+	}
+}
+
+@keyframes wax-seal-pour {
+	from {
+		opacity: 0;
+		transform: scale(0.1) rotate(-18deg);
+		animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	12% {
+		opacity: 1;
+	}
+	72% {
+		opacity: 1;
+		transform: scale(0.86);
+	}
+	85% {
+		opacity: 1;
+		transform: scale(0.98);
+	}
+	to {
+		opacity: 0;
+		transform: scale(0.98);
+	}
+}
+
+/* Pushed out by the stamp, then back to size. */
+@keyframes wax-seal-settle {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+	8% {
+		opacity: 1;
+		transform: scale(1.06);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes wax-seal-stamp {
+	from {
+		opacity: 0;
+		transform: translateY(-55%) scale(1.7);
+		animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+	}
+	16% {
+		opacity: 1;
+	}
+	29% {
+		opacity: 1;
+		transform: none;
+	}
+	33% {
+		transform: scale(0.95);
+	}
+	60% {
+		opacity: 1;
+		transform: scale(0.95);
+		animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+	}
+	to {
+		opacity: 0;
+		transform: translateY(-48%) scale(1.55);
+	}
+}
+
+/* A short hold on the crack, then the halves fall away. */
+@keyframes wax-seal-left {
+	14%,
+	38% {
+		opacity: 1;
+		transform: translateX(-3%) rotate(-2deg);
+		animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+	}
+	to {
+		opacity: 0;
+		transform: translate(-46%, 34%) rotate(-32deg);
+	}
+}
+
+@keyframes wax-seal-right {
+	14%,
+	38% {
+		opacity: 1;
+		transform: translateX(3%) rotate(2deg);
+		animation-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
+	}
+	to {
+		opacity: 0;
+		transform: translate(46%, 40%) rotate(28deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wax-seal :is(.wax-seal-drop, .wax-seal-poured, .wax-seal-stamp) {
+		display: none;
+	}
+
+	.wax-seal[data-state="pressing"] .wax-seal-mark {
+		animation: none;
+	}
+
+	.wax-seal :is(.wax-seal-left, .wax-seal-right) {
+		animation: wax-seal-fade 200ms ease both;
+	}
+}
+
+@keyframes wax-seal-fade {
+	to {
+		opacity: 0;
+	}
+}

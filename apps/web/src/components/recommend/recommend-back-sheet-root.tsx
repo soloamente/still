@@ -46,7 +46,7 @@ export function openRecommendBackSheet(
 }
 
 /** Mounted once in `AppShell` — one sheet instance for every entry point. */
-export function RecommendBackSheetRoot() {
+export function RecommendBackSheetRoot({ senderName }: { senderName: string }) {
 	const { isOpen, target, onSent, session, close } = useRecommendBackSheet();
 	if (!target) return null;
 	return (
@@ -54,6 +54,7 @@ export function RecommendBackSheetRoot() {
 			key={session}
 			open={isOpen}
 			target={target}
+			senderName={senderName}
 			onClose={close}
 			onSent={onSent ?? undefined}
 		/>

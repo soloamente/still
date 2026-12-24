@@ -777,6 +777,7 @@ export function useTransitionSpec<B extends object, R extends object>({
 				// (a looping animation's end is infinite: its one cycle is the run)
 				const end = (a: Animation) => {
 					const t = a.effect?.getComputedTiming();
+					if (!t) return 0;
 					return Number.isFinite(Number(t.endTime))
 						? Number(t.endTime)
 						: Number(t.delay ?? 0) + Number(t.duration);

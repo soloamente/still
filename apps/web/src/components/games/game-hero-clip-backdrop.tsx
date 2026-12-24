@@ -11,24 +11,35 @@ import {
 	type ListingDetailBackdropSlide,
 } from "@/components/detail/listing-detail-backdrop";
 import { useListingDetailHeroArt } from "@/components/detail/listing-detail-hero-art";
-import { readSaveData, shouldPlayHeroClips } from "@/lib/game-hero-clips";
+import { GamesForYouHeroVideo } from "@/components/games/games-for-you-hero-video";
+import {
+	type HeroSteamVideo,
+	readSaveData,
+	shouldPlayHeroClips,
+} from "@/lib/game-hero-clips";
 import type { GameMediaClip } from "@/lib/game-media-credits-client";
 import { useSoftwareGpuRendering } from "@/lib/use-software-gpu-rendering";
 
 /** Steam clips run 3–5s; loop each for a calm hold (house rule: slow hero backdrops, not a slideshow). */
 const CLIP_HOLD_MS = 9_000;
 const CROSSFADE_S = 1.6;
+/** Matches the trailer's opacity fade in `GamesForYouHeroVideo`. */
+const TRAILER_FADE_MS = 700;
 
 /**
  * Game hero: muted gameplay clips cycle with the same blurred crossfade as the
- * still backdrop. Falls back to stills when clips are missing or unwelcome.
+ * still backdrop. With no clips, the Steam trailer (when there is one) plays
+ * muted over the stills. Falls back to stills when video is missing or unwelcome.
  */
 export function GameHeroClipBackdrop({
 	clips,
+	trailer = null,
 	fallbackSlides,
 	className,
 }: {
 	clips: GameMediaClip[];
+	/** Used only when `clips` is empty. */
+	trailer?: HeroSteamVideo | null;
 	fallbackSlides: ListingDetailBackdropSlide[];
 	className?: string;
 }) {
@@ -74,10 +85,66 @@ export function GameHeroClipBackdrop({
 		return () => document.removeEventListener("visibilitychange", onVisibility);
 	}, [play]);
 
+	// Once the trailer has faded in, the stills underneath go: the art's masked
+	// foot is see-through, so a still kept below ghosts through the video.
+	const [trailerCovers, setTrailerCovers] = useState(false);
+	const trailerFadeTimer = useRef<number | null>(null);
+	useEffect(
+		() => () => {
+			if (trailerFadeTimer.current)
+				window.clearTimeout(trailerFadeTimer.current);
+		},
+		[],
+	);
+	const handleTrailerPlaying = useCallback(() => {
+		trailerFadeTimer.current = window.setTimeout(
+			() => setTrailerCovers(true),
+			TRAILER_FADE_MS,
+		);
+	}, []);
+
+	const playTrailer =
+		trailer != null &&
+		shouldPlayHeroClips({ clipCount: 1, reducedMotion, softwareGpu, saveData });
 	if (!play) {
-		return fallbackSlides.length > 0 ? (
-			<ListingDetailBackdrop slides={fallbackSlides} className={className} />
-		) : null;
+		const stills =
+			fallbackSlides.length > 0 ? (
+				<ListingDetailBackdrop slides={fallbackSlides} className={className} />
+			) : null;
+		if (!playTrailer || !trailer) return stills;
+		return (
+			<>
+				{trailerCovers ? null : stills}
+				{/* Stills stay underneath until the video is playing and faded in. */}
+				<div
+					aria-hidden
+					className={cn(
+						"pointer-events-none absolute inset-x-0 top-0 z-0 h-(--detail-hero-backdrop-h) overflow-hidden rounded-t-[inherit]",
+						className,
+					)}
+				>
+					<div
+						className={cn(
+							"absolute inset-0",
+							LISTING_DETAIL_BACKDROP_MASK_CLASS,
+						)}
+					>
+						<GamesForYouHeroVideo
+							video={trailer}
+							className="size-full object-cover object-center"
+							onPlaying={handleTrailerPlaying}
+						/>
+					</div>
+					{/* The stills' scrims leave with them, so the video brings its own. */}
+					{trailerCovers ? (
+						<>
+							<div className={LISTING_DETAIL_BACKDROP_BOTTOM_SCRIM_CLASS} />
+							<div className={LISTING_DETAIL_BACKDROP_TOP_SCRIM_CLASS} />
+						</>
+					) : null}
+				</div>
+			</>
+		);
 	}
 	const clip = clips[index % clips.length];
 	if (!clip) return null;

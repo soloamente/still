@@ -3,8 +3,10 @@
 import { Button } from "@still/ui/components/button";
 import { Input } from "@still/ui/components/input";
 import { Label } from "@still/ui/components/label";
+import { Loader4Glyph18 } from "@still/ui/icons/nucleo-ui/Loader4Glyph18";
+import { TriangleWarningGlyph18 } from "@still/ui/icons/nucleo-ui/TriangleWarningGlyph18";
+import { XmarkGlyph18 } from "@still/ui/icons/nucleo-ui/XmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Loader2, TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useState } from "react";
@@ -12,17 +14,18 @@ import { createPortal } from "react-dom";
 
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { useOverlayRoot } from "@/lib/overlay-root";
 
 const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
 const FORM_ID = "me-destructive-confirm-form";
 
 /** `bg-background` field on `bg-card` modal — same as edit-list / adult-content dialogs. */
 const CONFIRM_FIELD_CLASS =
-	"min-h-11 rounded-2xl border-transparent bg-background text-center text-base shadow-none outline-none focus-visible:border-transparent focus-visible:bg-background focus-visible:ring-0 focus-visible:outline-none";
+	"min-h-11 rounded-2xl border-transparent bg-background text-center text-base shadow-none outline-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-foreground/25 focus-visible:outline-none";
 
 /** Centered on viewport — matches list delete / account-leave confirm shells. */
 const DESTRUCTIVE_CONFIRM_OVERLAY_CLASS =
-	"fixed inset-0 z-[250] grid min-h-[100dvh] place-items-center overflow-y-auto overscroll-contain bg-absolute-black/78 px-4 py-8 backdrop-blur-sm";
+	"fixed inset-0 z-[250] grid min-h-[100dvh] place-items-center overflow-y-auto overscroll-contain bg-absolute-black/78 px-4 py-8 backdrop-blur-sm max-md:place-items-end max-md:p-0";
 
 /**
  * Centered destructive confirmation with a type-to-confirm gate — shared by
@@ -57,14 +60,10 @@ export function MeDestructiveConfirmDialog({
 	const titleId = useId();
 	const descriptionId = useId();
 	const inputId = useId();
-	const [mounted, setMounted] = useState(false);
+	// Portal: out of the page transition's transforms.
+	const overlayRoot = useOverlayRoot();
 	const [typed, setTyped] = useState("");
 	const confirmed = typed.trim().toLowerCase() === confirmPhrase;
-
-	// Portal keeps the dialog form outside SettingsFormShell's outer <form>.
-	useEffect(() => {
-		setMounted(true);
-	}, []);
 
 	useEffect(() => {
 		if (!open) setTyped("");
@@ -103,7 +102,7 @@ export function MeDestructiveConfirmDialog({
 		if (confirmed && !isBusy) onConfirm();
 	}
 
-	if (!mounted) return null;
+	if (!overlayRoot) return null;
 
 	const portal = (
 		<AnimatePresence>
@@ -113,7 +112,6 @@ export function MeDestructiveConfirmDialog({
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
 					transition={backdropTransition}
-					aria-hidden
 					className={DESTRUCTIVE_CONFIRM_OVERLAY_CLASS}
 					onClick={isBusy ? undefined : onClose}
 				>
@@ -128,7 +126,7 @@ export function MeDestructiveConfirmDialog({
 						transition={panelTransition}
 						onClick={(e) => e.stopPropagation()}
 						className={cn(
-							"relative flex min-h-[22rem] w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-card text-foreground shadow-mobbin-xl sm:min-h-[24rem] sm:rounded-[2.25rem]",
+							"relative flex min-h-[22rem] w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-card text-foreground max-md:min-h-0 max-md:max-w-none max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)] sm:min-h-[24rem] sm:rounded-[2.25rem]",
 						)}
 					>
 						<div className="absolute top-3 right-3 sm:top-4 sm:right-4">
@@ -141,7 +139,7 @@ export function MeDestructiveConfirmDialog({
 								aria-label="Close"
 								className="text-muted-foreground"
 							>
-								<X className="size-4" aria-hidden />
+								<XmarkGlyph18 className="size-4" aria-hidden />
 							</Button>
 						</div>
 
@@ -150,9 +148,8 @@ export function MeDestructiveConfirmDialog({
 								className="mb-6 flex size-14 items-center justify-center rounded-full bg-background text-destructive sm:mb-8 sm:size-16"
 								aria-hidden
 							>
-								<TriangleAlert
+								<TriangleWarningGlyph18
 									className="size-7 opacity-90 sm:size-8"
-									strokeWidth={1.75}
 									aria-hidden
 								/>
 							</div>
@@ -189,6 +186,7 @@ export function MeDestructiveConfirmDialog({
 									</Label>
 									<Input
 										id={inputId}
+										autoFocus
 										value={typed}
 										onChange={(e) => setTyped(e.target.value)}
 										placeholder={confirmPhrase}
@@ -220,7 +218,7 @@ export function MeDestructiveConfirmDialog({
 									>
 										{isBusy ? (
 											<span className="inline-flex items-center gap-2">
-												<Loader2
+												<Loader4Glyph18
 													className="size-3.5 animate-spin"
 													aria-hidden
 												/>
@@ -251,5 +249,5 @@ export function MeDestructiveConfirmDialog({
 		</AnimatePresence>
 	);
 
-	return createPortal(portal, document.body);
+	return createPortal(portal, overlayRoot);
 }

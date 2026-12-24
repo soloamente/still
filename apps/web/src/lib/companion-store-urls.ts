@@ -1,12 +1,14 @@
-/**
- * Optional public store listings. Until set, the intro page shows Coming soon
- * and still teaches install + pair.
- */
-export function companionChromeStoreUrl(): string | null {
+/** The live listing. Edge can install from it too. */
+export const COMPANION_CHROME_STORE_URL =
+	"https://chromewebstore.google.com/detail/sense-companion/dinlmnoiacpifphfclnojajijmpgcnnl";
+
+/** Set NEXT_PUBLIC_COMPANION_CHROME_STORE_URL to point somewhere else. */
+export function companionChromeStoreUrl(): string {
 	const value = process.env.NEXT_PUBLIC_COMPANION_CHROME_STORE_URL?.trim();
-	return value && value.length > 0 ? value : null;
+	return value && value.length > 0 ? value : COMPANION_CHROME_STORE_URL;
 }
 
+/** Optional: there is no Edge Add-ons listing yet. */
 export function companionEdgeStoreUrl(): string | null {
 	const value = process.env.NEXT_PUBLIC_COMPANION_EDGE_STORE_URL?.trim();
 	return value && value.length > 0 ? value : null;

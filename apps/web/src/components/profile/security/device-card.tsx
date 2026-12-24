@@ -1,32 +1,13 @@
 "use client";
 
-import {
-	AlertDialog,
-	AlertDialogBackdrop,
-	AlertDialogClose,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@ui-sdk/react/alert-dialog";
 import { useReducedMotion } from "motion/react";
 
 import { DeviceArt } from "@/components/profile/security/device-art";
+import { SettingsConfirmButton } from "@/components/profile/settings-confirm";
 import type { SecurityDevice } from "@/lib/me-security-api";
 import { formatRelativeTime } from "@/lib/relative-time";
 
 const COUNTRY_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
-
-const PILL_CLASS =
-	"inline-flex h-9 cursor-pointer items-center justify-center rounded-full px-4 font-medium text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-foreground/35 data-pending:opacity-70 aria-disabled:cursor-not-allowed aria-disabled:opacity-45";
-
-export const DESTRUCTIVE_PILL_CLASS = `${PILL_CLASS} bg-background text-destructive [@media(hover:hover)]:hover:bg-destructive/10`;
-export const SECONDARY_PILL_CLASS = `${PILL_CLASS} bg-background text-foreground [@media(hover:hover)]:hover:bg-background/70`;
-
-export const DIALOG_BACKDROP_CLASS =
-	"fixed inset-0 z-[249] bg-black/60 transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-reduce:transition-none";
-export const DIALOG_CONTENT_CLASS =
-	"fixed top-1/2 left-1/2 z-[250] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-[2rem] bg-card p-6 text-foreground transition-[opacity,scale] duration-200 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none";
 
 /** "Milan, Italy", "Italy", "Milan" or null. */
 export function devicePlace(
@@ -66,7 +47,7 @@ export function DeviceCard({ device, index, onSignOut }: DeviceCardProps) {
 		: formatRelativeTime(device.lastActiveAt);
 
 	return (
-		<div className="flex h-full flex-col rounded-[1.25rem] bg-background p-4">
+		<div className="flex h-full flex-col rounded-[1.25rem] bg-card p-4">
 			<div className="flex h-20 items-end justify-center">
 				<DeviceArt delay={index * 0.6} kind={device.kind} />
 			</div>
@@ -79,36 +60,16 @@ export function DeviceCard({ device, index, onSignOut }: DeviceCardProps) {
 				</span>
 			</p>
 			{device.current ? null : (
-				<AlertDialog>
-					<AlertDialogTrigger
-						aria-label={`Sign out of ${device.label}, ${when}${place ? `, ${place}` : ""}`}
-						className={`${DESTRUCTIVE_PILL_CLASS} mt-3 self-start`}
-						type="button"
-					>
-						Sign out
-					</AlertDialogTrigger>
-					<AlertDialogBackdrop className={DIALOG_BACKDROP_CLASS} />
-					<AlertDialogContent className={DIALOG_CONTENT_CLASS}>
-						<AlertDialogTitle className="font-semibold text-lg">
-							Sign out of {device.label}?
-						</AlertDialogTitle>
-						<AlertDialogDescription className="mt-2 text-muted-foreground text-sm">
-							It can take up to 5 minutes to sign out everywhere.
-						</AlertDialogDescription>
-						<div className="mt-6 flex justify-end gap-2">
-							<AlertDialogClose className={SECONDARY_PILL_CLASS}>
-								Cancel
-							</AlertDialogClose>
-							<AlertDialogClose
-								action={() => onSignOut(device)}
-								className={DESTRUCTIVE_PILL_CLASS}
-								value="confirm"
-							>
-								Sign out
-							</AlertDialogClose>
-						</div>
-					</AlertDialogContent>
-				</AlertDialog>
+				<SettingsConfirmButton
+					aria-label={`Sign out of ${device.label}, ${when}${place ? `, ${place}` : ""}`}
+					className="mt-3 self-start bg-background"
+					confirmLabel="Sign out"
+					description="It can take up to 5 minutes to sign out everywhere."
+					onConfirm={() => onSignOut(device)}
+					title={`Sign out of ${device.label}?`}
+				>
+					Sign out
+				</SettingsConfirmButton>
 			)}
 		</div>
 	);

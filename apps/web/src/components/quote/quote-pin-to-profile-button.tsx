@@ -6,7 +6,6 @@ import { PinTackGlyph20 } from "@still/ui/icons/nucleo-ui/PinTackGlyph20";
 import { cn } from "@still/ui/lib/utils";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { api } from "@/lib/api";
@@ -17,6 +16,7 @@ import {
 } from "@/lib/profile-pinned-quotes";
 import { notifyQuotePinsChanged } from "@/lib/quote-pins-events";
 import { SHEET_PRIMARY_PILL_CLASS } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 
 /** Owner-only control on `/quotes` rows — pin/unpin on profile (max 3). */
 export function QuotePinToProfileButton({
@@ -55,40 +55,43 @@ export function QuotePinToProfileButton({
 		};
 	}, []);
 
-	const handleTogglePin = useCallback(async () => {
-		const next = togglePinnedQuoteSaveId(pinnedIds, saveId);
-		if ("error" in next) {
-			toast.error(
-				`You can pin up to ${MAX_PINNED_QUOTES} quotes on your profile`,
-			);
-			return;
-		}
-		setBusy(true);
-		try {
-			const res = await api.api.profiles.me.pins.quotes.patch({
-				quoteSaveIds: next,
-			});
-			if (res.error) {
-				const message =
-					typeof res.error.value === "string"
-						? res.error.value
-						: "Couldn't update pins";
-				toast.error(message);
+	const handleTogglePin = useCallback(
+		async function run() {
+			const next = togglePinnedQuoteSaveId(pinnedIds, saveId);
+			if ("error" in next) {
+				toast.error(
+					`You can pin up to ${MAX_PINNED_QUOTES} quotes on your profile`,
+				);
 				return;
 			}
-			const saved =
-				(res.data as { pinnedQuoteSaveIds?: string[] } | null)
-					?.pinnedQuoteSaveIds ?? next;
-			setPinnedIds(saved);
-			toast.success(isPinned ? "Unpinned from profile" : "Pinned to profile");
-			notifyQuotePinsChanged();
-			router.refresh();
-		} catch {
-			toast.error("Couldn't update pins");
-		} finally {
-			setBusy(false);
-		}
-	}, [isPinned, pinnedIds, router, saveId]);
+			setBusy(true);
+			try {
+				const res = await api.api.profiles.me.pins.quotes.patch({
+					quoteSaveIds: next,
+				});
+				if (res.error) {
+					const message =
+						typeof res.error.value === "string"
+							? res.error.value
+							: "Couldn't update pins";
+					toast.error(message);
+					return;
+				}
+				const saved =
+					(res.data as { pinnedQuoteSaveIds?: string[] } | null)
+						?.pinnedQuoteSaveIds ?? next;
+				setPinnedIds(saved);
+				toast.success(isPinned ? "Unpinned from profile" : "Pinned to profile");
+				notifyQuotePinsChanged();
+				router.refresh();
+			} catch {
+				toast.failed("Couldn't update pins", () => run());
+			} finally {
+				setBusy(false);
+			}
+		},
+		[isPinned, pinnedIds, router, saveId],
+	);
 
 	const pinLabel = isPinned ? "Unpin from profile" : "Pin to profile";
 

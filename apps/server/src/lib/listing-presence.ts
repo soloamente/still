@@ -1,6 +1,12 @@
 import type { StaffRole } from "@still/auth/permissions";
 import type { PlanTierId } from "@still/plans";
-import { parseListingMovieRoomId, parseListingTvRoomId } from "@still/realtime";
+import {
+	type PresenceDotState,
+	parseListingGameRoomId,
+	parseListingMovieRoomId,
+	parseListingTvRoomId,
+	resolvePresenceState,
+} from "@still/realtime";
 
 import type { DiaryMetalTier } from "./diary-metal-tier";
 import { fetchMutualFollowingIds } from "./mutual-follow-cache";
@@ -17,6 +23,11 @@ import {
 } from "./presence-activity";
 import { fetchListingPresenceProfilesByUserIds } from "./presence-profile-metadata-cache";
 import {
+	fetchPresenceStatuses,
+	type PresenceStatusMap,
+	pickShownOccupants,
+} from "./presence-status";
+import {
 	PROFILE_PRIVACY_PRESENCE_VISIBILITY_PUBLIC,
 	readAvatarIsAnimatedPref,
 	readProfilePresenceVisibilityPref,
@@ -24,6 +35,13 @@ import {
 
 /** Drop heartbeats older than this from occupancy counts. */
 export const LISTING_PRESENCE_STALE_MS = 45_000;
+
+/**
+ * Hidden tabs heartbeat `away` every ~2 min (web `PRESENCE_HIDDEN_HEARTBEAT_MS`)
+ * to save requests, so away members must outlive that cadence. Must stay above
+ * the hidden heartbeat interval or away dots blink offline between beats.
+ */
+export const LISTING_PRESENCE_AWAY_STALE_MS = 195_000;
 
 /** Redis key TTL — same 24h retention pattern as stream keys. */
 export const LISTING_PRESENCE_KEY_TTL_SEC = 86_400;
@@ -45,6 +63,10 @@ export type ListingPresenceRedis = {
 	hset?: (key: string, values: Record<string, string>) => Promise<unknown>;
 	hget?: (key: string, field: string) => Promise<string | null>;
 	hdel?: (key: string, field: string) => Promise<unknown>;
+	hmget?: (
+		key: string,
+		...fields: string[]
+	) => Promise<Record<string, string | null> | null>;
 };
 
 export type ListingPresenceTouchResult = {
@@ -62,7 +84,8 @@ export type ListingPresenceViewingPatron = {
 	diaryMetalTier: DiaryMetalTier | null;
 	planTier: PlanTierId;
 	staffRole: StaffRole | null;
-	presenceState: PatronActivityState;
+	/** `offline` is only ever sent to the person appearing offline. */
+	presenceState: PresenceDotState;
 };
 
 export type ListingPresenceSnapshot = {
@@ -85,11 +108,12 @@ export function presenceRedisKey(roomId: string): string {
 	return `sense:presence:${roomId}`;
 }
 
-/** True for `listing:movie:{id}` and `listing:tv:{id}` room ids. */
+/** True for `listing:movie|tv|game:{id}` room ids. */
 export function isListingPresenceRoom(roomId: string): boolean {
 	return (
 		parseListingMovieRoomId(roomId) != null ||
-		parseListingTvRoomId(roomId) != null
+		parseListingTvRoomId(roomId) != null ||
+		parseListingGameRoomId(roomId) != null
 	);
 }
 
@@ -161,7 +185,13 @@ export async function touchListingPresence(
 	await pruneStaleListingPresence(redis, roomId, nowMs);
 	const beforeCount = await redis.zcard(key);
 
-	await redis.zadd(key, { score: nowMs, member: userId });
+	// Prune is a single score cutoff, so away members get a forward-dated score
+	// that keeps them past the active window until LISTING_PRESENCE_AWAY_STALE_MS.
+	const score =
+		activityState === "away"
+			? nowMs + LISTING_PRESENCE_AWAY_STALE_MS - LISTING_PRESENCE_STALE_MS
+			: nowMs;
+	await redis.zadd(key, { score, member: userId });
 	await redis.expire(key, LISTING_PRESENCE_KEY_TTL_SEC);
 
 	let activityChanged = false;
@@ -209,6 +239,7 @@ export function pickListingPresenceViewingPatrons(
 	badgeMaps: Awaited<ReturnType<typeof fetchPatronAvatarBadgeMaps>>,
 	limit: number = LISTING_PRESENCE_MUTUAL_FETCH_LIMIT,
 	activityByUserId: ReadonlyMap<string, PatronActivityState> = new Map(),
+	statusByUserId: PresenceStatusMap = new Map(),
 ): ListingPresenceViewingPatron[] {
 	const patrons: ListingPresenceViewingPatron[] = [];
 
@@ -223,6 +254,12 @@ export function pickListingPresenceViewingPatrons(
 			row.isMutualWithViewer;
 		if (!visibleToViewer) continue;
 
+		const presenceState = resolvePresenceState(
+			statusByUserId.get(row.userId) ?? "online",
+			activityByUserId.get(row.userId) ?? "active",
+		);
+		if (presenceState === "offline") continue;
+
 		patrons.push({
 			userId: row.userId,
 			handle,
@@ -230,7 +267,7 @@ export function pickListingPresenceViewingPatrons(
 			image: row.image,
 			avatarIsAnimated: readAvatarIsAnimatedPref(row.preferences),
 			...patronAvatarBadgeFields(row.userId, badgeMaps),
-			presenceState: activityByUserId.get(row.userId) ?? "active",
+			presenceState,
 		});
 		if (patrons.length >= limit) break;
 	}
@@ -254,6 +291,7 @@ export async function fetchViewerSelfPatronInRoom(
 	activeUserIds: string[],
 	redis: ListingPresenceRedis | null = null,
 	activityOverride?: ReadonlyMap<string, PatronActivityState>,
+	statusByUserId: PresenceStatusMap = new Map(),
 ): Promise<ListingPresenceViewingPatron | null> {
 	if (!activeUserIds.includes(viewerId)) return null;
 
@@ -275,7 +313,10 @@ export async function fetchViewerSelfPatronInRoom(
 		image: row.image,
 		avatarIsAnimated: readAvatarIsAnimatedPref(row.preferences),
 		...patronAvatarBadgeFields(viewerId, badgeMaps),
-		presenceState: activityByUserId.get(viewerId) ?? "active",
+		presenceState: resolvePresenceState(
+			statusByUserId.get(viewerId) ?? "online",
+			activityByUserId.get(viewerId) ?? "active",
+		),
 	};
 }
 
@@ -284,18 +325,21 @@ async function composeListingPresenceViewingPatrons(
 	activeUserIds: string[],
 	redis: ListingPresenceRedis | null,
 	activityOverride?: ReadonlyMap<string, PatronActivityState>,
+	statusByUserId: PresenceStatusMap = new Map(),
 ): Promise<ListingPresenceViewingPatron[]> {
 	const others = await fetchViewingPatronsInRoom(
 		viewerId,
 		activeUserIds,
 		redis,
 		activityOverride,
+		statusByUserId,
 	);
 	const viewerSelf = await fetchViewerSelfPatronInRoom(
 		viewerId,
 		activeUserIds,
 		redis,
 		activityOverride,
+		statusByUserId,
 	);
 	return prependViewerSelfToViewingPatrons(viewerSelf, others);
 }
@@ -309,6 +353,7 @@ export async function fetchViewingPatronsInRoom(
 	activeUserIds: string[],
 	redis: ListingPresenceRedis | null = null,
 	activityOverride?: ReadonlyMap<string, PatronActivityState>,
+	statusByUserId: PresenceStatusMap = new Map(),
 ): Promise<ListingPresenceViewingPatron[]> {
 	const candidateIds = activeUserIds.filter((id) => id !== viewerId);
 	if (candidateIds.length === 0) return [];
@@ -359,6 +404,7 @@ export async function fetchViewingPatronsInRoom(
 		badgeMaps,
 		LISTING_PRESENCE_MUTUAL_FETCH_LIMIT,
 		activityByUserId,
+		statusByUserId,
 	);
 }
 
@@ -367,11 +413,18 @@ export async function getListingPresenceSnapshotFromOccupancy(
 	viewerId: string,
 	roomId: string,
 	entries: { userId: string; activityState: PatronActivityState }[],
+	redis: ListingPresenceRedis | null = null,
 ): Promise<ListingPresenceSnapshot> {
 	if (!isListingPresenceRoom(roomId)) {
 		return { viewerCount: 0, viewingPatrons: [] };
 	}
-	const activeUserIds = entries.map((e) => e.userId);
+	const occupantIds = entries.map((e) => e.userId);
+	const statusByUserId = await fetchPresenceStatuses(redis, occupantIds);
+	const activeUserIds = pickShownOccupants(
+		viewerId,
+		occupantIds,
+		statusByUserId,
+	);
 	const activityOverride = new Map(
 		entries.map((e) => [e.userId, e.activityState] as const),
 	);
@@ -385,6 +438,7 @@ export async function getListingPresenceSnapshotFromOccupancy(
 		activeUserIds,
 		null,
 		activityOverride,
+		statusByUserId,
 	);
 	return { viewerCount, viewingPatrons };
 }
@@ -400,10 +454,12 @@ export async function getListingPresenceSnapshot(
 		return { viewerCount: 0, viewingPatrons: [] };
 	}
 
-	const activeUserIds = await activeListingPresenceUserIds(
-		redis,
-		roomId,
-		nowMs,
+	const occupantIds = await activeListingPresenceUserIds(redis, roomId, nowMs);
+	const statusByUserId = await fetchPresenceStatuses(redis, occupantIds);
+	const activeUserIds = pickShownOccupants(
+		viewerId,
+		occupantIds,
+		statusByUserId,
 	);
 	const viewerCount = viewerCountExcludingSelf(
 		activeUserIds.length,
@@ -414,6 +470,8 @@ export async function getListingPresenceSnapshot(
 		viewerId,
 		activeUserIds,
 		redis,
+		undefined,
+		statusByUserId,
 	);
 
 	return { viewerCount, viewingPatrons };
@@ -444,6 +502,7 @@ export async function getListingPresenceSnapshotMerged(
 			viewerId,
 			roomId,
 			workerEntries,
+			redis,
 		);
 	}
 
@@ -452,12 +511,18 @@ export async function getListingPresenceSnapshotMerged(
 		roomId,
 		nowMs,
 	);
-	const activeUserIds = [
+	const occupantIds = [
 		...new Set([
 			...redisActiveIds,
 			...workerEntries.map((entry) => entry.userId),
 		]),
 	];
+	const statusByUserId = await fetchPresenceStatuses(redis, occupantIds);
+	const activeUserIds = pickShownOccupants(
+		viewerId,
+		occupantIds,
+		statusByUserId,
+	);
 
 	const redisActivity =
 		typeof redis.hget === "function"
@@ -478,6 +543,7 @@ export async function getListingPresenceSnapshotMerged(
 		activeUserIds,
 		redis,
 		activityByUserId,
+		statusByUserId,
 	);
 
 	return { viewerCount, viewingPatrons };

@@ -3,9 +3,9 @@
 import { Button } from "@still/ui/components/button";
 import { Loader2, UserCheck, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { api } from "@/lib/api";
+import { toast } from "@/lib/toast";
 
 /**
  * Follow/unfollow toggle. State starts unknown and is hydrated from
@@ -38,17 +38,19 @@ export function FollowButton({ targetUserId }: { targetUserId: string }) {
 		setBusy(true);
 		try {
 			if (following) {
-				await api.api.follows({ userId: targetUserId }).delete();
+				const res = await api.api.follows({ userId: targetUserId }).delete();
+				if (res.error) throw res.error;
 				setFollowing(false);
-				toast.success("Unfollowed");
 			} else {
-				await api.api.follows({ userId: targetUserId }).post();
+				const res = await api.api.follows({ userId: targetUserId }).post();
+				if (res.error) throw res.error;
 				setFollowing(true);
-				toast.success("Following");
 			}
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update");
+			toast.failed(following ? "Couldn't unfollow" : "Couldn't follow", () =>
+				toggle(),
+			);
 		} finally {
 			setBusy(false);
 		}

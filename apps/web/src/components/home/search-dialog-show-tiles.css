@@ -1,0 +1,41 @@
+/*
+ * Shows in the search dialog. The foot of the tile takes the picture's main
+ * colour, held dark enough for white text, like Continue watching.
+ */
+.show-tile {
+	--show-shade: rgb(16 16 18);
+	background: var(--show-shade);
+}
+
+@supports (color: oklch(from red l c h)) {
+	.show-tile[data-sampled] {
+		--show-shade: oklch(from var(--show-sample) min(l, 0.31) min(c, 0.11) h);
+	}
+}
+
+/* Only transform and opacity move, so a long list of results stays smooth. */
+.show-tile-art {
+	opacity: 0;
+	transition:
+		opacity 220ms ease-out,
+		scale 300ms ease-out;
+}
+.show-tile-art[data-loaded] {
+	opacity: 1;
+}
+
+.show-tile-shade {
+	background: linear-gradient(
+		to top,
+		var(--show-shade) 10%,
+		color-mix(in oklab, var(--show-shade) 86%, transparent) 34%,
+		color-mix(in oklab, var(--show-shade) 36%, transparent) 62%,
+		transparent 88%
+	);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.show-tile-art {
+		transition: none;
+	}
+}

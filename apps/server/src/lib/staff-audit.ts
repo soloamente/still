@@ -8,7 +8,9 @@ export type AuditTargetType =
 	| "list"
 	| "post"
 	| "comment"
-	| "log";
+	| "log"
+	| "roadmap_item"
+	| "roadmap_suggestion";
 
 export async function writeAuditLog(entry: {
 	actorId: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import { patronAppRoomId } from "@still/realtime";
+import { type PresenceDotState, patronAppRoomId } from "@still/realtime";
 import {
 	createContext,
 	type ReactNode,
@@ -19,6 +19,7 @@ import {
 } from "@/hooks/use-patron-activity-tracker";
 import { useRealtimeHeartbeat } from "@/hooks/use-realtime-connection";
 import { useRealtimeSubscription } from "@/hooks/use-realtime-subscription";
+import { isDocumentHidden, startVisiblePoll } from "@/lib/document-visibility";
 import {
 	fetchPatronOnlineHandles,
 	isPatronPresenceHandle,
@@ -27,6 +28,7 @@ import {
 	normalizePatronPresenceSnapshot,
 	touchPatronAppPresenceClient,
 } from "@/lib/fetch-patron-online";
+import { ownPresenceStore, useOwnPresence } from "@/lib/own-presence";
 import {
 	arePatronPresenceMapsEqual,
 	type PatronPresenceRow,
@@ -35,7 +37,11 @@ import { createPatronOnlineRefreshScheduler } from "@/lib/patron-online-refresh-
 import { createPresenceHeartbeatScheduler } from "@/lib/presence-heartbeat-scheduler";
 
 const HEARTBEAT_MS = 25_000;
-const POLL_MS = 30_000;
+/**
+ * Safety-net poll for avatar dots. `presence.updated` events already trigger
+ * throttled refreshes, so 60s (was 30s) only bounds staleness after a missed event.
+ */
+const POLL_MS = 60_000;
 /** Coalesce portrait registrations into one batch lookup. */
 const REGISTER_REFRESH_DEBOUNCE_MS = 200;
 /**
@@ -51,7 +57,7 @@ type PatronOnlineContextValue = {
 	isOnline: (handle: string | null | undefined) => boolean;
 	getPresenceState: (
 		handle: string | null | undefined,
-	) => "active" | "away" | null;
+	) => PresenceDotState | null;
 	viewerHandle: string | null;
 };
 
@@ -89,6 +95,9 @@ export function PatronOnlineProvider({
 	const viewerHandleKey = viewerHandle
 		? normalizePatronOnlineHandle(viewerHandle)
 		: null;
+
+	// A chosen status beats both the server mirror and idle detection.
+	const { status: ownStatus } = useOwnPresence();
 
 	const registeredRef = useRef(new Set<string>());
 	const refreshOnlineHandlesRef = useRef<(() => void) | null>(null);
@@ -132,6 +141,8 @@ export function PatronOnlineProvider({
 	// A debounce would never settle under a continuous event stream; a min-interval
 	// throttle guarantees a hard ceiling on refetch rate.
 	const scheduleRefreshFromPresenceEvent = useCallback(() => {
+		// Hidden tabs ignore the event stream; the visible poll catches up on return.
+		if (isDocumentHidden()) return;
 		if (presenceEventDebounceRef.current) return;
 		const elapsed = Date.now() - lastPresenceRefreshRef.current;
 		const delay = Math.max(0, PRESENCE_EVENT_REFRESH_THROTTLE_MS - elapsed);
@@ -175,6 +186,9 @@ export function PatronOnlineProvider({
 			if (!rawHandle) return null;
 			const handle = normalizePatronOnlineHandle(rawHandle);
 			if (!handle) return null;
+			if (handle === viewerHandleKey && ownStatus !== "online") {
+				return ownStatus;
+			}
 			const serverState = presenceByHandleRef.current.get(handle);
 			if (serverState) return serverState;
 			// Self dot: show local active/away immediately while the server mirror
@@ -184,12 +198,36 @@ export function PatronOnlineProvider({
 			}
 			return null;
 		},
-		[viewerHandleKey, aggregateActivityState],
+		[viewerHandleKey, aggregateActivityState, ownStatus],
 	);
+
+	useEffect(() => {
+		ownPresenceStore.setViewer(viewerHandleKey);
+		return () => ownPresenceStore.setViewer(null);
+	}, [viewerHandleKey]);
+
+	// Share the automatic state with own dots drawn outside this provider.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: presenceVersion marks a new server mirror.
+	useEffect(() => {
+		const state =
+			ownStatus === "online"
+				? getPresenceState(viewerHandleKey)
+				: aggregateActivityState;
+		if (state === "active" || state === "away") {
+			ownPresenceStore.setAutoState(state);
+		}
+	}, [
+		getPresenceState,
+		viewerHandleKey,
+		presenceVersion,
+		ownStatus,
+		aggregateActivityState,
+	]);
 
 	const isOnline = useCallback(
 		(rawHandle: string | null | undefined) => {
-			return getPresenceState(rawHandle) != null;
+			const state = getPresenceState(rawHandle);
+			return state != null && state !== "offline";
 		},
 		[getPresenceState],
 	);
@@ -284,9 +322,18 @@ export function PatronOnlineProvider({
 			}
 
 			try {
+				const requestedAt = Date.now();
 				const snapshot = await fetchPatronOnlineHandles(handles, abort.signal);
 				if (!snapshot || unmounted) return;
-				applyPresenceSnapshot(normalizePatronPresenceSnapshot(snapshot));
+				const { viewerStatus = "online" } = snapshot;
+				ownPresenceStore.applyServerStatus(viewerStatus, requestedAt);
+				const states = normalizePatronPresenceSnapshot(snapshot);
+				// The mirror is only for the automatic state. Keeping a chosen one would
+				// show it for a moment after switching back to Online.
+				if (viewerHandleKey && viewerStatus !== "online") {
+					states.delete(viewerHandleKey);
+				}
+				applyPresenceSnapshot(states);
 			} catch {
 				// Presence is best-effort — keep the last known snapshot on failure.
 			}
@@ -300,7 +347,8 @@ export function PatronOnlineProvider({
 		};
 
 		refreshScheduler.refresh();
-		const pollTimer = setInterval(() => {
+		// Hidden tabs nobody is looking at skip the poll; catch up on return.
+		const stopPoll = startVisiblePoll(() => {
 			refreshScheduler.refresh();
 		}, POLL_MS);
 
@@ -316,9 +364,9 @@ export function PatronOnlineProvider({
 				presenceEventDebounceRef.current = null;
 			}
 			abort.abort();
-			clearInterval(pollTimer);
+			stopPoll();
 		};
-	}, [active, applyPresenceSnapshot]);
+	}, [active, applyPresenceSnapshot, viewerHandleKey]);
 
 	const value = useMemo(
 		() => ({
@@ -367,11 +415,11 @@ export function usePatronOnlineStatus(
 	return context.isOnline(handle);
 }
 
-/** Active/away state for a registered portrait handle (null when offline or hidden). */
+/** Dot state for a registered portrait handle (null when offline or hidden). */
 export function usePatronPresenceState(
 	handle: string | null | undefined,
 	enabled = true,
-): "active" | "away" | null {
+): PresenceDotState | null {
 	const context = usePatronOnlineRegistration(handle, enabled);
 	// Subscribe to snapshot bumps without depending on the full context object.
 	void useContext(PatronOnlineVersionContext);

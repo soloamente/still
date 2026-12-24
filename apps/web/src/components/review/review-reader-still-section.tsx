@@ -4,8 +4,8 @@ import { cn } from "@still/ui/lib/utils";
 import { Loader2 } from "lucide-react";
 import Image from "next/image";
 import { useRef } from "react";
-
 import type { MovieDetailHeroSlide } from "@/components/movie/movie-detail-hero-media";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 import {
 	HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
 	useHorizontalScrollFades,
@@ -59,7 +59,8 @@ export function ReviewReaderStillSection({
 			{activeSlide ? (
 				<figure className="relative aspect-video overflow-hidden rounded-[1.5rem] bg-background">
 					<Image
-						src={activeSlide.src}
+						src={tmdbCorsSrc(activeSlide.src)}
+						crossOrigin={tmdbCrossOrigin(activeSlide.src)}
 						alt={activeSlide.label}
 						fill
 						sizes="(max-width: 768px) 100vw, 42rem"
@@ -132,7 +133,8 @@ export function ReviewReaderStillSection({
 										onClick={() => onSelect(slide.key)}
 									>
 										<Image
-											src={slide.src}
+											src={tmdbCorsSrc(slide.src)}
+											crossOrigin={tmdbCrossOrigin(slide.src)}
 											alt=""
 											fill
 											sizes="112px"

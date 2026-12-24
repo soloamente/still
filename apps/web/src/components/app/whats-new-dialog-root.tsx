@@ -20,6 +20,57 @@ const OPEN_DELAY_MS = 2_500;
 const REGION_PROMPT_POLL_MS = 300;
 /** Never block What's New forever if the region modal fails to unmount. */
 const REGION_PROMPT_MAX_WAIT_MS = 45_000;
+/** Consecutive idle callbacks required before the intro starts. */
+const IDLE_STREAK_REQUIRED = 2;
+/** Cap per idle wait so a busy page still gets the dialog eventually. */
+const IDLE_TIMEOUT_MS = 4_000;
+
+/**
+ * Resolve once the document has loaded and the main thread has gone idle twice in
+ * a row. The card stack's springs run on the main thread, so starting them while
+ * hydration or data work is still running freezes the intro mid-flight.
+ */
+function whenMainThreadSettled(onSettled: () => void): () => void {
+	let cancelled = false;
+	let idleId: number | undefined;
+	let timeoutId: number | undefined;
+	let streak = 0;
+
+	const requestIdle = (cb: (deadline: { didTimeout: boolean }) => void) => {
+		if (typeof window.requestIdleCallback === "function") {
+			idleId = window.requestIdleCallback(cb, { timeout: IDLE_TIMEOUT_MS });
+		} else {
+			timeoutId = window.setTimeout(() => cb({ didTimeout: false }), 200);
+		}
+	};
+
+	const onIdle = (deadline: { didTimeout: boolean }) => {
+		if (cancelled) return;
+		streak = deadline.didTimeout ? 0 : streak + 1;
+		if (streak >= IDLE_STREAK_REQUIRED || deadline.didTimeout) {
+			// Start on a fresh frame so the first animation frame is not janked.
+			window.requestAnimationFrame(() => {
+				if (!cancelled) onSettled();
+			});
+			return;
+		}
+		requestIdle(onIdle);
+	};
+
+	const start = () => {
+		if (!cancelled) requestIdle(onIdle);
+	};
+
+	if (document.readyState === "complete") start();
+	else window.addEventListener("load", start, { once: true });
+
+	return () => {
+		cancelled = true;
+		window.removeEventListener("load", start);
+		if (idleId !== undefined) window.cancelIdleCallback?.(idleId);
+		if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+	};
+}
 
 /**
  * Isolates carousel render failures — a bad slide must not take down the app shell.
@@ -74,6 +125,7 @@ export function WhatsNewDialogRoot({ userId }: { userId: string }) {
 		let cancelled = false;
 		const startedAt = Date.now();
 		let pollId: number | undefined;
+		let cancelSettle: (() => void) | undefined;
 
 		// Defer past first-run modals (watch region) and home shell hydration.
 		const tryOpen = () => {
@@ -85,7 +137,9 @@ export function WhatsNewDialogRoot({ userId }: { userId: string }) {
 				pollId = window.setTimeout(tryOpen, REGION_PROMPT_POLL_MS);
 				return;
 			}
-			setOpen(true);
+			cancelSettle = whenMainThreadSettled(() => {
+				if (!cancelled) setOpen(true);
+			});
 		};
 
 		const timeoutId = window.setTimeout(tryOpen, OPEN_DELAY_MS);
@@ -94,6 +148,7 @@ export function WhatsNewDialogRoot({ userId }: { userId: string }) {
 			cancelled = true;
 			window.clearTimeout(timeoutId);
 			if (pollId !== undefined) window.clearTimeout(pollId);
+			cancelSettle?.();
 		};
 	}, [release, userId]);
 

@@ -1,0 +1,38 @@
+/*
+ * The rating slider at 10. The swell itself is drawn by `lib/rating-swell.ts`;
+ * base styles for the slider are in `packages/ui/src/styles/globals.css`.
+ */
+
+/* One colour for the track and the swell behind it, so the bulge has no seam. */
+.log-rating-hero .log-rating-hero__tint--max,
+.log-rating-hero__swell {
+	background: linear-gradient(90deg, #1599e6, #00c4f2);
+}
+
+/* The colour follows the swell back to zero instead of fading in. */
+.log-rating-hero .log-rating-hero__tint--max {
+	clip-path: inset(0 0 0 var(--swell-from, 0px) round 999px);
+	/* Its own layer from the start: without it the first 10 freezes for a moment. */
+	will-change: opacity;
+}
+.log-rating-hero[data-swelling] .log-rating-hero__tint--max {
+	opacity: 1;
+	transition: none;
+}
+
+.log-rating-hero__swell {
+	position: absolute;
+	inset: calc(var(--swell-pad) * -1) 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+.log-rating-hero[data-swelling] .log-rating-hero__track {
+	overflow: visible;
+}
+.log-rating-hero[data-swelling] .log-rating-hero__swell {
+	visibility: visible;
+}
+
+.log-rating-hero[data-max] .log-rating-hero__dot {
+	background: rgb(255 255 255 / 0.75);
+}

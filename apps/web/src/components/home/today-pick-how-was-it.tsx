@@ -1,102 +1,158 @@
 "use client";
 
 import { cn } from "@still/ui/lib/utils";
-import { useState } from "react";
-import { toast } from "sonner";
+import { motion, useReducedMotion } from "motion/react";
+import { useId, useState } from "react";
 
-import { LogCategoryRatingsPanel } from "@/components/log/log-category-ratings-panel";
-import { LogRatingSlider } from "@/components/log/log-rating-slider";
-import { clampLogRatingDisplay, logRatingToStored } from "@/lib/log-rating";
-import { patchLog } from "@/lib/still-api-fetch";
-import { dispatchTodayWeekRefresh } from "@/lib/today-week-pulse";
+import { LogRatingHeroSlider } from "@/components/log/log-rating-hero-slider";
+import {
+	LOG_CATEGORIES,
+	type LogCategoryKey,
+	type LogCategoryRatings,
+	suggestedOverallFromCategories,
+} from "@/lib/log-category-ratings";
+import {
+	clampLogRatingDisplay,
+	formatLogRatingDisplay,
+	logRatingToDisplay,
+	logRatingToStored,
+} from "@/lib/log-rating";
+import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
+
+/** What the patron has scored so far, in stored tenths. `null` = no overall yet. */
+export type TodayPickRating = {
+	overall: number | null;
+	categories: LogCategoryRatings;
+};
+
+export const EMPTY_TODAY_PICK_RATING: TodayPickRating = {
+	overall: null,
+	categories: {},
+};
+
+type RatingScope = "overall" | LogCategoryKey;
+
+const SCOPES: readonly { key: RatingScope; label: string }[] = [
+	{ key: "overall", label: "Overall" },
+	...LOG_CATEGORIES,
+];
 
 /**
- * Inline post-watch rating for the Today pick — the diary log already exists,
- * so Save only PATCHes the overall score and Skip leaves the log untouched.
+ * Rating for a film just logged from its suggestion card: one slider, and pills
+ * that pick what it scores. The host owns the value and saves it.
  */
 export function TodayPickHowWasIt({
-	logId,
+	rating,
 	averageRating,
-	onSettled,
+	onChange,
 }: {
-	logId: string;
-	/** Community average on 0–10 display — static band inside the slider track. */
+	rating: TodayPickRating;
+	/** Community average on 0–10 display: a faint band inside the slider track. */
 	averageRating?: number | null;
-	onSettled: () => void;
+	onChange: (next: TodayPickRating) => void;
 }) {
-	// Start at 0 so the compact slider shows its "Rate" zero state, not a fake score.
-	const [ratingDisplay, setRatingDisplay] = useState(0);
-	const [touched, setTouched] = useState(false);
-	const [saving, setSaving] = useState(false);
+	const reduceMotion = useReducedMotion() ?? false;
+	const groupName = useId();
+	const [scope, setScope] = useState<RatingScope>("overall");
+	const scoreOf = (key: RatingScope) =>
+		(key === "overall" ? rating.overall : rating.categories[key]) ?? null;
+	const score = scoreOf(scope);
+	const scopeLabel = SCOPES.find(({ key }) => key === scope)?.label ?? "";
 
-	async function handleSave() {
-		if (!touched || saving) return;
-		setSaving(true);
-		try {
-			const result = await patchLog(logId, {
-				rating: logRatingToStored(ratingDisplay),
-			});
-			if (!result.ok) throw new Error("rating patch failed");
-			// "N rated" on the week card moves with this.
-			dispatchTodayWeekRefresh();
-			onSettled();
-		} catch (err) {
-			console.error("[today] rating save failed", err);
-			toast.error("Couldn't save your rating");
-			setSaving(false);
+	const selectScope = (next: RatingScope) => {
+		setScope(next);
+		// Back on Overall with only categories scored: start from their average.
+		if (next !== "overall" || rating.overall != null) return;
+		const suggested = suggestedOverallFromCategories(rating.categories);
+		if (suggested == null) return;
+		trackSenseProductEvent("rating.suggestion_applied", {
+			kind: "offer",
+			ratedCount: Object.keys(rating.categories).length,
+			surface: "today",
+		});
+		onChange({ ...rating, overall: logRatingToStored(suggested) });
+	};
+
+	const setScore = (display: number) => {
+		const stored = logRatingToStored(display);
+		if (scope === "overall") {
+			onChange({ ...rating, overall: stored });
+			return;
 		}
-	}
+		const { [scope]: _previous, ...rest } = rating.categories;
+		// A category at 0 is skipped, never stored.
+		onChange({
+			...rating,
+			categories: stored ? { ...rest, [scope]: stored } : rest,
+		});
+	};
 
 	return (
-		<fieldset className="m-0 flex w-full min-w-0 max-w-sm flex-col gap-2 rounded-3xl border-0 bg-background/70 p-4 backdrop-blur-sm">
-			{/* `float-left w-full` pulls the legend into normal flow inside the rounded tile. */}
-			<legend className="float-left w-full p-0 font-medium text-foreground text-sm">
-				How was it?
-			</legend>
-			<LogRatingSlider
-				variant="compact"
-				value={clampLogRatingDisplay(ratingDisplay)}
-				onChange={(next) => {
-					setRatingDisplay(next);
-					setTouched(true);
-				}}
-				averageRating={averageRating}
-			/>
-			<div className="flex items-center justify-center gap-2 pt-1 sm:justify-start">
-				<button
-					type="button"
-					className={cn(
-						"inline-flex min-h-10 items-center justify-center rounded-full bg-foreground px-4 font-medium text-background text-sm transition-[transform,opacity] duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none",
-						"disabled:pointer-events-none disabled:opacity-50",
-						"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-					)}
-					disabled={!touched || saving}
-					onClick={() => void handleSave()}
-				>
-					Save rating
-				</button>
-				<button
-					type="button"
-					className={cn(
-						"inline-flex min-h-10 items-center justify-center rounded-full px-4 font-medium text-foreground/80 text-sm transition-[transform,color] duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none [@media(hover:hover)]:hover:text-foreground",
-						"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-					)}
-					disabled={saving}
-					onClick={onSettled}
-				>
-					Skip
-				</button>
+		<fieldset className="suggestion-rate m-0 min-w-0 border-0 p-0">
+			<legend className="sr-only">Rate this film</legend>
+			<motion.div
+				layoutScroll
+				className="suggestion-rate-scopes"
+				data-lenis-prevent-horizontal
+				data-rail-no-drag
+			>
+				{SCOPES.map(({ key, label }) => {
+					const scored = scoreOf(key);
+					return (
+						<label
+							key={key}
+							className={cn(
+								"relative inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 font-medium text-sm transition-colors duration-150 has-focus-visible:ring-2 has-focus-visible:ring-pure-white has-focus-visible:ring-inset motion-reduce:transition-none",
+								scope === key
+									? "text-pure-white"
+									: "text-pure-white/65 [@media(hover:hover)]:hover:text-pure-white",
+							)}
+						>
+							<input
+								type="radio"
+								name={groupName}
+								className="sr-only"
+								checked={scope === key}
+								onChange={() => selectScope(key)}
+								onFocus={(event) =>
+									event.currentTarget.parentElement?.scrollIntoView({
+										block: "nearest",
+										inline: "nearest",
+									})
+								}
+							/>
+							{scope === key ? (
+								<motion.span
+									layoutId={`${groupName}-scope`}
+									aria-hidden
+									className="absolute inset-0 rounded-full bg-pure-white/18"
+									transition={
+										reduceMotion
+											? { duration: 0 }
+											: { type: "spring", duration: 0.4, bounce: 0.16 }
+									}
+								/>
+							) : null}
+							<span className="relative">{label}</span>
+							{scored != null ? (
+								<span className="relative tabular-nums opacity-70">
+									{formatLogRatingDisplay(logRatingToDisplay(scored) ?? 0)}
+								</span>
+							) : null}
+						</label>
+					);
+				})}
+			</motion.div>
+			<div data-unrated={score == null ? "" : undefined}>
+				<LogRatingHeroSlider
+					// A new scope starts at its own score instead of sliding over from the last.
+					key={scope}
+					ariaLabel={scope === "overall" ? "Your rating" : scopeLabel}
+					value={clampLogRatingDisplay(logRatingToDisplay(score) ?? 0)}
+					onChange={setScore}
+					averageRating={scope === "overall" ? averageRating : null}
+				/>
 			</div>
-			<LogCategoryRatingsPanel
-				logId={logId}
-				surface="today"
-				overallDisplay={touched ? ratingDisplay : null}
-				// Fill the overall slider; the patron still confirms with Save rating.
-				onApplySuggestion={(display) => {
-					setRatingDisplay(display);
-					setTouched(true);
-				}}
-			/>
 		</fieldset>
 	);
 }

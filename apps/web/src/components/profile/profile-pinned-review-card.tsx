@@ -10,12 +10,17 @@ import {
 	useReviewDetail,
 } from "@/components/review/review-detail-sheet";
 import { ReviewSpoilerPreview } from "@/components/review/review-spoiler-preview";
+import { bodyWithMentionLabels } from "@/lib/content-mentions";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { formatDistanceToNowStrict } from "@/lib/format";
 import { isListCoverProxySrc } from "@/lib/list-cover-image";
 import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
 import { shouldShowReviewBody } from "@/lib/review-audio-fields";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 type ProfilePinnedReview = ReviewPreview & {
 	userId?: string;
@@ -39,7 +44,7 @@ function ProfilePinnedReviewPoster({
 		>
 			{listing.posterUrl ? (
 				<Image
-					src={listing.posterUrl}
+					src={tmdbCorsSrc(listing.posterUrl)}
 					alt={listing.title}
 					fill
 					sizes="96px"
@@ -48,6 +53,7 @@ function ProfilePinnedReviewPoster({
 						isListCoverProxySrc(listing.posterUrl) ||
 						isTmdbCdnUrl(listing.posterUrl)
 					}
+					crossOrigin={tmdbCrossOrigin(listing.posterUrl)}
 				/>
 			) : (
 				<div
@@ -149,7 +155,7 @@ export function ProfilePinnedReviewCard({
 
 					{showReviewBody ? (
 						<p className="line-clamp-2 text-pretty font-editorial text-[11px] text-foreground/75 leading-relaxed">
-							{review.body}
+							{bodyWithMentionLabels(review.body)}
 						</p>
 					) : null}
 				</ReviewSpoilerPreview>

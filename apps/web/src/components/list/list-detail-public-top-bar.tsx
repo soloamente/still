@@ -5,7 +5,6 @@ import IconShareOut from "@still/ui/icons/share-out";
 import { cn } from "@still/ui/lib/utils";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import {
 	DetailMotionButton,
@@ -13,6 +12,7 @@ import {
 } from "@/components/movie/detail-motion-pressable";
 import { APP_NAME } from "@/lib/app-brand";
 import { listShareCopiedToastMessage } from "@/lib/list-share-toast";
+import { toast } from "@/lib/toast";
 
 /**
  * Public list detail header — back to marketing home; share uses the SEO `/l/` URL.

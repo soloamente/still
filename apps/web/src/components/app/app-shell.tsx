@@ -17,7 +17,12 @@ import { PatronWatchLedgerDrawerRoot } from "@/components/home/patron-watch-ledg
 import { CreateListDrawerRoot } from "@/components/list/create-list-drawer";
 import { QuickLogRoot } from "@/components/log/quick-log-sheet";
 import { PersonFilmographyDrawerRoot } from "@/components/movie/person-filmography-drawer";
+import { CiderLibrarySync } from "@/components/music/cider-library-sync";
+import { CiderPlayWatch } from "@/components/music/cider-play-watch";
+import { MusicQuickLogRoot } from "@/components/music/music-quick-log-sheet";
+import { PreviewPlayerBar } from "@/components/music/preview-player-bar";
 import { RecommendBackSheetRoot } from "@/components/recommend/recommend-back-sheet-root";
+import { SealedRecommendationDialogRoot } from "@/components/recommend/sealed-recommendation-dialog";
 import { InviteEarnDialogRoot } from "@/components/referrals/invite-earn-dialog-root";
 import { ReviewComposerRoot } from "@/components/review/review-composer";
 import { ReviewDetailRoot } from "@/components/review/review-detail-sheet";
@@ -100,13 +105,19 @@ export function AppShell({
 					</main>
 					<AppScrollToTop />
 					{/* Guests may search films/TV/people — no viewer means lists stay gated. */}
-					<CatalogSearchDialogRoot
-						viewer={user ? { id: user.id, handle: user.handle } : null}
-					/>
+					<CatalogSearchDialogRoot />
 					<GoToDialogRoot />
 					{/* Quick log / review / list drawers stay mounted; gated actions open the account dialog. */}
 					<QuickLogRoot />
 					<GameQuickLogRoot />
+					<MusicQuickLogRoot />
+					<PreviewPlayerBar />
+					{user ? (
+						<>
+							<CiderLibrarySync />
+							<CiderPlayWatch />
+						</>
+					) : null}
 					<ReviewComposerRoot />
 					<ReviewDetailRoot />
 					<PersonFilmographyDrawerRoot />
@@ -129,7 +140,8 @@ export function AppShell({
 					{user ? <RoleChangeDialogRoot /> : null}
 					{/* Invite is signed-in only — guests see Sign in in sticky chrome instead. */}
 					{user ? <InviteEarnDialogRoot /> : null}
-					<RecommendBackSheetRoot />
+					<RecommendBackSheetRoot senderName={user?.name ?? ""} />
+					<SealedRecommendationDialogRoot />
 					<MobileTabBar
 						user={
 							user

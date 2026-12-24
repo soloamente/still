@@ -25,6 +25,7 @@ import {
 	touchListingPresenceClient,
 } from "@/lib/fetch-listing-presence";
 import { shouldRefetchListingSnapshotAfterHeartbeat } from "@/lib/listing-presence-refetch";
+import { ownPresenceStore } from "@/lib/own-presence";
 import { createPresenceHeartbeatScheduler } from "@/lib/presence-heartbeat-scheduler";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
 
@@ -108,6 +109,12 @@ export function useListingPresence({
 		connectedRef.current = connected;
 	}, [connected]);
 	const lastSnapshotAtRef = useRef(0);
+
+	// Changing your status refreshes this page for everyone else on it.
+	useEffect(() => {
+		if (!active) return;
+		return ownPresenceStore.registerListingRoom(roomId);
+	}, [active, roomId]);
 
 	const refetchSnapshot = useCallback(
 		async (signal?: AbortSignal) => {

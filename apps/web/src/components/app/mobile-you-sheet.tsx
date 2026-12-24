@@ -177,6 +177,7 @@ export function MobileYouSheet({
 								isAnimated={user.avatarIsAnimated ?? false}
 								planTier={user.planTier ?? null}
 								staffRole={user.staffRole ?? null}
+								presencePicker="start"
 							/>
 							<div className="min-w-0 flex-1">
 								<p className="truncate font-semibold text-base text-foreground">
@@ -273,7 +274,7 @@ export function MobileYouSheet({
 								})
 							}
 						>
-							Log out
+							Sign out
 						</button>
 					</div>
 				</DetailDrawerScrollBody>

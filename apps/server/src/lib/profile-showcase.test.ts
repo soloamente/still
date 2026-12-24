@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	isGameShowcaseItem,
 	migrateLegacyFavoriteMovies,
 	parseShowcaseItems,
+	showcaseItemKey,
 	validateShowcasePatch,
 } from "./profile-showcase";
 
@@ -72,5 +74,30 @@ describe("validateShowcasePatch", () => {
 		expect(
 			validateShowcasePatch([{ kind: "review", id: "rev_abc123" }]),
 		).toHaveLength(1);
+	});
+});
+
+describe("game showcase slots", () => {
+	test("keeps game slots apart from the film/TV cap", () => {
+		const items = parseShowcaseItems([
+			{ kind: "movie", id: 1 },
+			{ kind: "movie", id: 2 },
+			{ kind: "movie", id: 3 },
+			{ kind: "movie", id: 4 },
+			{ kind: "game", id: 10 },
+			{ kind: "game", id: 11 },
+		]);
+		expect(items).toHaveLength(6);
+		expect(items.filter(isGameShowcaseItem)).toHaveLength(2);
+	});
+
+	test("rejects a fifth game slot", () => {
+		expect(() =>
+			parseShowcaseItems([1, 2, 3, 4, 5].map((id) => ({ kind: "game", id }))),
+		).toThrow("showcase max 4 items");
+	});
+
+	test("keys game slots by IGDB id", () => {
+		expect(showcaseItemKey({ kind: "game", id: 7 })).toBe("game:7");
 	});
 });

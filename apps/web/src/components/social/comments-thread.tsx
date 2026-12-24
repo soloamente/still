@@ -7,7 +7,6 @@ import { cn } from "@still/ui/lib/utils";
 import { Loader2, ThumbsDown, X } from "lucide-react";
 import Link from "next/link";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import {
 	type FeedPerson,
@@ -29,6 +28,7 @@ import {
 	SHEET_FIELD_CLASS,
 	SHEET_PRIMARY_PILL_CLASS,
 } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 
 type Kind = "review" | "list" | "post" | "log";
 
@@ -195,6 +195,7 @@ function CommentReactionButtons({
 		setLikeBusy(true);
 		try {
 			const res = await api.api.comments({ id: commentId }).like.post({});
+			if (res.error) throw res.error;
 			onChange(
 				parseCommentReactionSnapshot(
 					res.data as ApiCommentReactionSnapshot | null,
@@ -203,7 +204,7 @@ function CommentReactionButtons({
 			);
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update like");
+			toast.failed("Couldn't update like", () => toggleLike());
 		} finally {
 			setLikeBusy(false);
 		}
@@ -214,6 +215,7 @@ function CommentReactionButtons({
 		setDislikeBusy(true);
 		try {
 			const res = await api.api.comments({ id: commentId }).dislike.post({});
+			if (res.error) throw res.error;
 			onChange(
 				parseCommentReactionSnapshot(
 					res.data as ApiCommentReactionSnapshot | null,
@@ -222,7 +224,7 @@ function CommentReactionButtons({
 			);
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update dislike");
+			toast.failed("Couldn't update dislike", () => toggleDislike());
 		} finally {
 			setDislikeBusy(false);
 		}

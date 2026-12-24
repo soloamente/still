@@ -1,6 +1,7 @@
 import {
 	db,
 	follow,
+	game,
 	list,
 	listItem,
 	log,
@@ -26,13 +27,17 @@ import {
 import { Elysia, t } from "elysia";
 import { context } from "../context";
 import {
+	COMMUNITY_GAME_COLUMNS,
+	COMMUNITY_MOVIE_COLUMNS,
+	COMMUNITY_TV_COLUMNS,
+} from "../lib/community-listing-columns";
+import {
 	communityPeriodQuery,
 	resolveCommunityPeriodQuery,
 	withinCommunityPeriod,
 } from "../lib/community-period";
 import { contentVisibilityWhere } from "../lib/content-visibility";
 import { reviewEngagementOrderSql } from "../lib/creator-recognition";
-import { fetchDiaryLogCountsForUserIds } from "../lib/diary-metal-tier";
 import {
 	enrichFeedActivityPayload,
 	enrichFeedListRows,
@@ -49,6 +54,17 @@ import {
 	type FeedRatingDivergencePayload,
 	findFeedRatingDivergence,
 } from "../lib/feed-rating-divergence";
+import {
+	communityAuthorWhere,
+	leaderboardPublicProfileConditions,
+} from "../lib/leaderboard-profile-eligibility";
+import { fetchPatronAvatarBadgeMaps } from "../lib/patron-avatar-badge";
+import { PUBLIC_USER_COLUMNS } from "../lib/public-person";
+import { fetchViewerLikedReviewIds } from "../lib/review-reactions";
+
+/** Public logs on Discover; the page groups them by person and day. */
+const DISCOVER_LOG_LIMIT = 40;
+const DISCOVER_LOGS_PER_PERSON = 10;
 
 /** Timeline rows returned from `GET /api/feed` before serialization. */
 type FeedMergedTimelineItem = {
@@ -88,6 +104,19 @@ function feedRowIdFromMerged(row: FeedMergedTimelineItem): string {
 	if (row.kind === "log") return pl.log?.id ?? "";
 	if (row.kind === "review") return pl.review?.id ?? "";
 	return pl.list?.id ?? "";
+}
+
+function feedReviewIds(rows: readonly { payload: unknown }[]): string[] {
+	return rows.flatMap((row) => {
+		const id = (row.payload as { review?: { id: string } }).review?.id;
+		return id ? [id] : [];
+	});
+}
+
+/** Marks review rows the viewer already likes, so the heart starts filled. */
+function withViewerLiked<T>(payload: T, likedIds: ReadonlySet<string>): T {
+	const id = (payload as { review?: { id: string } }).review?.id;
+	return id ? { ...payload, viewerLiked: likedIds.has(id) } : payload;
 }
 
 /**
@@ -174,10 +203,18 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 
 			const [logs, reviews, lists] = await Promise.all([
 				db
-					.select({ log, movie, tv, user, profile })
+					.select({
+						log,
+						movie: COMMUNITY_MOVIE_COLUMNS,
+						tv: COMMUNITY_TV_COLUMNS,
+						game: COMMUNITY_GAME_COLUMNS,
+						user: PUBLIC_USER_COLUMNS,
+						profile,
+					})
 					.from(log)
 					.leftJoin(movie, eq(log.movieId, movie.tmdbId))
 					.leftJoin(tv, eq(log.tvId, tv.tmdbId))
+					.leftJoin(game, eq(log.gameId, game.igdbId))
 					.leftJoin(user, eq(log.userId, user.id))
 					.leftJoin(profile, eq(profile.userId, user.id))
 					.where(
@@ -192,9 +229,16 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 					.orderBy(desc(log.createdAt))
 					.limit(fetchLimit),
 				db
-					.select({ review, movie, user, profile })
+					.select({
+						review,
+						movie: COMMUNITY_MOVIE_COLUMNS,
+						game: COMMUNITY_GAME_COLUMNS,
+						user: PUBLIC_USER_COLUMNS,
+						profile,
+					})
 					.from(review)
 					.leftJoin(movie, eq(review.movieId, movie.tmdbId))
+					.leftJoin(game, eq(review.gameId, game.igdbId))
 					.leftJoin(user, eq(review.userId, user.id))
 					.leftJoin(profile, eq(profile.userId, user.id))
 					.where(
@@ -215,7 +259,7 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 				db
 					.select({
 						list,
-						user,
+						user: PUBLIC_USER_COLUMNS,
 						profile,
 						latestItemAddedAt: latestListAdded.latestAddedAt,
 					})
@@ -226,6 +270,8 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 					.where(
 						and(
 							inArray(list.userId, ids),
+							// Following someone doesn't open their private lists.
+							or(eq(list.isPublic, true), eq(list.userId, viewer.id)),
 							isNull(list.removedAt),
 							listPeriodWhere,
 							listBefore,
@@ -306,7 +352,10 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 				const id = readFeedActorUserId(row.payload);
 				return id ? [id] : [];
 			});
-			const logCounts = await fetchDiaryLogCountsForUserIds(actorIds);
+			const [badges, likedIds] = await Promise.all([
+				fetchPatronAvatarBadgeMaps([...new Set(actorIds)]),
+				fetchViewerLikedReviewIds(viewer.id, feedReviewIds(pageRows)),
+			]);
 
 			const items = pageRows.map((row) => ({
 				kind: row.kind,
@@ -314,7 +363,10 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 				payload:
 					row.kind === "divergence"
 						? row.payload
-						: enrichFeedActivityPayload(row.payload, logCounts),
+						: withViewerLiked(
+								enrichFeedActivityPayload(row.payload, badges),
+								likedIds,
+							),
 			}));
 
 			return { items };
@@ -338,17 +390,67 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 			]),
 		},
 	)
-	// Public discovery feed for the logged-out home page: trending reviews
-	// and lists across the platform.
+	// Public discovery feed: newest public logs with the period's most engaged
+	// reviews and lists.
 	.get(
 		"/discover",
-		async ({ query }) => {
+		async ({ query, user: viewer }) => {
 			const { start, end } = resolveCommunityPeriodQuery(query);
-			const [topReviews, topLists] = await Promise.all([
+			// An import adds hundreds of logs at once; without a cap per person it
+			// would push everyone else out of the newest rows.
+			const publicLogWhere = and(
+				eq(log.visibility, "public"),
+				isNull(log.removedAt),
+				withinCommunityPeriod(log.createdAt, start, end),
+			);
+			const rankedLogs = db
+				.select({
+					id: log.id,
+					place:
+						sql<number>`row_number() over (partition by ${log.userId} order by ${log.createdAt} desc, ${log.id} desc)`.as(
+							"place",
+						),
+				})
+				.from(log)
+				.where(publicLogWhere)
+				.as("ranked_logs");
+			const [recentLogs, topReviews, topLists] = await Promise.all([
 				db
-					.select({ review, movie, user, profile })
+					.select({
+						log,
+						movie: COMMUNITY_MOVIE_COLUMNS,
+						tv: COMMUNITY_TV_COLUMNS,
+						game: COMMUNITY_GAME_COLUMNS,
+						user: PUBLIC_USER_COLUMNS,
+						profile,
+					})
+					.from(log)
+					.innerJoin(
+						rankedLogs,
+						and(
+							eq(rankedLogs.id, log.id),
+							lte(rankedLogs.place, DISCOVER_LOGS_PER_PERSON),
+						),
+					)
+					.innerJoin(user, eq(log.userId, user.id))
+					.innerJoin(profile, eq(profile.userId, user.id))
+					.leftJoin(movie, eq(log.movieId, movie.tmdbId))
+					.leftJoin(tv, eq(log.tvId, tv.tmdbId))
+					.leftJoin(game, eq(log.gameId, game.igdbId))
+					.where(and(publicLogWhere, ...leaderboardPublicProfileConditions([])))
+					.orderBy(desc(log.createdAt), desc(log.id))
+					.limit(DISCOVER_LOG_LIMIT),
+				db
+					.select({
+						review,
+						movie: COMMUNITY_MOVIE_COLUMNS,
+						game: COMMUNITY_GAME_COLUMNS,
+						user: PUBLIC_USER_COLUMNS,
+						profile,
+					})
 					.from(review)
 					.leftJoin(movie, eq(review.movieId, movie.tmdbId))
+					.leftJoin(game, eq(review.gameId, game.igdbId))
 					.leftJoin(user, eq(review.userId, user.id))
 					.leftJoin(profile, eq(profile.userId, user.id))
 					.where(
@@ -356,12 +458,13 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 							contentVisibilityWhere(null, review.userId, review.visibility),
 							isNull(review.removedAt),
 							withinCommunityPeriod(review.publishedAt, start, end),
+							communityAuthorWhere(viewer?.id ?? null),
 						),
 					)
 					.orderBy(desc(reviewEngagementOrderSql()), desc(review.publishedAt))
 					.limit(20),
 				db
-					.select({ list, user, profile })
+					.select({ list, user: PUBLIC_USER_COLUMNS, profile })
 					.from(list)
 					.leftJoin(user, eq(list.userId, user.id))
 					.leftJoin(profile, eq(profile.userId, user.id))
@@ -370,6 +473,7 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 							eq(list.isPublic, true),
 							isNull(list.removedAt),
 							withinCommunityPeriod(list.updatedAt, start, end),
+							communityAuthorWhere(viewer?.id ?? null),
 						),
 					)
 					.orderBy(desc(list.likesCount), desc(list.updatedAt))
@@ -378,6 +482,11 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 			const topListsEnriched = await enrichFeedListRows(topLists);
 
 			const items = [
+				...recentLogs.map((row) => ({
+					kind: "log" as const,
+					at: row.log.createdAt,
+					payload: row,
+				})),
 				...topReviews.map((row) => ({
 					kind: "review" as const,
 					at: row.review.publishedAt,
@@ -394,14 +503,19 @@ export const feedRoute = new Elysia({ prefix: "/api/feed", tags: ["feed"] })
 				const id = readFeedActorUserId(row.payload);
 				return id ? [id] : [];
 			});
-			const discoverLogCounts =
-				await fetchDiaryLogCountsForUserIds(discoverActorIds);
+			const [badges, likedIds] = await Promise.all([
+				fetchPatronAvatarBadgeMaps([...new Set(discoverActorIds)]),
+				fetchViewerLikedReviewIds(viewer?.id ?? null, feedReviewIds(items)),
+			]);
 
 			return {
 				items: items.map((row) => ({
 					kind: row.kind,
 					at: serializeFeedAt(row.at),
-					payload: enrichFeedActivityPayload(row.payload, discoverLogCounts),
+					payload: withViewerLiked(
+						enrichFeedActivityPayload(row.payload, badges),
+						likedIds,
+					),
 				})),
 			};
 		},

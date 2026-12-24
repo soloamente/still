@@ -1,7 +1,7 @@
 import { Heart } from "lucide-react";
 import Link from "next/link";
-
 import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 export type FriendRatingChip = {
 	userId: string;
@@ -43,7 +43,8 @@ export function MovieDetailFriendsRatings({ rows, total }: FriendsRatingsData) {
 							{chip.avatarUrl ? (
 								// biome-ignore lint/performance/noImgElement: small avatars from mixed remote hosts; next/image optimizer not worth it here.
 								<img
-									src={chip.avatarUrl}
+									src={tmdbCorsSrc(chip.avatarUrl)}
+									crossOrigin={tmdbCrossOrigin(chip.avatarUrl)}
 									alt=""
 									className="size-11 rounded-full object-cover"
 								/>

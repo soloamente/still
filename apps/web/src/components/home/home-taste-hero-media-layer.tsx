@@ -2,7 +2,6 @@
 
 import { cn } from "@still/ui/lib/utils";
 import { useState } from "react";
-
 import { HomeTasteHeroStillsCarousel } from "@/components/home/home-taste-hero-stills-carousel";
 import { HomeTasteHeroYouTubeTrailer } from "@/components/home/home-taste-hero-youtube-trailer";
 import {
@@ -14,6 +13,7 @@ import {
 	HOME_TASTE_HERO_TRAILER_IFRAME_CLASSNAME,
 } from "@/lib/home-taste-hero-layout";
 import { parseTasteHeroYouTubeEmbed } from "@/lib/home-taste-hero-youtube-embed";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Backdrop + optional trailer for the taste hero — colocated with controls (no context sync). */
 export function HomeTasteHeroMediaLayer({
@@ -66,7 +66,8 @@ function HomeTasteHeroMediaLayerBody({
 						{/* biome-ignore lint/performance/noImgElement: single static plate under the trailer iframe */}
 						<img
 							key={`hero-backdrop-${tmdbId}`}
-							src={backdropUrl}
+							src={tmdbCorsSrc(backdropUrl)}
+							crossOrigin={tmdbCrossOrigin(backdropUrl)}
 							alt=""
 							className="absolute inset-0 size-full object-cover object-[center_52%] sm:object-[center_42%] min-[2000px]:object-[center_48%]"
 							decoding="async"

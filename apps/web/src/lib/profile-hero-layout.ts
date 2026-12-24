@@ -23,9 +23,9 @@ export const PROFILE_HERO_STAT_ROW_OVERLAY_CLASSNAME =
 export const PROFILE_HERO_STAT_ROW_MOBILE_LIFT_CLASSNAME =
 	"max-sm:-translate-y-9";
 
-/** Card-colored ambient shadow — soft glow around the portrait (no ring stroke). */
+/** Ambient shadow in the card color, or the accent tint when one is set — soft glow around the portrait (no ring stroke). */
 export const PROFILE_HERO_PORTRAIT_SHADOW_CLASSNAME =
-	"pointer-events-none absolute inset-0 rounded-full shadow-[0_0_12px_8px_color-mix(in_oklab,var(--card)_78%,transparent),0_0_24px_16px_color-mix(in_oklab,var(--card)_42%,transparent)] sm:shadow-[0_0_14px_9px_color-mix(in_oklab,var(--card)_80%,transparent),0_0_28px_18px_color-mix(in_oklab,var(--card)_44%,transparent)]";
+	"pointer-events-none absolute inset-0 rounded-full shadow-[0_0_12px_8px_color-mix(in_oklab,var(--detail-hero-tint,var(--card))_78%,transparent),0_0_24px_16px_color-mix(in_oklab,var(--detail-hero-tint,var(--card))_42%,transparent)] sm:shadow-[0_0_14px_9px_color-mix(in_oklab,var(--detail-hero-tint,var(--card))_80%,transparent),0_0_28px_18px_color-mix(in_oklab,var(--detail-hero-tint,var(--card))_44%,transparent)]";
 
 /** Media inside the band — bottom pinned to banner floor; bleeds over lobby padding. */
 export const PROFILE_HERO_SHELL_MEDIA_CLASSNAME =
@@ -41,6 +41,6 @@ export const PROFILE_HERO_SCRIM_BOTTOM_VERTICAL_CLASSNAME =
 export const PROFILE_HERO_SCRIM_SIDE_CLASSNAME =
 	"absolute inset-0 z-2 bg-[linear-gradient(to_right,rgba(0,0,0,0.34)_0%,rgba(0,0,0,0.08)_28%,transparent_48%,transparent_52%,rgba(0,0,0,0.08)_72%,rgba(0,0,0,0.3)_100%)] [mask-image:linear-gradient(to_bottom,transparent_0%,transparent_68%,rgba(0,0,0,0.3)_80%,black_92%)]";
 
-/** Fade media into `bg-card` at the banner floor — ramp only on the bottom edge. */
+/** Fade media into the card (or its accent tint) at the banner floor — ramp only on the bottom edge. */
 export const PROFILE_HERO_SCRIM_CARD_FADE_CLASSNAME =
-	"absolute inset-0 z-3 bg-[linear-gradient(to_bottom,transparent_0%,transparent_86%,color-mix(in_oklab,var(--card)_6%,transparent)_90%,color-mix(in_oklab,var(--card)_22%,transparent)_93%,color-mix(in_oklab,var(--card)_48%,transparent)_96%,color-mix(in_oklab,var(--card)_76%,transparent)_98%,var(--card)_100%)]";
+	"absolute inset-0 z-3 bg-[linear-gradient(to_bottom,transparent_0%,transparent_86%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_6%,transparent)_90%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_22%,transparent)_93%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_48%,transparent)_96%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_76%,transparent)_98%,var(--detail-hero-tint,var(--card))_100%)]";

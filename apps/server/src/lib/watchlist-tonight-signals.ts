@@ -8,7 +8,7 @@ import {
 	titleRecommendation,
 	user,
 } from "@still/db";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { BoundedTtlCache } from "./bounded-ttl-cache";
 import {
@@ -74,7 +74,13 @@ export async function loadWatchlistTonightSocial(
 			.from(titleRecommendation)
 			.leftJoin(profile, eq(profile.userId, titleRecommendation.senderUserId))
 			.leftJoin(user, eq(user.id, titleRecommendation.senderUserId))
-			.where(eq(titleRecommendation.recipientUserId, userId))
+			.where(
+				and(
+					eq(titleRecommendation.recipientUserId, userId),
+					// "Ana recommends this" would give a sealed one away.
+					isNotNull(titleRecommendation.openedAt),
+				),
+			)
 			.orderBy(desc(titleRecommendation.createdAt))
 			.limit(200),
 		db

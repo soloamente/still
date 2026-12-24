@@ -74,7 +74,9 @@ export function HomeFriendActivityRail({
 					)}
 					aria-expanded={!collapsed}
 					aria-controls="home-friend-rail-list"
-					title={collapsed ? "Show friend activity" : "Hide friend activity"}
+					aria-label={
+						collapsed ? "Show friend activity" : "Hide friend activity"
+					}
 				>
 					{collapsed ? (
 						<ChevronLeft className="size-4" aria-hidden />

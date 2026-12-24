@@ -51,9 +51,16 @@ export const list = pgTable(
 			.notNull(),
 		/** TMDb tv ids for cover strip — parallel to `coverMovieIds`. */
 		coverTvIds: jsonb("cover_tv_ids").$type<number[]>().default([]).notNull(),
+		/** Owner-picked `list_item` ids (max 4, in order) for the card poster rail. */
+		coverItemIds: jsonb("cover_item_ids")
+			.$type<string[]>()
+			.default([])
+			.notNull(),
 		coverMovieId: integer("cover_movie_id"),
 		coverTvId: integer("cover_tv_id"),
 		coverImageUrl: text("cover_image_url"),
+		/** Premium title art (`list-wordmarks/…` storage key) shown instead of the text title. */
+		wordmarkImageUrl: text("wordmark_image_url"),
 		tags: jsonb("tags").$type<string[]>().default([]).notNull(),
 		likesCount: integer("likes_count").default(0).notNull(),
 		commentsCount: integer("comments_count").default(0).notNull(),

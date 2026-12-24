@@ -1,4 +1,11 @@
-import { achievement, badge, db, userAchievement, userBadge } from "@still/db";
+import {
+	achievement,
+	badge,
+	db,
+	profile,
+	userAchievement,
+	userBadge,
+} from "@still/db";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 
@@ -7,6 +14,7 @@ import {
 	badgePrestigeScore,
 	isProfileShowcaseBadge,
 } from "../lib/badge-prestige";
+import { fetchCinemaCard } from "../lib/cinema-card";
 import { routeBody } from "../lib/route-body";
 
 /** Pin toggle payload — schema is reused in the route hook so runtime validation stays aligned. */
@@ -40,6 +48,19 @@ export const badgesRoute = new Elysia({
 			.where(eq(userBadge.userId, user.id))
 			.orderBy(desc(userBadge.awardedAt));
 		return rows;
+	})
+	/** Films seen and the cinema card level they reach. */
+	.get("/me/cinema-card", async ({ user, status }) => {
+		if (!user) return status(401, "Sign in");
+		const [card, [owner]] = await Promise.all([
+			fetchCinemaCard(user.id, user.id),
+			db
+				.select({ handle: profile.handle })
+				.from(profile)
+				.where(eq(profile.userId, user.id))
+				.limit(1),
+		]);
+		return { ...card, handle: owner?.handle ?? null };
 	})
 	// Recently awarded badges since a given timestamp. Used by the client
 	// to surface "you just earned …" toasts after activity.

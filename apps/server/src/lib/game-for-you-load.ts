@@ -1,5 +1,5 @@
 import { db, game, gameWishlist, log } from "@still/db";
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { BoundedTtlCache } from "./bounded-ttl-cache";
 import type { IgdbPost } from "./game-detail-extras";
@@ -8,17 +8,21 @@ import {
 	dailyPicksFirst,
 	type ForYouCandidate,
 	type GameLogSignal,
+	likedSeedIds,
 	pickSeedGames,
 	scoreForYouCandidates,
 	seedWeight,
 	steamAppIdFromExternalGames,
 } from "./game-for-you";
+import { loadPlayingArt } from "./game-playing-art";
 
 /** Seeds per request — one IGDB call covers all of them. */
 const MAX_SEEDS = 8;
 const MAX_CANDIDATES = 60;
 /** Hero + rail, like the /home taste hero. */
 const MAX_PICKS = 16;
+/** Covers in the "Similar to" stack on a pick. */
+const MAX_BECAUSE_GAMES = 3;
 /** A patron's pick is stable for the day; recompute at most every 6h per process. */
 const FOR_YOU_TTL_MS = 6 * 60 * 60 * 1000;
 const IGDB_IMAGE_ID = /^[a-z0-9]+$/i;
@@ -36,14 +40,37 @@ export type GameForYouPick = {
 	steamAppId: number | null;
 	/** Title of the patron's game this pick is most similar to. */
 	because: string;
+	/** The patron's own games it is similar to, best liked first. */
+	becauseOf: GameForYouReason[];
+};
+
+export type GameForYouReason = {
+	igdbId: number;
+	title: string;
+	coverUrl: string | null;
 };
 
 export type GamePlayingEntry = {
 	igdbId: number;
 	title: string;
 	coverUrl: string | null;
+	/** Landscape art without a logo on it. */
+	backdropUrl: string | null;
+	logoUrl: string | null;
 	hours: number | null;
 	platform: string | null;
+	/** Where the game can be played, for the log sheet. */
+	platforms: string[];
+	/** The log as the log sheet edits it. */
+	log: {
+		id: string;
+		rating: number | null;
+		gameStatus: "playing";
+		gameHours: string | null;
+		gamePlatform: string | null;
+		watchedAt: string;
+		visibility: typeof log.$inferSelect.visibility;
+	};
 	updatedAt: string;
 };
 
@@ -73,6 +100,7 @@ async function loadPatronGameSignals(userId: string) {
 			.select({
 				igdbId: log.gameId,
 				title: game.title,
+				coverUrl: game.coverUrl,
 				rating: log.rating,
 				status: log.gameStatus,
 			})
@@ -106,10 +134,30 @@ async function loadPatronGameSignals(userId: string) {
 		...signals.map((signal) => signal.igdbId),
 		...wishlist.map((row) => row.igdbId),
 	]);
-	return { signals, ownedIds };
+	const reasonById = new Map(
+		logs.flatMap((row): [number, GameForYouReason][] =>
+			row.igdbId == null
+				? []
+				: [
+						[
+							row.igdbId,
+							{
+								igdbId: row.igdbId,
+								title: row.title,
+								coverUrl: row.coverUrl,
+							},
+						],
+					],
+		),
+	);
+	return { signals, ownedIds, reasonById };
 }
 
-function toPick(row: IgdbCandidateRow, because: string): GameForYouPick {
+function toPick(
+	row: IgdbCandidateRow,
+	because: string,
+	becauseOf: GameForYouReason[],
+): GameForYouPick {
 	const art = row.artworks?.[0]?.image_id ?? row.screenshots?.[0]?.image_id;
 	return {
 		igdbId: row.id,
@@ -125,6 +173,7 @@ function toPick(row: IgdbCandidateRow, because: string): GameForYouPick {
 		backdropUrl: igdbImage("t_1080p", art),
 		steamAppId: steamAppIdFromExternalGames(row.external_games),
 		because,
+		becauseOf,
 	};
 }
 
@@ -133,7 +182,7 @@ export async function loadGamesForYou(
 	userId: string,
 	igdb: IgdbPost,
 ): Promise<GameForYouPick[]> {
-	const { signals, ownedIds } = await loadPatronGameSignals(userId);
+	const { signals, ownedIds, reasonById } = await loadPatronGameSignals(userId);
 	const seedLogs = pickSeedGames(signals, MAX_SEEDS);
 	if (!seedLogs.length) return [];
 
@@ -182,9 +231,11 @@ export async function loadGamesForYou(
 	return ranked.slice(0, MAX_PICKS).flatMap((entry) => {
 		const row = rowById.get(entry.igdbId);
 		// A hero needs art to stand on.
-		return row && (row.artworks?.length || row.screenshots?.length)
-			? [toPick(row, entry.because)]
-			: [];
+		if (!row || !(row.artworks?.length || row.screenshots?.length)) return [];
+		const becauseOf = likedSeedIds(entry.becauseIds, seedLogs)
+			.flatMap((id) => reasonById.get(id) ?? [])
+			.slice(0, MAX_BECAUSE_GAMES);
+		return [toPick(row, entry.because, becauseOf)];
 	});
 }
 
@@ -217,14 +268,24 @@ export async function fetchGamesForYouToday(
 /** The patron's games marked Playing, most recently updated first. */
 export async function fetchGamesPlaying(
 	userId: string,
+	igdb: IgdbPost,
 ): Promise<GamePlayingEntry[]> {
 	const rows = await db
 		.select({
 			igdbId: game.igdbId,
 			title: game.title,
 			coverUrl: game.coverUrl,
+			platforms: game.platforms,
+			// Found by the game page: IGDB's wordmark, else Steam's.
+			storedLogoUrl: sql<
+				string | null
+			>`coalesce(${game.detailPayload} ->> 'igdbTitleLogoUrl', ${game.detailPayload} ->> 'titleLogoUrl')`,
+			logId: log.id,
+			rating: log.rating,
 			hours: log.gameHours,
 			platform: log.gamePlatform,
+			watchedAt: log.watchedAt,
+			visibility: log.visibility,
 			updatedAt: log.updatedAt,
 		})
 		.from(log)
@@ -238,12 +299,28 @@ export async function fetchGamesPlaying(
 		)
 		.orderBy(desc(log.updatedAt))
 		.limit(24);
+	const artById = await loadPlayingArt(
+		rows.map((row) => row.igdbId),
+		igdb,
+	);
 	return rows.map((row) => ({
 		igdbId: row.igdbId,
 		title: row.title,
 		coverUrl: row.coverUrl,
 		hours: row.hours != null ? Number(row.hours) : null,
 		platform: row.platform,
+		platforms: row.platforms,
+		backdropUrl: artById.get(row.igdbId)?.backdropUrl ?? null,
+		logoUrl: artById.get(row.igdbId)?.logoUrl ?? row.storedLogoUrl,
+		log: {
+			id: row.logId,
+			rating: row.rating,
+			gameStatus: "playing" as const,
+			gameHours: row.hours,
+			gamePlatform: row.platform,
+			watchedAt: row.watchedAt.toISOString(),
+			visibility: row.visibility,
+		},
 		updatedAt: row.updatedAt.toISOString(),
 	}));
 }

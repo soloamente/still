@@ -24,11 +24,21 @@ export interface TasteOverlapPayload {
 	divergences: TasteOverlapDivergence[];
 }
 
+export interface TasteOverlapPatron {
+	handle: string;
+	displayName: string;
+	/** Profile accent the patron has set; null when they have not. */
+	accentColor: string | null;
+}
+
 export interface TasteOverlapResponse {
-	viewer: { handle: string; displayName: string };
-	target: { handle: string; displayName: string };
+	viewer: TasteOverlapPatron;
+	target: TasteOverlapPatron;
 	overlap: TasteOverlapPayload;
 }
+
+const textOrNull = (value: unknown) =>
+	typeof value === "string" ? value : null;
 
 /** Maps `GET /api/taste/compare/:a/:b` (`a` / `b`) into the overlap dialog shape. */
 export function parseTasteCompareResponse(
@@ -68,10 +78,12 @@ export function parseTasteOverlapResponse(
 		viewer: {
 			handle: viewer.handle,
 			displayName: viewer.displayName,
+			accentColor: textOrNull(viewer.accentColor),
 		},
 		target: {
 			handle: target.handle,
 			displayName: target.displayName,
+			accentColor: textOrNull(target.accentColor),
 		},
 		overlap: {
 			compatibilityPercent: overlap.compatibilityPercent,

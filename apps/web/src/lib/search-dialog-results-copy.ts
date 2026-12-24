@@ -38,6 +38,16 @@ export function searchDialogFoundCopy(
 				countLabel,
 				foundLabel: safeCount === 1 ? "person found" : "people found",
 			};
+		case "game":
+			return {
+				countLabel,
+				foundLabel: safeCount === 1 ? "game found" : "games found",
+			};
+		case "music":
+			return {
+				countLabel,
+				foundLabel: safeCount === 1 ? "result found" : "results found",
+			};
 		default: {
 			const _exhaustive: never = mode;
 			return _exhaustive;
@@ -46,7 +56,9 @@ export function searchDialogFoundCopy(
 }
 
 /** Empty discovery footer — "9000 results found". */
-export function searchDialogEmptyFoundCopy(count: number): SearchDialogFoundCopy {
+export function searchDialogEmptyFoundCopy(
+	count: number,
+): SearchDialogFoundCopy {
 	const safeCount = Math.max(0, count);
 	return {
 		countLabel: new Intl.NumberFormat().format(safeCount),
@@ -66,6 +78,10 @@ export function searchDialogTabHint(
 		case "tv":
 			return "to search people";
 		case "people":
+			return "to search games";
+		case "game":
+			return "to search music";
+		case "music":
 			return "to search movies";
 		default: {
 			const _exhaustive: never = kind;

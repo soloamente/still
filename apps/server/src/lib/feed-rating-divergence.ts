@@ -2,6 +2,10 @@ import type { StaffRole } from "@still/auth/permissions";
 import { db, log, movie, profile, tv, user } from "@still/db";
 import type { PlanTierId } from "@still/plans";
 import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+	COMMUNITY_MOVIE_COLUMNS,
+	COMMUNITY_TV_COLUMNS,
+} from "./community-listing-columns";
 import { withinCommunityPeriod } from "./community-period";
 import { contentVisibilityWhere } from "./content-visibility";
 import type { DiaryMetalTier } from "./diary-metal-tier";
@@ -10,6 +14,7 @@ import {
 	patronAvatarBadgeFields,
 } from "./patron-avatar-badge";
 import { serializePatronProfileForClient } from "./profile-media";
+import { PUBLIC_USER_COLUMNS } from "./public-person";
 import { logMediaKey, storedRatingToDisplayTen } from "./sense-taste-overlap";
 
 /** Minimum 0–10 spread between two followed patrons on the same title (ST.5). */
@@ -184,7 +189,24 @@ export async function findFeedRatingDivergence(args: {
 	if (args.followingUserIds.length < 2) return null;
 
 	const rows = await db
-		.select({ log, movie, tv, user, profile })
+		.select({
+			log: {
+				userId: log.userId,
+				movieId: log.movieId,
+				tvId: log.tvId,
+				rating: log.rating,
+				watchedAt: log.watchedAt,
+			},
+			// Whole title rows over a long diary pass Neon's 64MB response limit.
+			movie: COMMUNITY_MOVIE_COLUMNS,
+			tv: COMMUNITY_TV_COLUMNS,
+			user: PUBLIC_USER_COLUMNS,
+			profile: {
+				handle: profile.handle,
+				displayName: profile.displayName,
+				preferences: profile.preferences,
+			},
+		})
 		.from(log)
 		.leftJoin(movie, eq(log.movieId, movie.tmdbId))
 		.leftJoin(tv, eq(log.tvId, tv.tmdbId))

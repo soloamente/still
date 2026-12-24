@@ -7,7 +7,6 @@ import { Textarea } from "@still/ui/components/textarea";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
@@ -16,12 +15,14 @@ import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
 import { QuoteTvEpisodePicker } from "@/components/quote/quote-tv-episode-picker";
 import { api } from "@/lib/api";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { errorCopy } from "@/lib/error-copy";
 import { parseQuoteTimestampInput } from "@/lib/quote-timestamp";
 import {
 	SHEET_FIELD_CLASS,
 	SHEET_FIELD_LABEL_CLASS,
 	SHEET_PRIMARY_PILL_CLASS,
 } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 const QUOTE_BODY_MAX = 500;
@@ -103,7 +104,7 @@ export function QuoteSuggestSheet({
 		try {
 			parseQuoteTimestampInput(timestamp);
 		} catch (err) {
-			toast.error(err instanceof Error ? err.message : "Invalid timestamp");
+			toast.error(errorCopy(err, "Invalid timestamp"));
 			return;
 		}
 

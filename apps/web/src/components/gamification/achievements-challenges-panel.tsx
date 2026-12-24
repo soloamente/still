@@ -5,7 +5,6 @@ import { Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
 import { PlanFeatureGate } from "@/components/plans/plan-feature-gate";
@@ -15,7 +14,13 @@ import {
 	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	DETAIL_MOTION_PRESSABLE_CLASS,
 } from "@/lib/detail-action-motion";
-import { isTmdbCdnUrl, tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 
 export type ChallengeListItem = {
 	id: string;
@@ -130,7 +135,7 @@ function ChallengeCard({
 			const data = res.data as { films?: ChallengeFilm[] } | null;
 			setFilms(data?.films ?? []);
 		} catch {
-			toast.error("Could not load challenge films");
+			toast.error("Couldn't load challenge films");
 		} finally {
 			setFilmsLoading(false);
 		}
@@ -144,13 +149,13 @@ function ChallengeCard({
 				const message =
 					typeof res.error.value === "string"
 						? res.error.value
-						: "Could not join this challenge";
+						: "Couldn't join this challenge";
 				toast.error(message);
 				return;
 			}
 			const data = res.data as { challenge?: ChallengeListItem } | null;
 			if (!data?.challenge) {
-				toast.error("Could not join this challenge");
+				toast.error("Couldn't join this challenge");
 				return;
 			}
 			onEnrolled(data.challenge);
@@ -259,12 +264,13 @@ function ChallengeCard({
 										>
 											{poster ? (
 												<Image
-													src={poster}
+													src={tmdbCorsSrc(poster)}
 													alt=""
 													width={36}
 													height={54}
 													className="aspect-2/3 w-9 shrink-0 rounded-md object-cover"
 													unoptimized={isTmdbCdnUrl(poster)}
+													crossOrigin={tmdbCrossOrigin(poster)}
 												/>
 											) : (
 												<div

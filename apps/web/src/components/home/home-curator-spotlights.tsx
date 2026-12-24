@@ -78,7 +78,7 @@ export function HomeCuratorSpotlights({
 						"gap-3 px-0.5",
 						!showStartFade && !showEndFade && "justify-center",
 					)}
-					data-lenis-prevent-wheel
+					data-lenis-prevent-horizontal
 				>
 					{patrons.map((patron) => (
 						<Link

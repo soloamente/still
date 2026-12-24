@@ -19,6 +19,7 @@ import type { DiaryMetalTier } from "./diary-metal-tier";
 import { annotateViewerFollows, fetchViewerFollowingIds } from "./follow-list";
 import type { LeaderboardPeriod } from "./leaderboard-period";
 import { resolveLeaderboardWindow } from "./leaderboard-period";
+import { fetchReviewPostersByPatron } from "./leaderboard-posters";
 import {
 	isEligibleLeaderboardProfile,
 	leaderboardPublicProfileConditions,
@@ -46,6 +47,8 @@ export type MembersLeaderboardEntry = {
 	staffRole: StaffRole | null;
 	count: number;
 	viewerFollows: boolean;
+	/** Newest films reviewed — Reviews board only, when asked for (`withPosters`). */
+	posterPaths: string[];
 };
 
 export type MembersLeaderboardResult = {
@@ -186,6 +189,14 @@ async function fetchPopularRows(
 	}));
 }
 
+function publicReviewWindowConditions(start: Date, end: Date) {
+	return and(
+		isNull(review.removedAt),
+		eq(review.visibility, "public"),
+		withinCommunityPeriod(review.publishedAt, start, end),
+	);
+}
+
 async function fetchReviewRows(
 	start: Date,
 	end: Date,
@@ -200,13 +211,7 @@ async function fetchReviewRows(
 			tieAt: sql<Date>`max(${review.publishedAt})`.as("tie_at"),
 		})
 		.from(review)
-		.where(
-			and(
-				isNull(review.removedAt),
-				eq(review.visibility, "public"),
-				withinCommunityPeriod(review.publishedAt, start, end),
-			),
-		)
+		.where(publicReviewWindowConditions(start, end))
 		.groupBy(review.userId)
 		.as("activity");
 
@@ -403,6 +408,7 @@ export async function fetchMembersLeaderboard(opts: {
 	now?: Date;
 	/** When set, skips `resolveLeaderboardWindow` (month-recap, backfills). */
 	window?: { start: Date; end: Date };
+	withPosters?: boolean;
 }): Promise<MembersLeaderboardResult> {
 	const page = opts.page ?? 1;
 	const limit = opts.limit ?? MEMBERS_LEADERBOARD_DEFAULT_LIMIT;
@@ -425,7 +431,17 @@ export async function fetchMembersLeaderboard(opts: {
 	const pageRows = hasMore ? slice.slice(0, limit) : slice;
 
 	const userIds = pageRows.map((row) => row.userId);
-	const badgeMaps = await fetchPatronAvatarBadgeMaps(userIds);
+	const [badgeMaps, postersByPatron] = await Promise.all([
+		fetchPatronAvatarBadgeMaps(userIds),
+		opts.withPosters && opts.sort === "reviews"
+			? fetchReviewPostersByPatron({
+					userIds: pageRows
+						.filter((row) => row.count > 0)
+						.map((row) => row.userId),
+					where: publicReviewWindowConditions(start, end),
+				})
+			: new Map<string, string[]>(),
+	]);
 	// SQL already ordered the page — preserve global rank across pagination offsets.
 	const ranked = pageRows.map((row, index) => ({
 		...row,
@@ -451,6 +467,7 @@ export async function fetchMembersLeaderboard(opts: {
 			),
 			...patronAvatarBadgeFields(row.userId, badgeMaps),
 			count: row.count,
+			posterPaths: postersByPatron.get(row.userId) ?? [],
 		})),
 		followingIds,
 	);

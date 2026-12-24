@@ -33,15 +33,16 @@ export function MeDeleteAccountDialog({
 			});
 			if (apiError) {
 				setError(
-					apiError.message ??
-						"Couldn't start account deletion — please try again.",
+					apiError.message ?? "Couldn't start account deletion. Try again.",
 				);
 				return;
 			}
 			onEmailSent();
 			onClose();
 		} catch {
-			setError("Couldn't start account deletion — check your connection.");
+			setError(
+				"Couldn't start account deletion. Check your connection and try again.",
+			);
 		} finally {
 			setIsBusy(false);
 		}
@@ -60,8 +61,8 @@ export function MeDeleteAccountDialog({
 			onConfirm={() => void requestDeletion()}
 		>
 			<p className="text-balance leading-tight">
-				This permanently deletes your entire account — profile, diary, reviews,
-				lists, followers, everything.
+				This permanently deletes your entire account: profile, diary, reviews,
+				lists and followers.
 				<br />
 				This cannot be undone.
 			</p>

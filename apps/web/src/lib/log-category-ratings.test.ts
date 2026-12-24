@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	categoryProgressLabel,
+	categoryRatingsPatch,
 	categorySuggestionAction,
 	LOG_CATEGORIES,
 	suggestedOverallFromCategories,
@@ -19,6 +20,28 @@ describe("LOG_CATEGORIES", () => {
 			"enjoyment",
 		]);
 		expect(LOG_CATEGORIES[0]?.label).toBe("Plot");
+	});
+});
+
+describe("categoryRatingsPatch", () => {
+	test("null when nothing changed", () => {
+		expect(categoryRatingsPatch({}, {})).toBeNull();
+		expect(categoryRatingsPatch({ plot: 80 }, { plot: 80 })).toBeNull();
+	});
+
+	test("sends only new and changed scores", () => {
+		expect(
+			categoryRatingsPatch(
+				{ plot: 80, acting: 70 },
+				{ plot: 80, acting: 75, sound: 60 },
+			),
+		).toEqual({ acting: 75, sound: 60 });
+	});
+
+	test("sends null for a saved score that was cleared", () => {
+		expect(
+			categoryRatingsPatch({ plot: 80, acting: 70 }, { plot: 80 }),
+		).toEqual({ acting: null });
 	});
 });
 

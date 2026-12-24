@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { authClient } from "@/lib/auth-client";
@@ -14,23 +13,20 @@ import {
 	postTvWatchMarkNext,
 	postTvWatchStart,
 } from "@/lib/still-api-fetch";
-import type {
-	TvProgressMode,
-	TvWatchBundle,
-	TvWatchStatus,
-} from "@/lib/tv-watch-types";
+import { toast } from "@/lib/toast";
+import type { TvWatchBundle, TvWatchStatus } from "@/lib/tv-watch-types";
 
 /**
  * Hydrates `tv_watch` progress for the TV detail page — separate from diary logs
  * so patrons can track episodes without writing a diary entry every time.
  */
 export function useTvWatch(tvId: number) {
-	const { data: session } = authClient.useSession();
+	const { data: session, isPending } = authClient.useSession();
 	const signedIn = Boolean(session?.user);
 	const [hydrated, setHydrated] = useState(false);
 	const [bundle, setBundle] = useState<TvWatchBundle | null>(null);
 	const [busy, setBusy] = useState<
-		null | "start" | "status" | "mode" | "mark" | "episode" | "season"
+		null | "start" | "status" | "mark" | "episode" | "season"
 	>(null);
 
 	const watch = bundle?.watch ?? null;
@@ -60,6 +56,8 @@ export function useTvWatch(tvId: number) {
 	}, [tvId]);
 
 	useEffect(() => {
+		// Until the session is known, nobody is a guest yet.
+		if (isPending) return;
 		let cancelled = false;
 		(async () => {
 			// Guests have no tv_watch row — hydrate empty without calling me endpoints.
@@ -79,13 +77,13 @@ export function useTvWatch(tvId: number) {
 		return () => {
 			cancelled = true;
 		};
-	}, [refresh, signedIn]);
+	}, [refresh, signedIn, isPending]);
 
 	function applyBundle(next: TvWatchBundle | null) {
 		if (next) setBundle(next);
 	}
 
-	async function startWatching(progressMode?: TvProgressMode) {
+	async function startWatching() {
 		// TV hero “Start watching” is the guest-visible watch entry — same dialog as Quick Log.
 		if (!signedIn) {
 			openGuestAccountDialog();
@@ -93,19 +91,31 @@ export function useTvWatch(tvId: number) {
 		}
 		setBusy("start");
 		try {
-			const result = await postTvWatchStart({ tvId, progressMode });
+			const result = await postTvWatchStart({ tvId });
 			if (!result.ok || !result.data) {
-				toast.error("Couldn't start watching");
+				toast.failed("Couldn't start watching", () => startWatching());
 				return;
 			}
 			applyBundle(result.data);
 			toast.success("Started watching");
 		} catch (err) {
 			console.error("[use-tv-watch] start failed", err);
-			toast.error("Couldn't start watching");
+			toast.failed("Couldn't start watching", () => startWatching());
 		} finally {
 			setBusy(null);
 		}
+	}
+
+	/** Checking something off starts tracking by itself. */
+	async function watchIdForMarking(): Promise<string> {
+		if (watch) return watch.id;
+		const started = await postTvWatchStart({ tvId });
+		const id = started.data?.watch?.id;
+		if (!started.ok || !started.data || !id) {
+			throw new Error("Tracking didn't start");
+		}
+		applyBundle(started.data);
+		return id;
 	}
 
 	async function setStatus(status: TvWatchStatus) {
@@ -114,51 +124,38 @@ export function useTvWatch(tvId: number) {
 		try {
 			const result = await patchTvWatch(watch.id, { status });
 			if (!result.ok || !result.data) {
-				toast.error("Couldn't update status");
+				toast.failed("Couldn't update status", () => setStatus(status));
 				return;
 			}
 			applyBundle(result.data);
 		} catch (err) {
 			console.error("[use-tv-watch] status failed", err);
-			toast.error("Couldn't update status");
+			toast.failed("Couldn't update status", () => setStatus(status));
 		} finally {
 			setBusy(null);
 		}
 	}
 
-	async function setProgressMode(progressMode: TvProgressMode) {
-		if (!watch) return;
-		setBusy("mode");
-		try {
-			const result = await patchTvWatch(watch.id, { progressMode });
-			if (!result.ok || !result.data) {
-				toast.error("Couldn't switch progress mode");
-				return;
-			}
-			applyBundle(result.data);
-		} catch (err) {
-			console.error("[use-tv-watch] mode failed", err);
-			toast.error("Couldn't switch progress mode");
-		} finally {
-			setBusy(null);
-		}
-	}
-
+	/** Checks off the whole season. The server adds it to the diary. */
 	async function markSeasonComplete(seasonNumber: number) {
-		if (!watch) return;
+		if (!signedIn) {
+			openGuestAccountDialog();
+			return;
+		}
+		const retry = () => markSeasonComplete(seasonNumber);
 		setBusy("season");
 		try {
-			const result = await postTvWatchCompleteSeason(watch.id, seasonNumber);
+			const id = await watchIdForMarking();
+			const result = await postTvWatchCompleteSeason(id, seasonNumber);
 			if (!result.ok || !result.data) {
-				toast.error("Couldn't mark season complete");
+				toast.failed("Couldn't mark the season", retry);
 				return;
 			}
 			applyBundle(result.data);
-			return result.data;
+			toast.success(`Season ${seasonNumber} watched. It's in your diary.`);
 		} catch (err) {
 			console.error("[use-tv-watch] season complete failed", err);
-			toast.error("Couldn't mark season complete");
-			return null;
+			toast.failed("Couldn't mark the season", retry);
 		} finally {
 			setBusy(null);
 		}
@@ -176,7 +173,7 @@ export function useTvWatch(tvId: number) {
 			applyBundle(result.data);
 		} catch (err) {
 			console.error("[use-tv-watch] mark-next failed", err);
-			toast.error("Couldn't mark episode");
+			toast.failed("Couldn't mark episode", () => markNextEpisode());
 		} finally {
 			setBusy(null);
 		}
@@ -187,20 +184,28 @@ export function useTvWatch(tvId: number) {
 		episodeNumber: number,
 		watched: boolean,
 	) {
-		if (!watch) return;
+		if (!signedIn) {
+			openGuestAccountDialog();
+			return;
+		}
 		setBusy("episode");
 		try {
+			const id = await watchIdForMarking();
 			const result = watched
-				? await postTvWatchMarkEpisode(watch.id, seasonNumber, episodeNumber)
-				: await deleteTvWatchEpisode(watch.id, seasonNumber, episodeNumber);
+				? await postTvWatchMarkEpisode(id, seasonNumber, episodeNumber)
+				: await deleteTvWatchEpisode(id, seasonNumber, episodeNumber);
 			if (!result.ok || !result.data) {
-				toast.error("Couldn't update progress");
+				toast.failed("Couldn't update progress", () =>
+					toggleEpisodeWatched(seasonNumber, episodeNumber, watched),
+				);
 				return;
 			}
 			applyBundle(result.data);
 		} catch (err) {
 			console.error("[use-tv-watch] episode toggle failed", err);
-			toast.error("Couldn't update progress");
+			toast.failed("Couldn't update progress", () =>
+				toggleEpisodeWatched(seasonNumber, episodeNumber, watched),
+			);
 		} finally {
 			setBusy(null);
 		}
@@ -221,7 +226,6 @@ export function useTvWatch(tvId: number) {
 		refresh,
 		startWatching,
 		setStatus,
-		setProgressMode,
 		markNextEpisode,
 		markSeasonComplete,
 		toggleEpisodeWatched,

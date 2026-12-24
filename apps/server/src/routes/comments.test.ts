@@ -100,6 +100,7 @@ function createDbMock() {
 						return Promise.resolve([
 							{
 								userId: "usr_author",
+								visibility: "public",
 								movieId: 9664,
 								title: "Dune: Part Two",
 							},

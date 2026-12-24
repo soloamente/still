@@ -1,16 +1,21 @@
 import { BoundedTtlCache } from "./bounded-ttl-cache";
+import {
+	type GameFacts,
+	IGDB_FACTS_FIELDS,
+	type IgdbFactsPayload,
+	mapGameFacts,
+	uniqueNames,
+} from "./game-igdb-facts";
 import { cachedRead, cacheRedis } from "./redis-cache";
 
 /**
- * Game Info-tab extras that change rarely and come from three sources:
- * IGDB (modes, critic score, series, DLC), Steam (Metacritic, review summary)
- * and Wikidata (awards, matched by Steam app id or IGDB slug).
+ * Game Info-tab extras that change rarely: IGDB (modes, critic score, series,
+ * DLC, similar games, facts) and Steam (Metacritic, review summary).
+ * Awards load on their own (`game-awards.ts`) because Wikidata is slow.
  */
 
 const EXTRAS_TTL_SEC = 24 * 60 * 60;
 const FETCH_TIMEOUT_MS = 8000;
-const WIKIDATA_SPARQL = "https://query.wikidata.org/sparql";
-const WIKIDATA_USER_AGENT = "Sense/1.0 (game detail awards)";
 
 export type GameRelatedGame = {
 	igdbId: number;
@@ -20,15 +25,6 @@ export type GameRelatedGame = {
 };
 
 export type GameSeriesEntry = GameRelatedGame & { isCurrent: boolean };
-
-export type GameAwardEntry = {
-	/** "The Game Awards", "Golden Joystick Awards"… */
-	ceremony: string;
-	/** "Game of the Year" — null when Wikidata only names the award. */
-	category: string | null;
-	status: "won" | "nominated";
-	year: number | null;
-};
 
 export type GameMultiplayer = {
 	onlineCoop: boolean;
@@ -58,7 +54,9 @@ export type GameDetailExtras = {
 	perspectives: string[];
 	multiplayer: GameMultiplayer | null;
 	critics: GameCriticScores;
-	awards: GameAwardEntry[];
+	facts: GameFacts;
+	/** IGDB's own picks, closest first. */
+	similar: GameRelatedGame[];
 	series: { name: string; games: GameSeriesEntry[] } | null;
 	related: {
 		expansions: GameRelatedGame[];
@@ -76,6 +74,8 @@ type IgdbRef = {
 	cover?: { image_id?: string | null } | null;
 };
 
+type IgdbSimilarRef = IgdbRef & { themes?: { name?: string | null }[] };
+
 type IgdbMultiplayerMode = {
 	campaigncoop?: boolean;
 	dropin?: boolean;
@@ -89,8 +89,7 @@ type IgdbMultiplayerMode = {
 	splitscreen?: boolean;
 };
 
-export type IgdbExtrasPayload = {
-	slug?: string | null;
+export type IgdbExtrasPayload = IgdbFactsPayload & {
 	game_modes?: { name?: string | null }[];
 	player_perspectives?: { name?: string | null }[];
 	multiplayer_modes?: IgdbMultiplayerMode[];
@@ -104,6 +103,7 @@ export type IgdbExtrasPayload = {
 	standalone_expansions?: IgdbRef[];
 	remakes?: IgdbRef[];
 	remasters?: IgdbRef[];
+	similar_games?: IgdbSimilarRef[];
 };
 
 const RELATED_FIELDS = ["name", "cover.image_id", "first_release_date"];
@@ -117,7 +117,6 @@ const RELATED_KEYS = [
 
 /** One IGDB `games` query for everything on the Info tab. */
 export const IGDB_EXTRAS_FIELDS = [
-	"slug",
 	"game_modes.name",
 	"player_perspectives.name",
 	"multiplayer_modes.campaigncoop",
@@ -135,6 +134,9 @@ export const IGDB_EXTRAS_FIELDS = [
 	"rating",
 	"rating_count",
 	"collections.name",
+	...IGDB_FACTS_FIELDS,
+	...RELATED_FIELDS.map((field) => `similar_games.${field}`),
+	"similar_games.themes.name",
 	...RELATED_KEYS.flatMap((key) =>
 		RELATED_FIELDS.map((field) => `${key}.${field}`),
 	),
@@ -152,34 +154,40 @@ function yearFromUnix(seconds: number | null | undefined): number | null {
 	return new Date(seconds * 1000).getUTCFullYear();
 }
 
+function toRelatedGame(ref: IgdbRef): GameRelatedGame | null {
+	const title = ref.name?.trim();
+	if (typeof ref.id !== "number" || !title) return null;
+	return {
+		igdbId: ref.id,
+		title,
+		year: yearFromUnix(ref.first_release_date),
+		coverUrl: igdbCoverUrl(ref.cover?.image_id),
+	};
+}
+
 export function mapIgdbRelated(
 	refs: readonly IgdbRef[] | undefined,
 ): GameRelatedGame[] {
-	const out: GameRelatedGame[] = [];
-	for (const ref of refs ?? []) {
-		const title = ref.name?.trim();
-		if (typeof ref.id !== "number" || !title) continue;
-		out.push({
-			igdbId: ref.id,
-			title,
-			year: yearFromUnix(ref.first_release_date),
-			coverUrl: igdbCoverUrl(ref.cover?.image_id),
-		});
-	}
-	// Oldest first reads as a timeline; undated entries last.
-	return out.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+	return (
+		(refs ?? [])
+			.map(toRelatedGame)
+			.filter((game): game is GameRelatedGame => game != null)
+			// Oldest first reads as a timeline; undated entries last.
+			.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999))
+	);
 }
 
-function names(
-	list: readonly { name?: string | null }[] | undefined,
-): string[] {
-	return [
-		...new Set(
-			(list ?? [])
-				.map((entry) => entry.name?.trim())
-				.filter((name): name is string => Boolean(name)),
-		),
-	];
+/**
+ * Similar games in IGDB's order. The result is cached for everyone, so erotic
+ * titles are dropped here instead of per viewer. A game without art is skipped.
+ */
+export function mapIgdbSimilar(
+	refs: readonly IgdbSimilarRef[] | undefined,
+): GameRelatedGame[] {
+	return (refs ?? [])
+		.filter((ref) => !ref.themes?.some((theme) => theme.name === "Erotic"))
+		.map(toRelatedGame)
+		.filter((game): game is GameRelatedGame => game?.coverUrl != null);
 }
 
 function maxOf(values: (number | undefined)[]): number | null {
@@ -267,91 +275,6 @@ export function parseSteamMetacritic(
 	};
 }
 
-/**
- * Wikidata award labels name the ceremony and category together:
- * "The Game Awards − Game of the Year", "Steam Award for Best Environment".
- */
-export function splitAwardLabel(label: string): {
-	ceremony: string;
-	category: string | null;
-} {
-	const trimmed = label.trim();
-	const dashed = trimmed.split(/\s+[-−–—]\s+/);
-	if (dashed.length >= 2) {
-		return {
-			ceremony: (dashed[0] ?? trimmed).trim(),
-			category: dashed.slice(1).join(" – ").trim() || null,
-		};
-	}
-	const forMatch = trimmed.match(/^(.*?\bAwards?)\s+for\s+(.+)$/i);
-	if (forMatch) {
-		const ceremony = (forMatch[1] ?? "").trim();
-		return {
-			ceremony: /awards$/i.test(ceremony) ? ceremony : `${ceremony}s`,
-			category: (forMatch[2] ?? "").trim() || null,
-		};
-	}
-	return { ceremony: trimmed, category: null };
-}
-
-export function parseWikidataGameAwards(json: unknown): GameAwardEntry[] {
-	const bindings =
-		(
-			json as {
-				results?: {
-					bindings?: {
-						awardLabel?: { value?: string };
-						status?: { value?: string };
-						year?: { value?: string };
-					}[];
-				};
-			} | null
-		)?.results?.bindings ?? [];
-	const byKey = new Map<string, GameAwardEntry>();
-	for (const binding of bindings) {
-		const label = binding.awardLabel?.value?.trim();
-		const status = binding.status?.value;
-		// Unlabelled items come back as their Q-id — skip those.
-		if (!label || /^Q\d+$/.test(label)) continue;
-		if (status !== "won" && status !== "nominated") continue;
-		const yearMatch = binding.year?.value?.match(/\b(19|20)\d{2}\b/)?.[0];
-		const year = yearMatch ? Number(yearMatch) : null;
-		const { ceremony, category } = splitAwardLabel(label);
-		const key = `${label.toLowerCase()}|${year ?? ""}`;
-		const existing = byKey.get(key);
-		// A win beats a nomination for the same award and year.
-		if (existing && !(status === "won" && existing.status === "nominated")) {
-			continue;
-		}
-		byKey.set(key, { ceremony, category, status, year });
-	}
-	return [...byKey.values()].sort(
-		(a, b) =>
-			(a.status === "won" ? 0 : 1) - (b.status === "won" ? 0 : 1) ||
-			(b.year ?? 0) - (a.year ?? 0),
-	);
-}
-
-function wikidataAwardsQuery(input: {
-	steamAppId: number | null;
-	igdbSlug: string | null;
-}): string | null {
-	const matches: string[] = [];
-	if (input.steamAppId != null) {
-		matches.push(`{ ?g wdt:P1733 "${input.steamAppId}" . }`);
-	}
-	if (input.igdbSlug && /^[a-z0-9-]+$/.test(input.igdbSlug)) {
-		matches.push(`{ ?g wdt:P5794 "${input.igdbSlug}" . }`);
-	}
-	if (!matches.length) return null;
-	return `SELECT ?awardLabel ?status ?year WHERE {
-  ${matches.join(" UNION ")}
-  { ?g p:P166 ?s . ?s ps:P166 ?award . BIND("won" AS ?status) . OPTIONAL { ?s pq:P585 ?year } }
-  UNION { ?g p:P1411 ?s . ?s ps:P1411 ?award . BIND("nominated" AS ?status) . OPTIONAL { ?s pq:P585 ?year } }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
-}`;
-}
-
 async function getJson(
 	url: URL | string,
 	init?: RequestInit,
@@ -366,24 +289,6 @@ async function getJson(
 	} catch {
 		return null;
 	}
-}
-
-async function fetchWikidataGameAwards(input: {
-	steamAppId: number | null;
-	igdbSlug: string | null;
-}): Promise<GameAwardEntry[]> {
-	const query = wikidataAwardsQuery(input);
-	if (!query) return [];
-	const url = new URL(WIKIDATA_SPARQL);
-	url.searchParams.set("query", query);
-	url.searchParams.set("format", "json");
-	const json = await getJson(url, {
-		headers: {
-			Accept: "application/sparql-results+json",
-			"User-Agent": WIKIDATA_USER_AGENT,
-		},
-	});
-	return parseWikidataGameAwards(json);
 }
 
 async function fetchSteamMetacritic(
@@ -425,6 +330,23 @@ async function fetchSteamReviewVerdict(
 
 export type IgdbPost = (path: string, body: string) => Promise<unknown | null>;
 
+const IGDB_RETRY_MS = 400;
+
+/**
+ * The page asks for extras, awards, media and credits together, and IGDB allows
+ * four requests a second. One short retry clears a rejected burst.
+ */
+export async function igdbWithRetry(
+	igdb: IgdbPost,
+	path: string,
+	body: string,
+): Promise<unknown | null> {
+	const first = await igdb(path, body);
+	if (first != null) return first;
+	await new Promise((resolve) => setTimeout(resolve, IGDB_RETRY_MS));
+	return igdb(path, body);
+}
+
 /** Main games in the same IGDB collection (the series), oldest first. */
 async function fetchSeries(
 	igdb: IgdbPost,
@@ -450,7 +372,8 @@ async function loadGameDetailExtras(input: {
 	steamAppId: number | null;
 	igdb: IgdbPost;
 }): Promise<GameDetailExtras> {
-	const rows = (await input.igdb(
+	const rows = (await igdbWithRetry(
+		input.igdb,
 		"games",
 		`fields ${IGDB_EXTRAS_FIELDS}; where id = ${input.igdbId};`,
 	)) as IgdbExtrasPayload[] | null;
@@ -459,19 +382,15 @@ async function loadGameDetailExtras(input: {
 		throw new Error(`IGDB extras for game ${input.igdbId} unavailable`);
 	}
 	const payload = rows[0] ?? {};
-	const [series, metacritic, awards] = await Promise.all([
+	const [series, metacritic] = await Promise.all([
 		fetchSeries(input.igdb, payload.collections?.[0], input.igdbId),
 		input.steamAppId != null
 			? fetchSteamMetacritic(input.steamAppId)
 			: Promise.resolve(null),
-		fetchWikidataGameAwards({
-			steamAppId: input.steamAppId,
-			igdbSlug: payload.slug ?? null,
-		}),
 	]);
 	return {
-		modes: names(payload.game_modes),
-		perspectives: names(payload.player_perspectives),
+		modes: uniqueNames(payload.game_modes),
+		perspectives: uniqueNames(payload.player_perspectives),
 		multiplayer: mapIgdbMultiplayer(payload.multiplayer_modes),
 		critics: {
 			metacritic,
@@ -483,7 +402,8 @@ async function loadGameDetailExtras(input: {
 			// Filled per request — see fetchSteamReviewVerdict.
 			steam: null,
 		},
-		awards,
+		facts: mapGameFacts(payload),
+		similar: mapIgdbSimilar(payload.similar_games),
 		series,
 		related: {
 			expansions: mapIgdbRelated(payload.expansions),
@@ -524,7 +444,7 @@ export async function fetchGameDetailExtras(input: {
 	try {
 		const extras = await cachedRead(
 			await cacheRedis(),
-			`sense:game-extras:v1:${key}`,
+			`sense:game-extras:v3:${key}`,
 			EXTRAS_TTL_SEC,
 			() => loadGameDetailExtras(input),
 		);

@@ -55,7 +55,7 @@ type PairingPanelProps = {
 	quiet?: boolean;
 };
 
-/** Pairing code from Settings → Profile. Discord does not need this. */
+/** Pairing code from Settings → Connections. Discord does not need this. */
 export function PairingPanel({ onStatus, quiet = false }: PairingPanelProps) {
 	const [status, setStatus] = useState<CompanionStatus | "checking">(
 		"checking",
@@ -132,7 +132,7 @@ export function PairingPanel({ onStatus, quiet = false }: PairingPanelProps) {
 				</p>
 			)}
 			<p className="hint">
-				In Sense, open Settings → Profile and show a pairing code.
+				In Sense, open Settings → Connections and show a pairing code.
 			</p>
 			<form onSubmit={(event) => void handleSubmit(event)}>
 				<label htmlFor="pairing-code">Pairing code</label>

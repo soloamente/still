@@ -1,6 +1,9 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdultContentBlockedState } from "@/components/detail/adult-content-blocked-state";
+import { ListingDetailAnswers } from "@/components/detail/listing-detail-answers";
+import { ListingDetailAvailabilityPill } from "@/components/detail/listing-detail-availability-pill";
 import { ListingDetailCircleAsync } from "@/components/detail/listing-detail-circle-async";
 import {
 	buildListingDetailBackdropSlides,
@@ -11,6 +14,8 @@ import {
 	ListingDetailScoreRow,
 	tmdbHeroScore,
 } from "@/components/detail/listing-detail-score-row";
+import { ListingFinishTime } from "@/components/detail/listing-finish-time";
+import { ListingGenreChips } from "@/components/detail/listing-search-links";
 import { DetailHomeStickyChromeSlot } from "@/components/movie/detail-home-sticky-chrome";
 import { MovieDetailAboutAsync } from "@/components/movie/movie-detail-about-async";
 import { MovieDetailAboutFallback } from "@/components/movie/movie-detail-about-fallback";
@@ -30,7 +35,15 @@ import { fetchListingTitleLogoUrlServer } from "@/lib/fetch-listing-title-logo-s
 import { fetchMeProfile, PROFILE_FETCH_FAILED } from "@/lib/fetch-me-profile";
 import { fetchMovieDetailServer } from "@/lib/fetch-movie-detail-server";
 import {
-	buildHeroKindBits,
+	creditsSceneNote,
+	type ListingFactsJson,
+	listingExternalLinks,
+	listingKeywordNames,
+	movieFactRows,
+	resolveViewerRegion,
+	resolveWatchAnswer,
+} from "@/lib/listing-answers";
+import {
 	compactHeroBits,
 	formatHeroDate,
 	formatHeroRuntime,
@@ -38,18 +51,20 @@ import {
 	movieHeroCertification,
 } from "@/lib/listing-detail-hero-facts";
 import { listingDetailHeroSynopsisBlurb } from "@/lib/listing-detail-hero-synopsis";
+import { listingSearchFacets } from "@/lib/listing-search-facets";
+import {
+	groupListingVideos,
+	hasListingVideos,
+	type TmdbVideo,
+} from "@/lib/listing-videos";
 import { movieNotYetAvailableCopy } from "@/lib/movie-availability-notice";
 import {
 	mapCastToArcCards,
 	mapCrewToArcCards,
 } from "@/lib/movie-cast-crew-arc";
-import {
-	buildMovieDetailSectionNavItems,
-	movieDetailCreditsCrawlNavItem,
-} from "@/lib/movie-detail-sections";
+import { buildMovieDetailSectionNavItems } from "@/lib/movie-detail-sections";
 import {
 	buildCrewRows,
-	crewRowsToCreditsCrawlLines,
 	extractPremiereRows,
 	festivalAndAwardKeywordNames,
 	mergeMoreLikeThis,
@@ -228,7 +243,8 @@ export default async function MoviePage({
 	const numericId = Number(id);
 	if (!Number.isFinite(numericId)) notFound();
 
-	const [res, profileResult, titleLogoUrl] = await Promise.all([
+	const [requestHeaders, res, profileResult, titleLogoUrl] = await Promise.all([
+		headers(),
 		fetchMovieDetailServer(id),
 		fetchMeProfile(),
 		fetchListingTitleLogoUrlServer("movie", id),
@@ -264,8 +280,6 @@ export default async function MoviePage({
 	}
 
 	const j = data.tmdbJson;
-	const directors =
-		j?.credits?.crew?.filter((c) => c.job === "Director").slice(0, 2) ?? [];
 	const arcCast = mapCastToArcCards(j?.credits?.cast);
 	const arcCrew = mapCrewToArcCards(j?.credits?.crew);
 	const fullCast = j?.credits?.cast ?? [];
@@ -273,12 +287,6 @@ export default async function MoviePage({
 		j?.credits?.crew as Parameters<typeof buildCrewRows>[0],
 		80,
 	);
-	/** The crawl can surface more departmental roles behind the marquee. */
-	const crewRowsForCrawl = creditsCrewRows;
-	const crewCrawlLines = crewRowsToCreditsCrawlLines(crewRowsForCrawl, {
-		maxNamesPerRole: 8,
-		maxRoles: 48,
-	});
 	const moreLikeThis = mergeMoreLikeThis(j?.recommendations, j?.similar);
 	const watchProviders = buildMovieWatchProvidersViewModel(
 		j?.["watch/providers"]?.results,
@@ -306,11 +314,9 @@ export default async function MoviePage({
 		watchlistCount: toFiniteNumber(data.community?.watchlistCount),
 	};
 
-	const heroKindBits = buildHeroKindBits(
-		"Movie",
-		(j?.genres ?? []).map((g) => g.name),
-	);
+	const facets = listingSearchFacets(j);
 	const heroMetaBits = compactHeroBits([
+		"Movie",
 		formatHeroDate(data.releaseDate) ??
 			(data.year != null ? String(data.year) : null),
 		formatHeroRuntime(data.runtime),
@@ -329,6 +335,33 @@ export default async function MoviePage({
 		status: data.status,
 	});
 
+	// TMDb sends more than the page's own type lists.
+	const factsJson = j as
+		| (ListingFactsJson & {
+				videos?: { results?: TmdbVideo[] };
+		  })
+		| null;
+	const { region: viewerRegion } = resolveViewerRegion(
+		catalogWatchRegion,
+		requestHeaders,
+	);
+	const watchAnswer = resolveWatchAnswer(
+		j?.["watch/providers"]?.results,
+		viewerRegion,
+	);
+	const videos = groupListingVideos(factsJson?.videos?.results);
+	const factLinks = listingExternalLinks(factsJson);
+	const factRows = movieFactRows({
+		title: data.title,
+		originalTitle: data.originalTitle,
+		region: viewerRegion,
+		json: factsJson,
+	});
+	const sceneNote = creditsSceneNote(listingKeywordNames(factsJson));
+	const isReleased =
+		data.releaseDate != null &&
+		new Date(data.releaseDate).getTime() <= Date.now();
+
 	const hasCast = arcCast.length > 0 || arcCrew.length > 0;
 	const heroArtwork =
 		(
@@ -342,8 +375,10 @@ export default async function MoviePage({
 			hasAwards: recognitionPresent,
 			hasPosters: heroArtwork.length > 1,
 			hasStills: (data.screenshots?.length ?? 0) > 0,
+			hasVideos: hasListingVideos(videos),
+			hasDetails:
+				factRows.length > 0 || factLinks.length > 0 || facets.genres.length > 0,
 		}),
-		...(crewCrawlLines.length ? [movieDetailCreditsCrawlNavItem()] : []),
 	];
 	const detailBasePath = `/movies/${data.tmdbId}`;
 	const backdropSlides = buildListingDetailBackdropSlides(
@@ -391,14 +426,40 @@ export default async function MoviePage({
 				<ListingDetailHeroSynopsis
 					title={data.title}
 					overview={data.overview}
+					posterUrl={data.poster_url}
+					kindLabel="Movie"
 				/>
 			}
-			kindBits={heroKindBits}
+			genres={
+				facets.genres.length > 0 ? (
+					<ListingGenreChips genres={facets.genres} listingKind="movie" />
+				) : null
+			}
 			metaBits={heroMetaBits}
 			ratings={
-				<ListingDetailScoreRow
-					scores={tmdbHeroScore(toNullableFiniteNumber(data.voteAverage))}
-				/>
+				<div className="flex w-full flex-col items-center gap-6">
+					<ListingDetailScoreRow
+						scores={tmdbHeroScore(toNullableFiniteNumber(data.voteAverage))}
+					/>
+					<ListingDetailAnswers
+						basePath={detailBasePath}
+						// The notice above the title already says when it comes out.
+						watch={isReleased ? watchAnswer : null}
+						notes={[
+							...(isReleased && data.runtime
+								? [
+										{
+											key: "finish",
+											content: (
+												<ListingFinishTime runtimeMinutes={data.runtime} />
+											),
+										},
+									]
+								: []),
+							...(sceneNote ? [{ key: "scene", content: sceneNote }] : []),
+						]}
+					/>
+				</div>
 			}
 			rating={
 				<MovieDetailCommunityRatingHero
@@ -416,37 +477,22 @@ export default async function MoviePage({
 					<ListingDetailCircleAsync listingKind="movie" id={id} />
 				</Suspense>
 			}
-			extras={
-				<>
-					<MovieDetailStudioMarks
-						marks={studioMarks}
-						nameFallback={studioName}
-						listingKind="movie"
+			notice={
+				notYetAvailable ? (
+					<ListingDetailAvailabilityPill
+						label={notYetAvailable.lead}
+						when={notYetAvailable.when}
 					/>
-					{notYetAvailable ? (
-						<p className="mt-4 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full bg-background px-4 py-2 text-sm leading-snug">
-							<span className="sr-only">
-								{notYetAvailable.lead}
-								{notYetAvailable.when ? ` ${notYetAvailable.when}` : ""}
-							</span>
-							<span aria-hidden className="text-muted-foreground">
-								{notYetAvailable.lead.replace(/\.$/, "")}
-							</span>
-							{notYetAvailable.when ? (
-								<>
-									<span aria-hidden className="text-muted-foreground">
-										·
-									</span>
-									<span aria-hidden className="font-medium text-foreground">
-										{notYetAvailable.when.replace(/\.$/, "")}
-									</span>
-								</>
-							) : null}
-						</p>
-					) : null}
-					<TodayPickDetailCue mediaKind="movie" tmdbId={data.tmdbId} />
-				</>
+				) : null
 			}
+			studios={
+				<MovieDetailStudioMarks
+					marks={studioMarks}
+					nameFallback={studioName}
+					listingKind="movie"
+				/>
+			}
+			extras={<TodayPickDetailCue mediaKind="movie" tmdbId={data.tmdbId} />}
 		/>
 	);
 
@@ -466,6 +512,7 @@ export default async function MoviePage({
 				sectionNavItems={sectionNavItems}
 				hero={hero}
 				backdropSlides={backdropSlides}
+				posterUrl={data.poster_url}
 				watchProviders={watchProviders}
 				theatricalOnly={theatricalOnly}
 				catalogWatchRegion={catalogWatchRegion}
@@ -475,18 +522,20 @@ export default async function MoviePage({
 							tmdbId={data.tmdbId}
 							title={data.title}
 							year={data.year}
-							directors={directors}
 							arcCast={arcCast}
 							arcCrew={arcCrew}
 							fullCast={fullCast}
 							creditsCrewRows={creditsCrewRows}
-							crewCrawlLines={crewCrawlLines}
 							imdbId={data.imdbId}
 							festivalKeywords={festivalKeywords}
 							premiereRows={premiereRows}
 							screenshots={data.screenshots ?? []}
 							posters={heroArtwork}
 							moreLikeThis={moreLikeThis}
+							videos={videos}
+							factRows={factRows}
+							factLinks={factLinks}
+							facets={facets}
 						/>
 					</Suspense>
 				}

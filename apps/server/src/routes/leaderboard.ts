@@ -45,6 +45,7 @@ export const leaderboardRoute = new Elysia({
 				viewerId: user?.id ?? null,
 				page,
 				limit,
+				withPosters: true,
 			});
 		},
 		{ query: periodQuery },
@@ -63,6 +64,7 @@ export const leaderboardRoute = new Elysia({
 				viewerId: user?.id ?? null,
 				page,
 				limit,
+				withPosters: true,
 			});
 		},
 		{ query: periodQuery },
@@ -81,6 +83,7 @@ export const leaderboardRoute = new Elysia({
 				viewerId: user?.id ?? null,
 				page,
 				limit,
+				withPosters: true,
 			});
 		},
 		{ query: periodQuery },

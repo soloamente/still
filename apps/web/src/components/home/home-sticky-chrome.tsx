@@ -13,30 +13,37 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@still/ui/components/tooltip";
-import IconClockRotateClockwise from "@still/ui/icons/clock-rotate-clockwise";
-import IconListPlay from "@still/ui/icons/list-play";
-import IconPlaylistOutline from "@still/ui/icons/playlist-outline";
-import IconQuotes from "@still/ui/icons/quotes";
-import IconQuotesFilled from "@still/ui/icons/quotes-filled";
 import IconTicket from "@still/ui/icons/ticket";
 import IconTicketFilled from "@still/ui/icons/ticket-filled";
 import { cn } from "@still/ui/lib/utils";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, type Transition, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import {
+	type ComponentPropsWithoutRef,
+	useCallback,
+	useEffect,
+	useState,
+} from "react";
 import {
 	AppUserAccountMenuBody,
 	accountMenuContentClassName,
 } from "@/components/app/app-user-account-menu";
+import { HeaderSavedButton } from "@/components/app/header-saved-button";
 import { NavUserAvatar } from "@/components/app/nav-user-avatar";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useHomeBrowseSurfaceOptional } from "@/components/home/home-browse-surface-context";
 import { HomeNotificationsMenu } from "@/components/home/home-notifications-menu";
 import { HomeStickySearch } from "@/components/home/home-sticky-search";
+import { IconDepthHover } from "@/components/home/icon-depth-hover";
+import { SpinningGlobeIcon } from "@/components/home/spinning-globe-icon";
 import { InviteEarnHeaderButton } from "@/components/referrals/invite-earn-header-button";
 
-import { isGamesRoute } from "@/lib/games-nav";
+import {
+	isGamesRoute,
+	isMoviesDetailRoute,
+	isMusicRoute,
+} from "@/lib/games-nav";
 import {
 	type HomeBrowseSurface,
 	homeStickyBrowseActive,
@@ -48,6 +55,8 @@ import {
 	mergePersistFromHomeUrl,
 	readHomeLobbyPersisted,
 } from "@/lib/home-lobby-persist";
+import { lobbyReturnNavigateOptions } from "@/lib/listing-hero-transition";
+import { warmLobbyForReturn } from "@/lib/warm-lobby-return";
 
 /** Header shortcut + menu icons — `size-5` (20px); Button `size="icon"` otherwise forces `size-4`. */
 const HOME_STICKY_HEADER_ICON_CLASS = "size-5 shrink-0";
@@ -90,22 +99,19 @@ export function HomeStickyChrome({
 	const activeBrowse = browseSurfaceCtx?.activeBrowse ?? urlBrowse;
 	/** Diary shortcut uses a filled ticket while the patron is on `/diary` (matches lobby iconography). */
 	const isDiaryRoute = pathname === "/diary" || pathname.startsWith("/diary/");
-	/** Watchlist shortcut — keeps **clock** iconography; chip + `href` match diary (`layoutId`). */
-	const savedSection = searchParams.get("section");
-	const isWatchlistRoute =
-		pathname === "/watchlist" ||
-		pathname.startsWith("/watchlist/") ||
-		(pathname === "/saved" &&
-			(savedSection === null || savedSection === "watchlist"));
 	/** Lists shortcut — filled on `/lists`, outline elsewhere (same pattern as diary ticket). */
-	const isListsRoute = pathname === "/lists" || pathname.startsWith("/lists/");
-	/** Saved quotes shortcut — filled on `/quotes`, outline elsewhere. */
-	const isQuotesRoute =
-		pathname === "/quotes" ||
-		pathname.startsWith("/quotes/") ||
-		(pathname === "/saved" && savedSection === "quotes");
 	/** `?browse=` only applies on `/home` — on `/diary` we must not treat missing params as “Movies active” or the sliding pill stays left. */
 	const isHomeLobby = pathname === "/home" || pathname.startsWith("/home/");
+	/** Games is its own route, so the pill follows the path instead of `?browse=`. */
+	const gamesActive = isGamesRoute(pathname ?? "");
+	const musicActive = isMusicRoute(pathname ?? "");
+	/** Movies: the `/home` film/series lobby, or a film or series detail page. */
+	const moviesActive =
+		(isHomeLobby && homeStickyBrowseActive(activeBrowse) === "movies") ||
+		isMoviesDetailRoute(pathname ?? "");
+	/** Community left the category pill — it lives behind the globe shortcut. */
+	const communityActive =
+		isHomeLobby && homeStickyBrowseActive(activeBrowse) === "community";
 	const [isScrolled, setIsScrolled] = useState(false);
 	const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 	const reduceMotion = useReducedMotion();
@@ -126,7 +132,7 @@ export function HomeStickyChrome({
 				: "text-muted-foreground [@media(hover:hover)]:hover:text-foreground/90",
 		);
 
-	/** Watchlist, lists, and diary icon links share one interaction shell (pill, hover, focus). */
+	/** Lists and diary icon links share one interaction shell (pill, hover, focus). */
 	const stickyLobbyShortcutLinkClass = cn(
 		"relative flex h-11 w-11 items-center justify-center rounded-full text-foreground outline-none transition-colors duration-200 ease-out",
 		"[@media(hover:hover)]:hover:bg-muted/35",
@@ -152,10 +158,29 @@ export function HomeStickyChrome({
 				currentParams: new URLSearchParams(searchParams.toString()),
 				persisted: readHomeLobbyPersisted() ?? emptyHomeLobbyPersisted(),
 			});
-			router.push(href);
+			router.push(href, lobbyReturnNavigateOptions());
 		},
 		[isHomeLobby, router, searchParams],
 	);
+
+	/**
+	 * Off the lobby (detail, diary…), warm the full lobby the pill returns to,
+	 * so it commits with its tiles and the poster morph can play back into it.
+	 */
+	const warmMoviesReturn = useCallback(() => {
+		if (isHomeLobby) return;
+		warmLobbyForReturn(
+			router,
+			buildBrowseSurfaceNavigateHref("movies", {
+				isHomeLobby: false,
+				currentParams: new URLSearchParams(searchParams.toString()),
+			}),
+		);
+	}, [isHomeLobby, router, searchParams]);
+	const warmGamesReturn = useCallback(() => {
+		if (pathname === "/games") return;
+		warmLobbyForReturn(router, "/games");
+	}, [pathname, router]);
 
 	const onBrowseSurfaceSelect = useCallback(
 		(next: HomeBrowseSurface) => {
@@ -180,12 +205,14 @@ export function HomeStickyChrome({
 		<header
 			// Held still (own view-transition group) during the poster → hero morph — see `index.css`.
 			data-app-sticky-chrome=""
+			data-scrolled={isScrolled ? "" : undefined}
 			className={cn(
 				/*
 				 * Side tracks: `minmax(max-content,1fr)` keeps browse + shortcuts visible.
 				 * Center: `minmax(0,36rem)` — search shrinks first when horizontal space is tight.
 				 */
-				"sticky top-0 z-20 grid w-full grid-cols-1 items-center gap-3 bg-background pt-[15px] pb-2.5 sm:grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] sm:gap-4",
+				// Runs past the page gutter to both edges, so the background and the fade under it do too.
+				"sticky top-0 z-20 -mx-(--shell-gutter,15px) grid grid-cols-1 items-center gap-3 bg-background px-(--shell-gutter,15px) pt-[15px] pb-2.5 sm:grid-cols-[minmax(max-content,1fr)_minmax(0,36rem)_minmax(max-content,1fr)] sm:gap-4",
 				// Full-opacity canvas at the seam, then a long multi-stop fade so the poster row
 				// eases in instead of meeting a razor line (same token as `bg-background`).
 				"after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-[clamp(7rem,42svh,18rem)] after:bg-[linear-gradient(180deg,var(--background)_0%,color-mix(in_oklab,var(--background)_92%,transparent)_14%,color-mix(in_oklab,var(--background)_68%,transparent)_38%,color-mix(in_oklab,var(--background)_32%,transparent)_68%,transparent_100%)] after:opacity-0 after:transition-opacity after:duration-300 after:ease-out after:content-[''] motion-reduce:after:transition-none",
@@ -196,32 +223,32 @@ export function HomeStickyChrome({
 			<div className="flex min-w-0 flex-wrap justify-center sm:justify-start">
 				<p id="home-sticky-browse-desc" className="sr-only">
 					Movies opens the film and series catalogue. Games opens the games
-					catalogue. Community is lists, reviews, and activity.
+					catalogue, in beta. Music opens albums, songs and artists, in beta.
 				</p>
 				<div
-					className="relative flex w-fit max-w-full shrink-0 overflow-hidden rounded-full bg-background p-1"
+					// No overflow clip: the BETA tags sit over the track's top edge.
+					className="relative flex w-fit max-w-full shrink-0 rounded-full p-1"
 					role="toolbar"
 					aria-label="Lobby source"
 					aria-describedby="home-sticky-browse-desc"
 				>
 					<button
 						type="button"
-						aria-pressed={
-							isHomeLobby && homeStickyBrowseActive(activeBrowse) === "movies"
-						}
+						aria-pressed={moviesActive}
 						aria-label="Movies — TMDb film catalogue"
-						title="Catalogue from TMDb — films"
-						onClick={() => {
-							if (activeBrowse === "community") {
-								onBrowseSurfaceSelect("movies");
-							}
+						onClick={() => onBrowseSurfaceSelect("movies")}
+						onPointerEnter={() => {
+							prefetchBrowseSurface?.("movies");
+							warmMoviesReturn();
 						}}
-						className={browseChip(
-							isHomeLobby && homeStickyBrowseActive(activeBrowse) === "movies",
-						)}
+						onFocus={() => {
+							prefetchBrowseSurface?.("movies");
+							warmMoviesReturn();
+						}}
+						onPointerDown={warmMoviesReturn}
+						className={browseChip(moviesActive)}
 					>
-						{isHomeLobby &&
-						homeStickyBrowseActive(activeBrowse) === "movies" ? (
+						{moviesActive ? (
 							<motion.span
 								layoutId="home-sticky-browse-pill"
 								className="absolute inset-0 z-0 rounded-full bg-card"
@@ -232,12 +259,24 @@ export function HomeStickyChrome({
 					</button>
 					<Link
 						href="/games"
-						aria-pressed={isGamesRoute(pathname)}
-						aria-label="Games — IGDB catalogue"
-						title="Browse games"
-						className={browseChip(isGamesRoute(pathname))}
+						aria-current={gamesActive ? "page" : undefined}
+						aria-label="Games — game catalogue"
+						onPointerEnter={warmGamesReturn}
+						onFocus={warmGamesReturn}
+						onPointerDown={warmGamesReturn}
+						onClick={(event) => {
+							// From a game card: skip Next's scroll reset so the card can
+							// morph back into its tile (`beginListingHeroReturn`).
+							if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+							if (event.shiftKey || event.altKey) return;
+							const options = lobbyReturnNavigateOptions();
+							if (!options) return;
+							event.preventDefault();
+							router.push("/games", options);
+						}}
+						className={cn(browseChip(gamesActive), "no-underline")}
 					>
-						{isGamesRoute(pathname) ? (
+						{gamesActive ? (
 							<motion.span
 								layoutId="home-sticky-browse-pill"
 								className="absolute inset-0 z-0 rounded-full bg-card"
@@ -245,34 +284,35 @@ export function HomeStickyChrome({
 							/>
 						) : null}
 						<span className="relative z-10">Games</span>
+						<BrowseChipTag>Beta</BrowseChipTag>
 					</Link>
-					<button
-						type="button"
-						aria-pressed={
-							isHomeLobby &&
-							homeStickyBrowseActive(activeBrowse) === "community"
-						}
-						aria-label="Community — lists, reviews, and more from other people"
-						title="Things other people made — lists, reviews, and more (in development)"
-						onClick={() => onBrowseSurfaceSelect("community")}
-						onPointerEnter={() => prefetchBrowseSurface?.("community")}
-						onFocus={() => prefetchBrowseSurface?.("community")}
-						className={browseChip(
-							isHomeLobby &&
-								homeStickyBrowseActive(activeBrowse) === "community",
-						)}
+					<Link
+						href="/music"
+						aria-current={musicActive ? "page" : undefined}
+						aria-label="Music — albums, songs and artists"
+						className={cn(browseChip(musicActive), "no-underline")}
 					>
-						{isHomeLobby &&
-						homeStickyBrowseActive(activeBrowse) === "community" ? (
+						{musicActive ? (
 							<motion.span
 								layoutId="home-sticky-browse-pill"
 								className="absolute inset-0 z-0 rounded-full bg-card"
 								transition={browsePillTransition}
 							/>
 						) : null}
-						<span className="relative z-10">Community</span>
-					</button>
+						<span className="relative z-10">Music</span>
+						<BrowseChipTag>Beta</BrowseChipTag>
+					</Link>
 				</div>
+				{/* Header shortcuts hide below `md` — keep Community one tap away. */}
+				<CommunityGlobeButton
+					active={communityActive}
+					iconClassName={HOME_STICKY_HEADER_ICON_CLASS}
+					linkClassName={cn(stickyLobbyShortcutLinkClass, "ml-1 md:hidden")}
+					pillTransition={browsePillTransition}
+					layoutId="home-sticky-community-mobile-pill"
+					onSelect={() => onBrowseSurfaceSelect("community")}
+					onWarm={() => prefetchBrowseSurface?.("community")}
+				/>
 			</div>
 
 			{/* Middle — fills the shrinkable grid track (up to 36rem). */}
@@ -283,79 +323,14 @@ export function HomeStickyChrome({
 			{/* Right — shortcuts; shared layoutId pill (no liquid-gooey). */}
 			<div className="hidden min-w-0 shrink-0 justify-center sm:justify-end md:flex">
 				{/* Icon-only header shortcuts should reveal instantly on hover. */}
-				<TooltipProvider delay={0} closeDelay={80}>
+				<TooltipProvider>
 					<div className="flex shrink-0 items-center gap-1">
 						<div className="relative flex shrink-0 gap-1 overflow-hidden rounded-full p-0">
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<Link
-											href="/saved?section=watchlist"
-											className={stickyLobbyShortcutLinkClass}
-											aria-label="Your watchlist"
-											aria-current={isWatchlistRoute ? "page" : undefined}
-											title="Titles you have marked to watch"
-										>
-											{isWatchlistRoute ? (
-												<motion.span
-													layoutId="home-sticky-shortcut-pill"
-													className="absolute inset-0 z-0 rounded-full bg-card"
-													transition={browsePillTransition}
-												/>
-											) : null}
-											<span className="relative z-10">
-												<IconClockRotateClockwise
-													className={HOME_STICKY_HEADER_ICON_CLASS}
-												/>
-											</span>
-										</Link>
-									}
-								/>
-								<TooltipContent
-									sideOffset={2}
-									className={HOME_STICKY_SHORTCUT_TOOLTIP_CLASS}
-								>
-									Watchlist
-								</TooltipContent>
-							</Tooltip>
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<Link
-											href="/lists"
-											className={stickyLobbyShortcutLinkClass}
-											aria-label="Your lists"
-											aria-current={isListsRoute ? "page" : undefined}
-											title="Lists you have created"
-										>
-											{isListsRoute ? (
-												<motion.span
-													layoutId="home-sticky-shortcut-pill"
-													className="absolute inset-0 z-0 rounded-full bg-card"
-													transition={browsePillTransition}
-												/>
-											) : null}
-											<span className="relative z-10">
-												{isListsRoute ? (
-													<IconListPlay
-														className={HOME_STICKY_HEADER_ICON_CLASS}
-													/>
-												) : (
-													<IconPlaylistOutline
-														className={HOME_STICKY_HEADER_ICON_CLASS}
-													/>
-												)}
-											</span>
-										</Link>
-									}
-								/>
-								<TooltipContent
-									sideOffset={2}
-									className={HOME_STICKY_SHORTCUT_TOOLTIP_CLASS}
-								>
-									Lists
-								</TooltipContent>
-							</Tooltip>
+							<HeaderSavedButton
+								iconClassName={HOME_STICKY_HEADER_ICON_CLASS}
+								tooltipClassName={HOME_STICKY_SHORTCUT_TOOLTIP_CLASS}
+								pillTransition={browsePillTransition}
+							/>
 							<Tooltip>
 								<TooltipTrigger
 									render={
@@ -364,7 +339,6 @@ export function HomeStickyChrome({
 											className={stickyLobbyShortcutLinkClass}
 											aria-label="Your diary"
 											aria-current={isDiaryRoute ? "page" : undefined}
-											title="Your logged screenings"
 										>
 											{isDiaryRoute ? (
 												<motion.span
@@ -373,16 +347,18 @@ export function HomeStickyChrome({
 													transition={browsePillTransition}
 												/>
 											) : null}
-											<span className="relative z-10">
-												{isDiaryRoute ? (
-													<IconTicketFilled
-														className={HOME_STICKY_HEADER_ICON_CLASS}
-													/>
-												) : (
-													<IconTicket
-														className={HOME_STICKY_HEADER_ICON_CLASS}
-													/>
-												)}
+											<span className="relative z-10 flex items-center justify-center">
+												<IconDepthHover motion="tumble">
+													{isDiaryRoute ? (
+														<IconTicketFilled
+															className={HOME_STICKY_HEADER_ICON_CLASS}
+														/>
+													) : (
+														<IconTicket
+															className={HOME_STICKY_HEADER_ICON_CLASS}
+														/>
+													)}
+												</IconDepthHover>
 											</span>
 										</Link>
 									}
@@ -397,39 +373,22 @@ export function HomeStickyChrome({
 							<Tooltip>
 								<TooltipTrigger
 									render={
-										<Link
-											href="/saved?section=quotes"
-											className={stickyLobbyShortcutLinkClass}
-											aria-label="Your saved quotes"
-											aria-current={isQuotesRoute ? "page" : undefined}
-											title="Lines you have saved"
-										>
-											{isQuotesRoute ? (
-												<motion.span
-													layoutId="home-sticky-shortcut-pill"
-													className="absolute inset-0 z-0 rounded-full bg-card"
-													transition={browsePillTransition}
-												/>
-											) : null}
-											<span className="relative z-10">
-												{isQuotesRoute ? (
-													<IconQuotesFilled
-														className={HOME_STICKY_HEADER_ICON_CLASS}
-													/>
-												) : (
-													<IconQuotes
-														className={HOME_STICKY_HEADER_ICON_CLASS}
-													/>
-												)}
-											</span>
-										</Link>
+										<CommunityGlobeButton
+											active={communityActive}
+											iconClassName={HOME_STICKY_HEADER_ICON_CLASS}
+											linkClassName={stickyLobbyShortcutLinkClass}
+											pillTransition={browsePillTransition}
+											layoutId="home-sticky-shortcut-pill"
+											onSelect={() => onBrowseSurfaceSelect("community")}
+											onWarm={() => prefetchBrowseSurface?.("community")}
+										/>
 									}
 								/>
 								<TooltipContent
 									sideOffset={2}
 									className={HOME_STICKY_SHORTCUT_TOOLTIP_CLASS}
 								>
-									Quotes
+									Community
 								</TooltipContent>
 							</Tooltip>
 						</div>
@@ -504,5 +463,68 @@ export function HomeStickyChrome({
 				</TooltipProvider>
 			</div>
 		</header>
+	);
+}
+
+/** Small caps tag over a browse chip's top-right corner (Games, Music BETA). */
+function BrowseChipTag({ children }: { children: string }) {
+	return (
+		<span
+			aria-hidden
+			className="pointer-events-none absolute -top-1.5 -right-1.5 z-20 rounded-full bg-foreground px-1 py-[3px] font-semibold text-[0.5rem] text-background uppercase leading-none tracking-wide"
+		>
+			{children}
+		</span>
+	);
+}
+
+/** Community shortcut — lists, reviews, ranks and activity from other people. */
+function CommunityGlobeButton({
+	active,
+	iconClassName,
+	linkClassName,
+	pillTransition,
+	layoutId,
+	onSelect,
+	onWarm,
+	...triggerProps
+}: {
+	active: boolean;
+	iconClassName: string;
+	linkClassName: string;
+	pillTransition: Transition;
+	layoutId: string;
+	onSelect: () => void;
+	onWarm: () => void;
+} & Omit<ComponentPropsWithoutRef<"button">, "onSelect">) {
+	return (
+		<button
+			type="button"
+			{...triggerProps}
+			aria-label="Community — lists, reviews, and ranks from other people"
+			aria-pressed={active}
+			className={linkClassName}
+			onClick={(event) => {
+				triggerProps.onClick?.(event);
+				onSelect();
+			}}
+			onPointerEnter={(event) => {
+				triggerProps.onPointerEnter?.(event);
+				onWarm();
+			}}
+			onFocus={(event) => {
+				triggerProps.onFocus?.(event);
+				onWarm();
+			}}
+		>
+			{active ? (
+				<motion.span
+					layoutId={layoutId}
+					className="absolute inset-0 z-0 rounded-full bg-card"
+					transition={pillTransition}
+				/>
+			) : null}
+			<SpinningGlobeIcon className={cn("relative z-10", iconClassName)} />
+		</button>
 	);
 }

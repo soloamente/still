@@ -29,23 +29,25 @@ export const HOME_TASTE_HERO_SCRIM_CARD_FADE_CLASSNAME =
 /** Filters sit on the media bleed — solid card floor + stack above trailer/scrim. */
 export const HOME_TASTE_HERO_FILTER_ROW_STACK_CLASSNAME =
 	"relative z-10 bg-card";
-/** Mobile bleed — hero `px-3` + catalogue `p-4` (parity with media `-left-4 -right-4`). */
+/** Mobile bleed — catalogue `p-4` + hero `px-4` ⇒ pull rail 2rem past each inset (`100% + 4rem`). */
 export const HOME_TASTE_HERO_POSTER_RAIL_MOBILE_BLEED_CLASSNAME =
-	"max-sm:w-[calc(100%+3.5rem)] max-sm:max-w-none max-sm:-mx-[calc(0.75rem+1rem)]";
+	"max-sm:w-[calc(100%+4rem)] max-sm:max-w-none max-sm:-mx-8";
 /**
  * Poster rail — mobile full catalogue width; desktop flush right with capped width.
  * `shrink-0` + `isolate` keep the horizontal row from collapsing under the copy stack.
  */
 export const HOME_TASTE_HERO_POSTER_RAIL_EDGE_FADE_WIDTH_PX = 96;
 export const HOME_TASTE_HERO_POSTER_RAIL_CLIP_CLASSNAME =
-	"relative z-10 min-w-0 shrink-0 isolate overflow-hidden [mask-image:linear-gradient(to_right,transparent_0%,black_2rem)] sm:-mr-10 sm:ml-auto sm:w-full sm:max-w-[24rem] sm:[mask-image:linear-gradient(to_right,transparent_0%,black_4.5rem)] lg:max-w-[25.5rem] min-[2000px]:max-w-[27rem] min-[2000px]:[mask-image:linear-gradient(to_right,transparent_0%,black_5rem)]";
+	// No negative right margin — `sm:-mr-10` used to bleed the rail past the band’s
+	// `px-8` inset so the viewport edge looked unpadded next to the catalogue card.
+	"relative z-10 min-w-0 shrink-0 isolate overflow-hidden [mask-image:linear-gradient(to_right,transparent_0%,black_2rem)] sm:ml-auto sm:w-full sm:max-w-[24rem] sm:[mask-image:linear-gradient(to_right,transparent_0%,black_4.5rem)] lg:max-w-[25.5rem] min-[2000px]:max-w-[27rem] min-[2000px]:[mask-image:linear-gradient(to_right,transparent_0%,black_5rem)]";
 /**
  * RTL rail — first child sits on the physical right. Inset only that tile from the
  * edge (`mr`), keep the scrollport flush (`pr-0`) so the container does not shift in.
  * `items-end` + explicit tile widths — never stretch posters into a vertical pile.
  */
 export const HOME_TASTE_HERO_POSTER_RAIL_SCROLL_CLASSNAME =
-	"dir-rtl flex-nowrap items-end gap-1.5 py-1 pl-2 pr-0 max-sm:pl-3 sm:gap-3 sm:py-2 sm:pl-3 [&>*]:dir-ltr [&>*:first-child]:mr-2 max-sm:[&>*:first-child]:mr-3 sm:[&>*:first-child]:mr-3";
+	"dir-rtl flex-nowrap items-end gap-1.5 py-1 pl-2 pr-0 max-sm:pl-3 sm:gap-3 sm:py-2 sm:pl-3 [&>*]:dir-ltr [&>*:first-child]:mr-2 max-sm:[&>*:first-child]:mr-3 sm:[&>*:first-child]:mr-0";
 /** Taste-hero poster tile widths — compact on mobile so the rail stays one line. */
 export const HOME_TASTE_HERO_POSTER_TILE_ACTIVE_CLASSNAME = "w-12 sm:w-32";
 export const HOME_TASTE_HERO_POSTER_TILE_IDLE_CLASSNAME = "w-11 sm:w-28";

@@ -3,7 +3,6 @@
 import { Button } from "@still/ui/components/button";
 import { Input } from "@still/ui/components/input";
 import { Label } from "@still/ui/components/label";
-import { stillToast } from "@still/ui/components/still-toast";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -18,7 +17,6 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
 import { create } from "zustand";
 import { LogAdvancedRating } from "@/components/log/log-advanced-rating";
 import { LogRatingHeroSlider } from "@/components/log/log-rating-hero-slider";
@@ -31,6 +29,7 @@ import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
+import { LogPlayingRow } from "@/components/music/log-playing";
 import { useReviewComposer } from "@/components/review/review-composer";
 import {
 	type ContentVisibility,
@@ -38,6 +37,7 @@ import {
 } from "@/components/review/visibility-select";
 import { ModalSheetScrollScrims } from "@/components/ui/modal-sheet-scroll-scrims";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
+import { playPageWave } from "@/components/ui/sense-distortion-wave";
 import {
 	getAppMobileVaulServerSnapshot,
 	getAppMobileVaulSnapshot,
@@ -52,7 +52,10 @@ import {
 	useDetailActionMotion,
 } from "@/lib/detail-action-motion";
 import type { HomeVenue } from "@/lib/home-venue";
-import type { LogCategoryRatings } from "@/lib/log-category-ratings";
+import {
+	categoryRatingsPatch,
+	type LogCategoryRatings,
+} from "@/lib/log-category-ratings";
 import {
 	clampLogRatingDisplay,
 	logRatingToDisplay,
@@ -74,10 +77,16 @@ import {
 } from "@/lib/still-api-fetch";
 import { dispatchTasteTitleConsumed } from "@/lib/taste-title-consumed-events";
 import { tmdbSetupHint } from "@/lib/tmdb-config";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { dispatchTodayWeekRefresh } from "@/lib/today-week-pulse";
 import { countTvLogsInScope } from "@/lib/tv-log-scope-prior";
 import type { TvLogScope } from "@/lib/tv-watch-types";
+import { useLatestFormRun } from "@/lib/use-latest-form-run";
 import { useLockDrawerScroll } from "@/lib/use-lock-drawer-scroll";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
@@ -148,6 +157,8 @@ export type QuickLogArgs = {
 	watchedAt?: string;
 	/** Stored API rating (tenths or legacy 1–10). */
 	rating?: number | null;
+	/** Saved Advanced rating scores (stored tenths): prefills the parts when editing. */
+	categoryRatings?: LogCategoryRatings | null;
 	note?: string | null;
 	liked?: boolean;
 	rewatch?: boolean;
@@ -311,6 +322,7 @@ export function QuickLogRoot() {
 	const [seasonNumber, setSeasonNumber] = useState<number | null>(null);
 	const [episodeNumber, setEpisodeNumber] = useState<number | null>(null);
 	const [saving, setSaving] = useState(false);
+	// The step that shows a saved log, held until the Sweep's band has crossed the page.
 	const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
 	const [removing, setRemoving] = useState(false);
 	const [visibility, setVisibility] = useState<ContentVisibility>(
@@ -521,6 +533,7 @@ export function QuickLogRoot() {
 				setRatingDisplay(DEFAULT_RATING);
 				setIncludeRating(false);
 			}
+			setCategoryRatings(args.categoryRatings ?? {});
 			setNote(args.note ?? "");
 			setLiked(Boolean(args.liked));
 			setRewatch(Boolean(args.rewatch));
@@ -740,8 +753,32 @@ export function QuickLogRoot() {
 		return () => window.clearTimeout(timeout);
 	}, [isOpen, args?.aboveAppModal]);
 
-	async function persist(options: { skipDetails: boolean }) {
-		if (!canSubmit || (movieId == null && tvId == null) || !args) return;
+	/**
+	 * Saves the log. Resolves to the step that shows the result (celebration or close) so the
+	 * Sweep button can run it behind its band; resolves to `null` when nothing was saved.
+	 */
+	/** New logs: a wave crosses the whole page from the pressed button while the panel swaps to the celebration. */
+	function finishWithWave(finish: (() => void) | null, source: Element | null) {
+		if (!finish) return;
+		if (!isEditMode) playPageWave(source);
+		finish();
+	}
+
+	const latestPersist = useLatestFormRun(isOpen ? args : null, persist);
+
+	/** Retry from a failed save: the open form as it stands, or the one that was closed. */
+	function retryPersist(options: { skipDetails: boolean }) {
+		return async () => {
+			const current = args && latestPersist(args);
+			const finish = await (current ?? persist)(options);
+			if (current) finishWithWave(finish, null);
+		};
+	}
+
+	async function persist(options: {
+		skipDetails: boolean;
+	}): Promise<(() => void) | null> {
+		if (!canSubmit || (movieId == null && tvId == null) || !args) return null;
 		setSaving(true);
 		// Until the slider moves, the number is the live average — don't store it as their score.
 		const followingAverage =
@@ -753,10 +790,9 @@ export function QuickLogRoot() {
 				: includeRating
 					? logRatingToStored(ratingDisplay)
 					: null;
-		const categoryPatch =
-			!options.skipDetails && Object.keys(categoryRatings).length > 0
-				? categoryRatings
-				: null;
+		const categoryPatch = options.skipDetails
+			? null
+			: categoryRatingsPatch(args.categoryRatings ?? {}, categoryRatings);
 
 		try {
 			if (args.logId) {
@@ -775,23 +811,23 @@ export function QuickLogRoot() {
 				});
 				if (!result.ok || !result.data) {
 					console.error("[quick-log] patch failed", result.error);
-					toast.error("Couldn't update this log");
-					return;
+					toast.failed("Couldn't update this log", retryPersist(options));
+					return null;
 				}
-				stillToast.updated(
-					movieTitle.trim() ? `Updated “${movieTitle}”` : "Diary log updated",
-				);
+				toast.success("Diary updated", {
+					art: { title: movieTitle, posterUrl },
+					score: logRatingToDisplay(storedRating),
+				});
 				// Watched date or rating may have moved in/out of this week.
 				dispatchTodayWeekRefresh();
 				args.onSuccess?.();
 				if (shouldRefreshRouteAfterMutation(pathname)) {
 					router.refresh();
 				}
-				handleClose();
-				return;
+				return handleClose;
 			}
 
-			if (tvId == null && movieId == null) return;
+			if (tvId == null && movieId == null) return null;
 
 			const omitRewatchFavorite =
 				!args.logId && rewatch && titleAlreadyFavorited;
@@ -818,12 +854,12 @@ export function QuickLogRoot() {
 			} else if (movieId != null) {
 				result = await postLog({ movieId, ...logPayload });
 			} else {
-				return;
+				return null;
 			}
 			if (!result.ok || !result.data) {
 				console.error("[quick-log] post failed", result.error);
-				toast.error("Couldn't save this log");
-				return;
+				toast.failed("Couldn't save this log", retryPersist(options));
+				return null;
 			}
 			const created = result.data as { id?: string };
 			const createdId = typeof created?.id === "string" ? created.id : null;
@@ -837,12 +873,21 @@ export function QuickLogRoot() {
 						"[quick-log] category ratings failed",
 						categoryResult.error,
 					);
-					toast.error("Logged, but your category ratings didn't save");
+					toast.failed(
+						"Logged, but your category ratings didn't save",
+						async () => {
+							const retried = await patchLog(createdId, {
+								categoryRatings: categoryPatch,
+							});
+							if (!retried.ok) throw new Error("Category ratings failed");
+						},
+					);
 				}
 			}
-			stillToast.logged(
-				movieTitle.trim() ? `Logged “${movieTitle}”` : "Saved to diary",
-			);
+			toast.success("Added to your diary", {
+				art: { title: movieTitle, posterUrl },
+				score: logRatingToDisplay(storedRating),
+			});
 			if (movieId != null) {
 				dispatchTasteTitleConsumed({ tmdbId: movieId, via: "diary" });
 			}
@@ -854,7 +899,7 @@ export function QuickLogRoot() {
 			if (shouldRefreshRouteAfterMutation(pathname)) {
 				router.refresh();
 			}
-			setCelebration({
+			const nextCelebration = {
 				logId: createdId ?? "",
 				title: movieTitle,
 				movieId,
@@ -862,12 +907,15 @@ export function QuickLogRoot() {
 				averageRating,
 				ratingStored: storedRating,
 				categoriesRated: categoryPatch != null,
-			});
+			};
+			return () => setCelebration(nextCelebration);
 		} catch (err) {
 			console.error(err);
-			toast.error(
-				args?.logId ? "Couldn't update this log" : "Couldn't save this log",
+			toast.failed(
+				args.logId ? "Couldn't update this log" : "Couldn't save this log",
+				retryPersist(options),
 			);
+			return null;
 		} finally {
 			setSaving(false);
 		}
@@ -881,11 +929,14 @@ export function QuickLogRoot() {
 			const result = await deleteLog(logId);
 			if (!result.ok) {
 				console.error("[quick-log] delete failed", result.error);
-				toast.error("Couldn't remove from watched");
+				toast.failed("Couldn't remove from watched", () =>
+					confirmRemoveFromWatched(),
+				);
 				return;
 			}
-			const label = movieTitle.trim() || "This title";
-			stillToast.updated(`Removed “${label}” from watched`);
+			toast.success("Removed from watched", {
+				art: { title: movieTitle, posterUrl },
+			});
 			setRemoveConfirmOpen(false);
 			dispatchTodayWeekRefresh();
 			args.onSuccess?.();
@@ -898,10 +949,13 @@ export function QuickLogRoot() {
 			) {
 				router.refresh();
 			}
-			handleClose();
+			// A retry can land after this sheet has closed or moved to another title.
+			if (latestPersist(args)) handleClose();
 		} catch (err) {
 			console.error("[quick-log] delete failed", err);
-			toast.error("Couldn't remove from watched");
+			toast.failed("Couldn't remove from watched", () =>
+				confirmRemoveFromWatched(),
+			);
 		} finally {
 			setRemoving(false);
 		}
@@ -934,6 +988,7 @@ export function QuickLogRoot() {
 		<>
 			{needsCatalogPick ? (
 				<div className="mb-6 space-y-2">
+					<LogPlayingRow className="mb-4 bg-background" onOpen={handleClose} />
 					<Label htmlFor="quick-log-search" className={SHEET_FIELD_LABEL_CLASS}>
 						Pick a film
 					</Label>
@@ -995,12 +1050,13 @@ export function QuickLogRoot() {
 												<div className="relative aspect-2/3 h-11 shrink-0 overflow-hidden rounded-lg bg-muted/30">
 													{m.poster_url ? (
 														<Image
-															src={m.poster_url}
+															src={tmdbCorsSrc(m.poster_url)}
 															alt=""
 															fill
 															sizes="44px"
 															className="object-cover"
 															unoptimized={isTmdbCdnUrl(m.poster_url)}
+															crossOrigin={tmdbCrossOrigin(m.poster_url)}
 														/>
 													) : null}
 												</div>
@@ -1048,6 +1104,7 @@ export function QuickLogRoot() {
 
 			<div className="mb-3 rounded-[1.75rem] bg-background p-3">
 				<LogRatingHeroSlider
+					sweepAtEnds
 					value={clampLogRatingDisplay(ratingDisplay)}
 					onChange={(next) => {
 						setRatingDisplay(next);
@@ -1078,7 +1135,7 @@ export function QuickLogRoot() {
 			) : null}
 
 			<LogAdvancedRating
-				className="mb-6"
+				className="mt-5 mb-6"
 				ratings={categoryRatings}
 				onRatingsChange={setCategoryRatings}
 				overallDisplay={includeRating ? ratingDisplay : null}
@@ -1140,7 +1197,12 @@ export function QuickLogRoot() {
 							DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 						)}
 						disabled={!canSubmit || saving}
-						onClick={() => void persist({ skipDetails: true })}
+						onClick={(event) => {
+							const source = event.currentTarget;
+							void persist({ skipDetails: true }).then((finish) =>
+								finishWithWave(finish, source),
+							);
+						}}
 					>
 						Skip
 					</Button>
@@ -1172,7 +1234,12 @@ export function QuickLogRoot() {
 					size="pill"
 					className="hover:!bg-foreground hover:!text-background h-auto min-h-10 min-w-[8.5rem] bg-foreground px-5 py-2.5 text-background text-base [@media(hover:hover)]:hover:bg-foreground [@media(hover:hover)]:hover:text-background"
 					disabled={!canSubmit || saving || removing}
-					onClick={() => void persist({ skipDetails: false })}
+					onClick={(event) => {
+						const source = event.currentTarget;
+						void persist({ skipDetails: false }).then((finish) =>
+							finishWithWave(finish, source),
+						);
+					}}
 				>
 					{saving ? (
 						<Loader2 className="size-3.5 animate-spin" aria-hidden />

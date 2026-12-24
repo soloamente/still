@@ -1,9 +1,9 @@
 "use client";
 
-import { StatStrip } from "@still/ui/components/stat-strip";
+import { ChevronRightGlyph18 } from "@still/ui/icons/nucleo-ui/ChevronRightGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import Image from "next/image";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ListingDetailAvailabilityPill } from "@/components/detail/listing-detail-availability-pill";
 import {
 	buildListingDetailBackdropSlides,
 	ListingDetailHero,
@@ -15,58 +15,52 @@ import {
 	ListingDetailHeroTint,
 } from "@/components/detail/listing-detail-hero-art";
 import { ListingDetailHeroSynopsis } from "@/components/detail/listing-detail-hero-synopsis";
-import {
-	type ListingDetailScore,
-	ListingDetailScoreRow,
-} from "@/components/detail/listing-detail-score-row";
+import { ListingDetailScoreRow } from "@/components/detail/listing-detail-score-row";
+import { ListingHeroCardTransition } from "@/components/detail/listing-hero-view-transition";
 import { GameAchievementsPanel } from "@/components/games/game-achievements-panel";
-import { GameCastArc } from "@/components/games/game-cast-arc";
+import { GameCommunityPlaySection } from "@/components/games/game-community-play-section";
 import { GameDetailCommunityReviews } from "@/components/games/game-detail-community-reviews";
 import { GameDetailPrimaryActions } from "@/components/games/game-detail-primary-actions";
 import { GameDetailPublicLists } from "@/components/games/game-detail-public-lists";
-import {
-	type GameDetailTab,
-	GameDetailTopBar,
-} from "@/components/games/game-detail-top-bar";
-import { GameFriendsSection } from "@/components/games/game-friends-section";
+import { GameDetailTopBar } from "@/components/games/game-detail-top-bar";
 import { GameHeroClipBackdrop } from "@/components/games/game-hero-clip-backdrop";
-import {
-	GameAwardsSection,
-	GameCriticsSection,
-	GameModesSection,
-	GameRelatedSection,
-	GameSeriesSection,
-} from "@/components/games/game-info-extras";
-import { GameMediaFrame } from "@/components/games/game-media-frame";
+import { GameInfoTab } from "@/components/games/game-info-tab";
 import type { GameViewerLog } from "@/components/games/game-quick-log-sheet";
-import { GameStudioSheet } from "@/components/games/game-studio-sheet";
-import { GameSystemRequirements } from "@/components/games/game-system-requirements";
+import {
+	GameStudioMarks,
+	type StudioMark,
+} from "@/components/games/game-studio-marks";
 import { GameWhereToBuy } from "@/components/games/game-where-to-buy";
-import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
+import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
 import { MovieDetailCommunityRatingHero } from "@/components/movie/movie-detail-community-rating-hero";
 import { MovieDetailHeroMedia } from "@/components/movie/movie-detail-hero-media";
 import type { MovieListForPageTab } from "@/components/movie/movie-detail-list-tile";
+import { MovieDetailSectionNav } from "@/components/movie/movie-detail-section-nav";
 import { ListingPresenceProvider } from "@/components/realtime/listing-presence-provider";
-import { type GameDetailExtras, useGameExtras } from "@/lib/game-extras-client";
+import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { gamePriceTeaser } from "@/lib/game-best-offer";
 import {
-	type GameCredits,
-	type GameMedia,
-	type GameResource,
-	useGameCredits,
-	useGameMedia,
-} from "@/lib/game-media-credits-client";
-import { gamePlatformDisplayNames } from "@/lib/game-platform-labels";
-import { platformLogoDevMarks } from "@/lib/game-platform-logo-dev";
-import { buildGameStats } from "@/lib/game-stat-strip";
+	GAME_DETAIL_SECTION_NAV,
+	type GameDetailTab,
+} from "@/lib/game-detail-sections";
+import { useGameAwards, useGameExtras } from "@/lib/game-extras-client";
+import { pickHeroSteamVideo } from "@/lib/game-hero-clips";
+import { gameHeroScores, heroGameModeLabels } from "@/lib/game-hero-facts";
+import { useGameCredits, useGameMedia } from "@/lib/game-media-credits-client";
+import { formatGameHours } from "@/lib/game-time-to-beat";
 import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-catalogue-layout";
-import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
+import { igdbHeroArtUrl, igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import {
 	buildHeroKindBits,
 	compactHeroBits,
 	formatHeroDate,
 } from "@/lib/listing-detail-hero-facts";
-import { logoDevCompanyNameLogoUrl } from "@/lib/logo-dev-company-logo-url";
-import { MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME } from "@/lib/movie-detail-sections";
+import {
+	announceMovieDetailSectionsChanged,
+	MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME,
+	MOVIE_DETAIL_SECTION_NAV_GUTTER_CLASS,
+} from "@/lib/movie-detail-sections";
+import { upcomingReleaseNotice } from "@/lib/upcoming-release-notice";
 import { useListingDetailScrollReset } from "@/lib/use-listing-detail-scroll-reset";
 
 export type GameDetailPayload = {
@@ -110,11 +104,16 @@ export type GameDetailPayload = {
 			savingsPercent: number | null;
 			href: string | null;
 			couponCode?: string | null;
+			source?: "itad" | "ggdeals";
 		}[];
 	};
 	community: {
 		averageRating: number | null;
 		ratingsCount: number;
+		/** Public logs only. */
+		playersCount?: number;
+		statusCounts?: { playing: number; finished: number; dropped: number };
+		averageHours?: number | null;
 	};
 	details: {
 		requirements: { minimum?: string; recommended?: string } | null;
@@ -147,10 +146,6 @@ function formatGameReleaseDate(iso: string): string | null {
 	}).format(date);
 }
 
-function formatHours(hours: number): string {
-	return Number.isInteger(hours) ? `${hours} h` : `${hours.toFixed(1)} h`;
-}
-
 function studioMarksForHero(game: GameDetailPayload): StudioMark[] {
 	const stored = game.about.studios ?? [];
 	if (stored.length > 0) return stored.slice(0, 2);
@@ -163,78 +158,11 @@ function studioMarksForHero(game: GameDetailPayload): StudioMark[] {
 	return names.slice(0, 2).map((name) => ({ name, logoUrl: null }));
 }
 
-type StudioMark = { id?: number; name: string; logoUrl: string | null };
-
-function StudioLogo({ mark }: { mark: StudioMark }) {
-	const src =
-		mark.logoUrl ??
-		logoDevCompanyNameLogoUrl(mark.name, {
-			width: 240,
-			height: 72,
-			format: "png",
-			theme: "dark",
-			retina: true,
-		});
-	if (!src) {
-		return <span className="text-muted-foreground text-sm">{mark.name}</span>;
-	}
-	return (
-		<Image
-			src={src}
-			alt={mark.name}
-			width={144}
-			height={36}
-			unoptimized
-			className="h-9 w-auto max-w-36 object-contain"
-		/>
-	);
-}
-
-/**
- * Studio wordmarks under the title. A studio with an IGDB id opens a sheet of
- * its games — the cast & crew filmography pattern from film pages.
- */
-function GameStudioMarks({
-	marks,
-	currentGameId,
-}: {
-	marks: readonly StudioMark[];
-	currentGameId: number;
-}) {
-	const [openStudio, setOpenStudio] = useState<{
-		id: number;
-		name: string;
-	} | null>(null);
-	return (
-		<>
-			<div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-				{marks.map((mark) =>
-					mark.id != null ? (
-						<button
-							key={mark.name}
-							type="button"
-							onClick={() =>
-								setOpenStudio({ id: mark.id as number, name: mark.name })
-							}
-							aria-label={`Games by ${mark.name}`}
-							className="rounded-2xl px-3 py-2 transition-colors [@media(hover:hover)]:hover:bg-background/60"
-						>
-							<StudioLogo mark={mark} />
-						</button>
-					) : (
-						<span key={mark.name} className="px-3 py-2">
-							<StudioLogo mark={mark} />
-						</span>
-					),
-				)}
-			</div>
-			<GameStudioSheet
-				studio={openStudio}
-				currentGameId={currentGameId}
-				onClose={() => setOpenStudio(null)}
-			/>
-		</>
-	);
+function gameDetailTabHref(tab: GameDetailTab): string {
+	const url = new URL(window.location.href);
+	if (tab === "about") url.searchParams.delete("tab");
+	else url.searchParams.set("tab", tab);
+	return `${url.pathname}${url.search}`;
 }
 
 /**
@@ -246,343 +174,254 @@ export function GamesDetailView({
 	game,
 	publicLists = [],
 	circle = null,
+	initialTab = "about",
 }: {
 	game: GameDetailPayload;
 	publicLists?: MovieListForPageTab[];
 	/** Server-rendered “From your circle” stack (followed patrons who logged it). */
 	circle?: ReactNode;
+	/** From `?tab=`, so a tab can be linked and survives a refresh. */
+	initialTab?: GameDetailTab;
 }) {
-	const [tab, setTab] = useState<GameDetailTab>("about");
+	const [tab, setTab] = useState<GameDetailTab>(initialTab);
+	const [linkedTab, setLinkedTab] = useState(initialTab);
+	// A new link to the same game (kept alive by the router) wins over the old tab.
+	if (linkedTab !== initialTab) {
+		setLinkedTab(initialTab);
+		setTab(initialTab);
+	}
 	const heroRef = useRef<HTMLDivElement>(null);
 	const extras = useGameExtras(game.igdbId);
+	const loadedExtras = extras.status === "ready" ? extras.data : null;
+	const awards = useGameAwards(game.igdbId);
 	const media = useGameMedia(game.igdbId);
 	const credits = useGameCredits(game.igdbId);
 	const heroClips = media.status === "ready" ? media.data.clips : [];
+	// No gameplay clips: the Steam trailer can still move behind the stills.
+	const heroTrailer =
+		media.status === "ready" && heroClips.length === 0
+			? pickHeroSteamVideo(media.data)
+			: null;
 	useListingDetailScrollReset({ listingId: game.igdbId, view: tab });
 
-	const platformLabels = gamePlatformDisplayNames(
-		(game.about.platformLogos ?? []).map((entry) => entry.name),
-		game.about.platforms,
-	);
 	const releaseLabel = game.about.releaseDate
 		? formatGameReleaseDate(game.about.releaseDate)
 		: null;
+	const changeTab = (next: GameDetailTab) => {
+		setTab(next);
+		// Replaces the entry: Back leaves the game instead of walking its tabs.
+		window.history.replaceState(null, "", gameDetailTabHref(next));
+	};
+	const priceTeaser = gamePriceTeaser(game.whereToBuy?.offers ?? []);
+	const loadedSections = [media, credits, extras, awards]
+		.map((resource) => resource.status)
+		.join(",");
+	// The section menu lists late sections once they are on the page.
+	useEffect(() => {
+		if (loadedSections && tab === "about") announceMovieDetailSectionsChanged();
+	}, [loadedSections, tab]);
 	const studios = studioMarksForHero(game);
 	const stills = (game.about.screenshots ?? []).map((src, index) => ({
 		key: `shot-${index}`,
-		src,
+		src: igdbHeroArtUrl(src),
 		label: `${game.title} screenshot ${index + 1}`,
 	}));
 	const hours = game.about.timeToBeat;
-	const hourStats = [
-		hours?.mainStory != null
-			? { label: "Main story", value: formatHours(hours.mainStory) }
-			: null,
-		hours?.mainAndExtras != null
-			? { label: "Main and extras", value: formatHours(hours.mainAndExtras) }
-			: null,
-		hours?.completionist != null
-			? { label: "Completionist", value: formatHours(hours.completionist) }
-			: null,
-	].filter((stat): stat is { label: string; value: string } => stat != null);
-	const posterUrl = game.coverUrl ? igdbPosterDisplayUrl(game.coverUrl) : null;
+	const posterUrl = game.coverUrl ? igdbHeroArtUrl(game.coverUrl) : null;
 
 	const backdropSlides = buildListingDetailBackdropSlides(null, stills);
+	// Theme colors follow the cover; the first still stands in when there is none.
+	const themeImageUrl = posterUrl ?? backdropSlides[0]?.src ?? null;
 	const hasBackdrop = tab === "about" && backdropSlides.length > 0;
 	const kindBits = buildHeroKindBits("Game", game.about.genres);
 	const mainStory = hours?.mainStory ?? hours?.mainAndExtras;
 	const metaBits = compactHeroBits([
 		formatHeroDate(game.about.releaseDate) ?? releaseLabel,
-		mainStory != null ? `${formatHours(mainStory)} to beat` : null,
-		...platformLabels.slice(0, 3),
+		mainStory != null ? `${formatGameHours(mainStory)} to beat` : null,
+		// How it plays, not where: platforms already have their own row on About.
+		...heroGameModeLabels(loadedExtras?.modes ?? []),
 	]);
-	const heroScores = gameHeroScores(extras);
+	const heroScores = gameHeroScores(loadedExtras);
+	const comingSoon = upcomingReleaseNotice({
+		releaseDate: game.about.releaseDate,
+		verb: "Releases",
+	});
 	// Clips (when they play) and stills share one index so the dots follow the art.
+	// A playing trailer covers the stills, so they hold on the first one (no moving dots).
 	const heroArtCount =
-		heroClips.length > 0 ? heroClips.length : backdropSlides.length;
+		heroClips.length > 0
+			? heroClips.length
+			: heroTrailer
+				? Math.min(backdropSlides.length, 1)
+				: backdropSlides.length;
 
 	return (
 		<ListingDetailHeroArtProvider slideCount={heroArtCount}>
 			<div className="flex min-h-0 flex-1 flex-col bg-background">
-				<ListingDetailAdaptiveTheme
-					imageUrl={backdropSlides[0]?.src ?? posterUrl}
-				/>
-				<section
-					className={cn(
-						HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
-						"relative flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-visible px-6 pt-6",
-						LISTING_DETAIL_HERO_GEOMETRY_CLASS,
-					)}
-				>
-					{hasBackdrop ? (
-						<>
-							<ListingDetailHeroTint
-								imageUrl={backdropSlides[0]?.src ?? posterUrl}
-								endRef={heroRef}
-							/>
-							<GameHeroClipBackdrop
-								clips={heroClips}
-								fallbackSlides={backdropSlides}
-							/>
-						</>
-					) : null}
-					<GameDetailTopBar
-						title={game.title}
-						tab={tab}
-						onTabChange={setTab}
-						showAchievements={game.steamAppId != null}
-					/>
-					<ListingPresenceProvider
-						className="top-6 left-6 z-[11]"
-						listingKind="game"
-						listingId={game.igdbId}
-					/>
-					<article className="relative z-10 flex min-h-0 flex-1 flex-col">
-						<div ref={heroRef}>
-							{tab === "about" ? (
-								<ListingDetailHero
-									title={game.title}
-									logoUrl={game.titleLogoUrl ?? null}
-									hasBackdrop={hasBackdrop}
-									posterMedia={
-										<MovieDetailHeroMedia
-											title={game.title}
-											posterUrl={posterUrl}
-											backdropUrl={null}
-										/>
-									}
-									actions={
-										<GameDetailPrimaryActions
-											gameId={game.igdbId}
-											title={game.title}
-											coverUrl={game.coverUrl}
-											platforms={game.about.platforms}
-											averageRating={game.community.averageRating}
-											viewerLog={game.viewerLog ?? null}
-											viewerWishlist={game.viewerWishlist ?? false}
-											trailerUrl={game.about.trailerUrl}
-										/>
-									}
-									synopsis={
-										<ListingDetailHeroSynopsis
-											title={game.title}
-											overview={game.about.summary}
-										/>
-									}
-									kindBits={kindBits}
-									metaBits={metaBits}
-									ratings={<ListingDetailScoreRow scores={heroScores} />}
-									rating={
-										<MovieDetailCommunityRatingHero
-											variant="compact"
-											communityAverage={game.community.averageRating}
-											communityRatingsCount={game.community.ratingsCount}
-										/>
-									}
-									circle={circle}
-									extras={
-										studios.length > 0 ? (
-											<GameStudioMarks
-												marks={studios}
-												currentGameId={game.igdbId}
-											/>
-										) : null
-									}
+				<ListingDetailAdaptiveTheme imageUrl={themeImageUrl} />
+				{tab === "about" ? (
+					<MovieDetailSectionNav sections={GAME_DETAIL_SECTION_NAV} />
+				) : null}
+				<ListingHeroCardTransition kind="game" id={game.igdbId}>
+					<section
+						className={cn(
+							HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
+							"relative flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-visible px-6 pt-6",
+							LISTING_DETAIL_HERO_GEOMETRY_CLASS,
+						)}
+					>
+						{hasBackdrop ? (
+							<>
+								<ListingDetailHeroTint
+									imageUrl={themeImageUrl}
+									endRef={heroRef}
 								/>
-							) : null}
-						</div>
+								<GameHeroClipBackdrop
+									clips={heroClips}
+									trailer={heroTrailer}
+									fallbackSlides={backdropSlides}
+								/>
+							</>
+						) : null}
+						<GameDetailTopBar
+							title={game.title}
+							tab={tab}
+							onTabChange={changeTab}
+							showAchievements={game.steamAppId != null}
+						/>
+						<ListingPresenceProvider
+							className="top-6 left-6 z-[11]"
+							listingKind="game"
+							listingId={game.igdbId}
+						/>
+						<article
+							className={cn(
+								"relative z-10 flex min-h-0 flex-1 flex-col",
+								tab === "about" && MOVIE_DETAIL_SECTION_NAV_GUTTER_CLASS,
+							)}
+						>
+							<div ref={heroRef}>
+								{tab === "about" ? (
+									<ListingDetailHero
+										title={game.title}
+										logoUrl={game.titleLogoUrl ?? null}
+										hasBackdrop={hasBackdrop}
+										posterMedia={
+											<MovieDetailHeroMedia
+												title={game.title}
+												posterUrl={posterUrl}
+												backdropUrl={null}
+											/>
+										}
+										actions={
+											<GameDetailPrimaryActions
+												gameId={game.igdbId}
+												title={game.title}
+												coverUrl={game.coverUrl}
+												platforms={game.about.platforms}
+												averageRating={game.community.averageRating}
+												viewerLog={game.viewerLog ?? null}
+												viewerWishlist={game.viewerWishlist ?? false}
+												trailerUrl={game.about.trailerUrl}
+											/>
+										}
+										synopsis={
+											<ListingDetailHeroSynopsis
+												title={game.title}
+												overview={game.about.summary}
+												posterUrl={posterUrl}
+												kindLabel="Game"
+											/>
+										}
+										notice={
+											comingSoon ? (
+												<ListingDetailAvailabilityPill
+													label={comingSoon.lead}
+													when={comingSoon.when}
+												/>
+											) : null
+										}
+										studios={
+											studios.length > 0 ? (
+												<GameStudioMarks marks={studios} />
+											) : null
+										}
+										kindBits={kindBits}
+										metaBits={metaBits}
+										ratings={<ListingDetailScoreRow scores={heroScores} />}
+										rating={
+											<MovieDetailCommunityRatingHero
+												variant="compact"
+												communityAverage={game.community.averageRating}
+												communityRatingsCount={game.community.ratingsCount}
+											/>
+										}
+										circle={circle}
+										extras={
+											priceTeaser ? (
+												<DetailMotionButton
+													type="button"
+													onClick={() => changeTab("buy")}
+													className={cn(
+														"inline-flex h-10 items-center gap-1.5 rounded-full bg-background px-4 font-medium text-foreground text-sm tabular-nums",
+														"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+														DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+													)}
+												>
+													{priceTeaser}
+													<ChevronRightGlyph18
+														className="size-3.5"
+														aria-hidden
+													/>
+												</DetailMotionButton>
+											) : null
+										}
+									/>
+								) : null}
+							</div>
 
-						<div className={MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME}>
-							{renderGameTab({
-								tab,
-								game,
-								publicLists,
-								media,
-								credits,
-								hourStats,
-								platformLabels,
-								extras,
-							})}
-						</div>
-					</article>
-					<p className="pb-4 text-center text-muted-foreground text-xs">
-						{game.attribution}
-					</p>
-				</section>
+							<div className={MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME}>
+								{tab === "about" ? (
+									<GameInfoTab
+										game={game}
+										media={media}
+										credits={credits}
+										extras={extras}
+										awards={awards}
+									/>
+								) : null}
+								{tab === "buy" ? (
+									<GameWhereToBuy
+										offers={game.whereToBuy?.offers ?? []}
+										needsStoreRegion={game.whereToPlay.needsStoreRegion}
+										coverUrl={
+											game.coverUrl ? igdbPosterDisplayUrl(game.coverUrl) : null
+										}
+									/>
+								) : null}
+								{tab === "community" ? (
+									<div className="flex flex-col gap-10">
+										<GameCommunityPlaySection community={game.community} />
+										<GameDetailCommunityReviews
+											gameId={game.igdbId}
+											gameTitle={game.title}
+											coverUrl={game.coverUrl}
+											averageRating={game.community.averageRating}
+										/>
+										<GameDetailPublicLists lists={publicLists} />
+									</div>
+								) : null}
+								{tab === "achievements" ? (
+									<GameAchievementsPanel gameId={game.igdbId} />
+								) : null}
+							</div>
+						</article>
+						<p className="pb-4 text-center text-muted-foreground text-xs">
+							{game.attribution}
+						</p>
+					</section>
+				</ListingHeroCardTransition>
 			</div>
 		</ListingDetailHeroArtProvider>
 	);
-}
-
-/** Outside scores for the hero row, in the order the references show them. */
-function gameHeroScores(extras: GameDetailExtras | null): ListingDetailScore[] {
-	const critics = extras?.critics;
-	if (!critics) return [];
-	const scores: ListingDetailScore[] = [];
-	if (critics.metacritic)
-		scores.push({
-			label: "Metacritic",
-			value: String(Math.round(critics.metacritic.score)),
-			scale: "/100",
-		});
-	if (critics.critics)
-		scores.push({
-			label: "Critics",
-			value: `${Math.round(critics.critics.score)}%`,
-		});
-	if (critics.players)
-		scores.push({
-			label: "Players",
-			value: `${Math.round(critics.players.score)}%`,
-		});
-	if (critics.steam)
-		scores.push({
-			label: "Steam",
-			value: `${Math.round(critics.steam.positivePercent)}%`,
-		});
-	return scores;
-}
-
-function renderGameTab({
-	tab,
-	game,
-	publicLists,
-	media,
-	credits,
-	hourStats,
-	platformLabels,
-	extras,
-}: {
-	tab: GameDetailTab;
-	game: GameDetailPayload;
-	publicLists: MovieListForPageTab[];
-	media: GameResource<GameMedia>;
-	credits: GameResource<GameCredits>;
-	hourStats: { label: string; value: string }[];
-	platformLabels: string[];
-	/** IGDB / Steam / Wikidata extras — null while loading. */
-	extras: GameDetailExtras | null;
-}): ReactNode {
-	const brandMarks = platformLogoDevMarks(platformLabels);
-	const plainPlatformLabels = platformLabels.filter(
-		(label) => !brandMarks.some((mark) => mark.name === label),
-	);
-	switch (tab) {
-		case "about":
-			return (
-				<>
-					<StatStrip
-						className="mx-auto w-full max-w-4xl"
-						items={buildGameStats({
-							mainAndExtras:
-								game.about.timeToBeat?.mainAndExtras ??
-								game.about.timeToBeat?.mainStory,
-							criticScore:
-								extras?.critics.critics?.score ??
-								extras?.critics.metacritic?.score,
-							senseAverage: game.community.averageRating,
-							senseRatings: game.community.ratingsCount,
-						})}
-					/>
-					{media.status === "loading" ? (
-						<div
-							aria-hidden
-							className="mx-auto h-64 w-full max-w-6xl rounded-[2rem] bg-background/60"
-						/>
-					) : media.status === "ready" ? (
-						<GameMediaFrame media={media.data} title={game.title} />
-					) : null}
-					{credits.status === "loading" ? (
-						<div aria-hidden className="mx-auto h-72 w-full max-w-5xl" />
-					) : credits.status === "ready" ? (
-						<GameCastArc credits={credits.data} />
-					) : null}
-					{platformLabels.length > 0 ? (
-						<MovieDetailBodySection title="Where to play">
-							{/* Logo.dev PNGs for the brand. A platform without a mark stays a text pill. */}
-							<ul className="flex flex-wrap items-center justify-center gap-6">
-								{brandMarks.map((logo) => (
-									<li key={logo.logoUrl}>
-										<Image
-											src={logo.logoUrl}
-											alt={logo.name}
-											width={48}
-											height={48}
-											className="size-12 object-contain"
-											unoptimized
-										/>
-									</li>
-								))}
-								{plainPlatformLabels.map((label) => (
-									<li
-										key={label}
-										className="rounded-full bg-background px-4 py-2 text-foreground text-sm"
-									>
-										{label}
-									</li>
-								))}
-							</ul>
-						</MovieDetailBodySection>
-					) : null}
-					{extras ? <GameModesSection extras={extras} /> : null}
-					{hourStats.length > 0 ? (
-						<MovieDetailBodySection title="Time to beat">
-							<ul className="mx-auto flex max-w-xl flex-wrap items-start justify-center gap-8">
-								{hourStats.map((stat) => (
-									<li key={stat.label} className="text-center">
-										<p className="font-sans font-semibold text-2xl text-foreground tabular-nums">
-											{stat.value}
-										</p>
-										<p className="mt-1 text-muted-foreground text-sm">
-											{stat.label}
-										</p>
-									</li>
-								))}
-							</ul>
-						</MovieDetailBodySection>
-					) : null}
-					{extras ? <GameCriticsSection extras={extras} /> : null}
-					{extras ? <GameAwardsSection extras={extras} /> : null}
-					<GameFriendsSection gameId={game.igdbId} />
-					{extras ? <GameSeriesSection extras={extras} /> : null}
-					<GameRelatedSection
-						extras={extras}
-						steamDlcNames={game.details.dlc}
-					/>
-					<GameSystemRequirements
-						requirements={game.details.requirements}
-						requirementsByPlatform={game.details.requirementsByPlatform ?? null}
-						pcPlatforms={platformLabels.filter((label) =>
-							["Windows", "macOS", "Linux"].includes(label),
-						)}
-					/>
-				</>
-			);
-		case "buy":
-			return (
-				<GameWhereToBuy
-					offers={game.whereToBuy?.offers ?? []}
-					needsStoreRegion={game.whereToPlay.needsStoreRegion}
-					coverUrl={game.coverUrl ? igdbPosterDisplayUrl(game.coverUrl) : null}
-				/>
-			);
-		case "community":
-			return (
-				<div className="flex flex-col gap-10">
-					<GameDetailCommunityReviews
-						gameId={game.igdbId}
-						gameTitle={game.title}
-						coverUrl={game.coverUrl}
-						averageRating={game.community.averageRating}
-					/>
-					<GameDetailPublicLists lists={publicLists} />
-				</div>
-			);
-		case "achievements":
-			return <GameAchievementsPanel gameId={game.igdbId} />;
-		default: {
-			const unreachable: never = tab;
-			return unreachable;
-		}
-	}
 }

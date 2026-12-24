@@ -147,16 +147,24 @@ export const GAME_SEARCH_STUDIOS: readonly GameSearchStudio[] = [
 ];
 
 /** Curated studio, or null when the id is not on the rail. */
-export function gameSearchStudioById(
+/** Positive integer IGDB company id from a query param, or null. */
+export function parseGameCompanyId(
 	raw: string | number | null | undefined,
-): GameSearchStudio | null {
+): number | null {
 	const id =
 		typeof raw === "number"
 			? raw
 			: typeof raw === "string" && raw.trim() !== ""
 				? Number(raw)
 				: Number.NaN;
-	if (!Number.isInteger(id)) return null;
+	return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function gameSearchStudioById(
+	raw: string | number | null | undefined,
+): GameSearchStudio | null {
+	const id = parseGameCompanyId(raw);
+	if (id == null) return null;
 	return GAME_SEARCH_STUDIOS.find((studio) => studio.id === id) ?? null;
 }
 

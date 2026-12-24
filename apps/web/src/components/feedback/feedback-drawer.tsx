@@ -5,12 +5,12 @@ import { cn } from "@still/ui/lib/utils";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { errorCopy } from "@/lib/error-copy";
 import {
 	fetchPatronFeedbackDetail,
 	fetchPatronFeedbackList,
@@ -24,6 +24,7 @@ import {
 	type PatronFeedbackDetail,
 	type PatronFeedbackListItem,
 } from "@/lib/patron-feedback-client";
+import { toast } from "@/lib/toast";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 type FeedbackDrawerMode = "list" | "thread";
@@ -66,9 +67,7 @@ export function FeedbackDrawer({
 			const rows = await fetchPatronFeedbackList();
 			setItems(rows);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Could not load feedback",
-			);
+			toast.error(errorCopy(err, "Couldn't load feedback"));
 		} finally {
 			setLoadingList(false);
 		}
@@ -88,9 +87,7 @@ export function FeedbackDrawer({
 				),
 			);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Could not load feedback",
-			);
+			toast.error(errorCopy(err, "Couldn't load feedback"));
 		} finally {
 			setLoadingThread(false);
 		}
@@ -285,7 +282,7 @@ function FeedbackThreadBody({
 	if (!thread) {
 		return (
 			<p className="py-12 text-center text-muted-foreground text-sm">
-				Could not load this thread.
+				Couldn't load this thread.
 			</p>
 		);
 	}

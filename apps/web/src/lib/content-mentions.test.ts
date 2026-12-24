@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	bodyWithMentionLabels,
 	formatListingMention,
 	formatPatronMention,
 	formatPersonMention,
@@ -14,6 +15,15 @@ import {
 } from "@/lib/content-mentions";
 
 describe("content mentions", () => {
+	test("shows tags as plain names in card previews", () => {
+		expect(
+			bodyWithMentionLabels(
+				"Better than #[Dune](/movies/438631), says @[Ada](/profile/ada).",
+			),
+		).toBe("Better than Dune, says Ada.");
+		expect(bodyWithMentionLabels("No tags")).toBe("No tags");
+	});
+
 	test("formats listing tokens with # prefix", () => {
 		expect(
 			formatListingMention({

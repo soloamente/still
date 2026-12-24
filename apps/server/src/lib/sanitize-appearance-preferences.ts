@@ -1,7 +1,8 @@
 import { type AppThemeId, appThemeTier, isAppThemeId } from "./app-themes";
 import {
-	isProfileAccentId,
+	isProfileAccent,
 	isProfileBannerFrameId,
+	isUnsetProfileAccent,
 	PROFILE_PREF_BANNER_FRAME,
 	PROFILE_PREF_PROFILE_ACCENT,
 } from "./profile-appearance";
@@ -41,8 +42,11 @@ export function sanitizeAppearancePreferences(
 		}
 	}
 
+	if (isUnsetProfileAccent(next[PROFILE_PREF_PROFILE_ACCENT])) {
+		delete next[PROFILE_PREF_PROFILE_ACCENT];
+	}
 	if (PROFILE_PREF_PROFILE_ACCENT in next) {
-		if (!isProfileAccentId(next[PROFILE_PREF_PROFILE_ACCENT])) {
+		if (!isProfileAccent(next[PROFILE_PREF_PROFILE_ACCENT])) {
 			return { ok: false, error: "Invalid profile accent", status: 400 };
 		}
 		if (!isPro) {

@@ -6,6 +6,7 @@ import IconListPlay from "@still/ui/icons/list-play";
 import IconScreeningFill from "@still/ui/icons/screening-fill";
 import { cn } from "@still/ui/lib/utils";
 
+import { HoverHint } from "@/components/ui/hover-hint";
 import { formatEngagementCountAbbrev } from "@/lib/format-engagement-count";
 import {
 	formatListingEngagementChipAriaLabel,
@@ -93,27 +94,27 @@ export function MovieDetailEngagementChips({
 				const tooltip = formatListingEngagementChipTooltip(kind, count);
 
 				return (
-					<button
-						key={kind}
-						type="button"
-						title={tooltip}
-						aria-label={formatListingEngagementChipAriaLabel(kind, abbrev)}
-						className={cn(
-							"inline-flex min-h-10 items-center gap-1.5 rounded-full px-1 py-1",
-							"text-muted-foreground text-sm tabular-nums",
-							"select-none outline-none",
-							"focus-visible:ring-2 focus-visible:ring-desert-orange/55 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-							"[@media(hover:hover)]:hover:text-foreground",
-						)}
-						onClick={() => onChipPress?.(kind)}
-					>
-						<Icon
-							aria-hidden
-							className={cn("size-4 shrink-0", iconClassName)}
-						/>
-						<span aria-hidden>{abbrev}</span>
-						<span className="sr-only">{tooltip}</span>
-					</button>
+					<HoverHint key={kind} label={tooltip}>
+						<button
+							type="button"
+							aria-label={formatListingEngagementChipAriaLabel(kind, abbrev)}
+							className={cn(
+								"inline-flex min-h-10 items-center gap-1.5 rounded-full px-1 py-1",
+								"text-muted-foreground text-sm tabular-nums",
+								"select-none outline-none",
+								"focus-visible:ring-2 focus-visible:ring-desert-orange/55 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+								"[@media(hover:hover)]:hover:text-foreground",
+							)}
+							onClick={() => onChipPress?.(kind)}
+						>
+							<Icon
+								aria-hidden
+								className={cn("size-4 shrink-0", iconClassName)}
+							/>
+							<span aria-hidden>{abbrev}</span>
+							<span className="sr-only">{tooltip}</span>
+						</button>
+					</HoverHint>
 				);
 			})}
 		</div>

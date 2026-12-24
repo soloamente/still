@@ -12,7 +12,7 @@ import {
 
 /**
  * Immersed profile expression — banner frame + portrait grayscale.
- * Profile accent presets are hidden for now (did not land well in product).
+ * The profile accent lives in Appearance (`MeProfileAccentPicker`).
  */
 export function MeProfileExpressionSettings({
 	bannerFrame,

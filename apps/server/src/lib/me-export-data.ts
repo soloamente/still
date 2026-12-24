@@ -1,13 +1,17 @@
 import {
+	album,
 	comment,
 	db,
 	list,
 	listItem,
 	log,
 	movie,
+	musicLog,
+	musicSaved,
 	profile,
 	reaction,
 	review,
+	song,
 	tv,
 	tvWatch,
 	user,
@@ -46,6 +50,18 @@ export interface ExportInput {
 		email: string;
 	};
 	favoriteFilms: TitleRef[];
+	musicLogs?: {
+		kind: "Album" | "Song";
+		title: string;
+		artistName: string;
+		listenedAt: Date | string;
+		status: string | null;
+		format: string | null;
+		rating: number | null;
+		liked: boolean;
+		note: string | null;
+	}[];
+	musicSaved?: { title: string; artistName: string; addedAt: Date | string }[];
 	filmLogs: Array<
 		TitleRef & {
 			watchedAt: Date | string;
@@ -444,6 +460,46 @@ export function assembleExportFiles(input: ExportInput): ExportFile[] {
 		}
 	}
 	files.push({
+		path: "music/diary.csv",
+		contents: buildCsv(
+			[
+				"Date",
+				"Type",
+				"Title",
+				"Artist",
+				"Status",
+				"Format",
+				"Rating",
+				"Favorite",
+				"Note",
+			],
+			(input.musicLogs ?? []).map((row) => [
+				exportDateKey(row.listenedAt),
+				row.kind,
+				row.title,
+				row.artistName,
+				row.status,
+				row.format,
+				row.rating == null ? null : row.rating / 10,
+				row.liked ? "Yes" : "",
+				row.note,
+			]),
+		),
+	});
+
+	files.push({
+		path: "music/listen-later.csv",
+		contents: buildCsv(
+			["Date", "Title", "Artist"],
+			(input.musicSaved ?? []).map((row) => [
+				exportDateKey(row.addedAt),
+				row.title,
+				row.artistName,
+			]),
+		),
+	});
+
+	files.push({
 		path: "likes/films.csv",
 		contents: buildCsv(
 			["Date", "Name", "Year", "TMDb ID"],
@@ -731,6 +787,44 @@ export async function fetchExportInput(userId: string): Promise<ExportInput> {
 		)
 		.orderBy(asc(reaction.createdAt));
 
+	const musicRows = await db
+		.select({
+			albumTitle: album.title,
+			albumArtist: album.artistName,
+			songTitle: song.title,
+			songArtist: song.artistName,
+			listenedAt: musicLog.listenedAt,
+			status: musicLog.status,
+			format: musicLog.format,
+			rating: musicLog.rating,
+			liked: musicLog.liked,
+			note: musicLog.note,
+		})
+		.from(musicLog)
+		.leftJoin(album, eq(musicLog.albumMbid, album.mbid))
+		.leftJoin(song, eq(musicLog.songMbid, song.mbid))
+		.where(eq(musicLog.userId, userId))
+		.orderBy(asc(musicLog.listenedAt));
+	const musicLogs = musicRows.map(
+		({ albumTitle, albumArtist, songTitle, songArtist, ...row }) => ({
+			...row,
+			kind: songTitle == null ? ("Album" as const) : ("Song" as const),
+			title: songTitle ?? albumTitle ?? "",
+			artistName: songArtist ?? albumArtist ?? "",
+		}),
+	);
+
+	const savedAlbums = await db
+		.select({
+			title: album.title,
+			artistName: album.artistName,
+			addedAt: musicSaved.addedAt,
+		})
+		.from(musicSaved)
+		.innerJoin(album, eq(musicSaved.albumMbid, album.mbid))
+		.where(eq(musicSaved.userId, userId))
+		.orderBy(asc(musicSaved.addedAt));
+
 	return {
 		profile: {
 			handle: profileRow.handle,
@@ -743,6 +837,8 @@ export async function fetchExportInput(userId: string): Promise<ExportInput> {
 			email: userRow?.email ?? "",
 		},
 		favoriteFilms,
+		musicLogs,
+		musicSaved: savedAlbums,
 		filmLogs,
 		tvLogs,
 		filmWatchlist,

@@ -33,6 +33,7 @@ export const SENSE_IMAGE_KEY_PREFIXES = [
 	"banners/",
 	"avatars/",
 	"list-covers/",
+	"list-wordmarks/",
 ] as const;
 
 /**

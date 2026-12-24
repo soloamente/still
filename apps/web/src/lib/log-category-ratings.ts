@@ -25,6 +25,20 @@ export type LogCategoryRatingsPatch = Partial<
 	Record<LogCategoryKey, number | null>
 >;
 
+/** What changed since the log was opened: new scores, `null` for cleared ones, or `null` when nothing did. */
+export function categoryRatingsPatch(
+	before: LogCategoryRatings,
+	after: LogCategoryRatings,
+): LogCategoryRatingsPatch | null {
+	const changed = LOG_CATEGORIES.filter(
+		({ key }) => before[key] !== after[key],
+	);
+	if (changed.length === 0) return null;
+	return Object.fromEntries(
+		changed.map(({ key }) => [key, after[key] ?? null]),
+	);
+}
+
 /** Mean of rated categories on the 0–10 display scale (one decimal), or `null`. */
 export function suggestedOverallFromCategories(
 	ratings: LogCategoryRatings,

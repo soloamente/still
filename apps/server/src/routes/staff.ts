@@ -27,6 +27,8 @@ import { HANDLE_RE } from "../lib/handle-re";
 import { loadPatronEntitlements } from "../lib/patron-entitlements";
 import { hit } from "../lib/rate-limit";
 import { notifyRoleChanged } from "../lib/role-change-notification";
+import { fetchSiteActivityStats } from "../lib/site-activity-stats";
+import { readTrafficSummary } from "../lib/site-traffic";
 import { applyStaffPatronPlan } from "../lib/staff-apply-patron-plan";
 import { type AuditTargetType, writeAuditLog } from "../lib/staff-audit";
 import { outranks } from "../lib/staff-rank";
@@ -56,15 +58,37 @@ type EditableProfileField = (typeof EDITABLE_PROFILE_FIELDS)[number];
 type ContentTable = (typeof CONTENT_TABLES)[ContentType];
 type RepresentativeTable = typeof post;
 
+/** Answers a permission refusal; anything else goes to the global `onError`. */
 function forbidden(status: (c: number, m: string) => unknown, e: unknown) {
 	const msg = e instanceof Error ? e.message : String(e);
 	if (msg === "UNAUTHORIZED") return status(401, "Sign in");
 	if (msg === "FORBIDDEN") return status(403, "Not allowed");
-	return status(500, msg);
+	throw e;
 }
 
 export const staffRoute = new Elysia({ prefix: "/api/staff", tags: ["staff"] })
 	.use(freshContext)
+	/**
+	 * Site dashboard: cookieless traffic counters (Redis) next to Postgres
+	 * activity, per UTC day. Owner/Admin only (same gate as the audit log).
+	 */
+	.get(
+		"/analytics",
+		async ({ user: viewer, query, status }) => {
+			try {
+				await requirePermission({ user: viewer }, { audit: ["read"] });
+			} catch (e) {
+				return forbidden(status, e);
+			}
+			const days = Math.min(90, Math.max(1, Number(query.days) || 30));
+			const [traffic, activity] = await Promise.all([
+				readTrafficSummary(days),
+				fetchSiteActivityStats(days),
+			]);
+			return { days, traffic, activity };
+		},
+		{ query: t.Object({ days: t.Optional(t.String()) }) },
+	)
 	.get("/users", async ({ user: viewer, query, status }) => {
 		try {
 			await requirePermission({ user: viewer }, { user: ["list"] });

@@ -36,7 +36,8 @@ describe("hasPatronFeature", () => {
 		profile_customization: "immersed",
 		pinned_reviews: "immersed",
 		list_covers: "immersed",
-		private_lists: "immersed",
+		private_lists: "still",
+		list_collaboration: "immersed",
 		taste_overlap: "immersed",
 		badge_prestige: "immersed",
 		challenges: "immersed",
@@ -79,7 +80,7 @@ describe("hasPatronFeature", () => {
 });
 
 describe("MIN_TIER_FOR_FEATURE", () => {
-	test("covers all 15 feature keys", () => {
+	test("covers all 16 feature keys", () => {
 		const keys: PlanFeatureKey[] = [
 			"full_stats",
 			"taste_signature",
@@ -91,13 +92,14 @@ describe("MIN_TIER_FOR_FEATURE", () => {
 			"pinned_reviews",
 			"list_covers",
 			"private_lists",
+			"list_collaboration",
 			"taste_overlap",
 			"badge_prestige",
 			"challenges",
 			"leaderboard_visibility",
 			"discord_activity",
 		];
-		expect(Object.keys(MIN_TIER_FOR_FEATURE)).toHaveLength(15);
+		expect(Object.keys(MIN_TIER_FOR_FEATURE)).toHaveLength(16);
 		for (const key of keys) {
 			expect(MIN_TIER_FOR_FEATURE[key]).toBeDefined();
 		}
@@ -122,13 +124,23 @@ describe("MIN_TIER_FOR_FEATURE", () => {
 			"profile_customization",
 			"pinned_reviews",
 			"list_covers",
-			"private_lists",
+			"list_collaboration",
 			"taste_overlap",
 			"badge_prestige",
 			"challenges",
 		] as const) {
 			expect(MIN_TIER_FOR_FEATURE[key]).toBe("immersed");
 		}
+	});
+
+	test("private lists are free, inviting collaborators is not", () => {
+		const free = { effectiveTier: "still", grants: [] } as const;
+		expect(
+			hasPatronFeatureForTier({ ...free, featureKey: "private_lists" }),
+		).toBe(true);
+		expect(
+			hasPatronFeatureForTier({ ...free, featureKey: "list_collaboration" }),
+		).toBe(false);
 	});
 
 	test("leaderboard visibility is included on still", () => {

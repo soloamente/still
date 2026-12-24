@@ -5,11 +5,15 @@ import { AppPatronAudioScope } from "@/components/app/app-patron-audio-scope";
 import { AppShell } from "@/components/app/app-shell";
 import { AppThemeShell } from "@/components/app/app-theme-shell";
 import { PublicShareShell } from "@/components/app/public-share-shell";
+import { TimeZoneSync } from "@/components/app/time-zone-sync";
 import { GuestAccountProvider } from "@/components/auth/guest-account-dialog";
 import { VerifyEmailBanner } from "@/components/auth/verify-email-banner";
+import { SteamDiaryPrompt } from "@/components/games/steam-diary-prompt";
+import { LobbyChromeHost } from "@/components/home/lobby-chrome-host";
 import { InboxRealtimeSubscriber } from "@/components/notifications/inbox-realtime-subscriber";
 import { NotificationsInboxProvider } from "@/components/notifications/notifications-inbox-provider";
 import { PatronEntitlementsProviderFromProfile } from "@/components/plans/patron-entitlements-provider";
+import { SettingsLayer } from "@/components/profile/settings-layer";
 import { PatronOnlineProvider } from "@/components/realtime/patron-online-provider";
 import { RealtimeRootProvider } from "@/components/realtime/realtime-root-provider";
 import { ImpersonationBanner } from "@/components/staff/impersonation-banner";
@@ -22,7 +26,10 @@ import {
 } from "@/lib/fetch-me-profile";
 import { isAccountRequiredPath } from "@/lib/guest-browse-paths";
 import { patronNeedsOnboarding } from "@/lib/onboarding-gate";
-import { buildPatronNavUser } from "@/lib/patron-nav-user";
+import {
+	buildPatronNavUser,
+	buildPatronNavUserOrNull,
+} from "@/lib/patron-nav-user";
 import { isShareableAppPath } from "@/lib/shareable-app-paths";
 import { AppLayoutFallback } from "./app-layout-fallback";
 
@@ -31,15 +38,28 @@ import { AppLayoutFallback } from "./app-layout-fallback";
  * request data, so the gate streams inside `<Suspense>` while the static
  * fallback shell paints first. Nothing in here is ever `"use cache"`d.
  */
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default function AppLayout({
+	children,
+	settings,
+}: {
+	children: ReactNode;
+	/** `@settings`: Settings, when it is opened over another page. */
+	settings: ReactNode;
+}) {
 	return (
 		<Suspense fallback={<AppLayoutFallback />}>
-			<AppLayoutGate>{children}</AppLayoutGate>
+			<AppLayoutGate settings={settings}>{children}</AppLayoutGate>
 		</Suspense>
 	);
 }
 
-async function AppLayoutGate({ children }: { children: ReactNode }) {
+async function AppLayoutGate({
+	children,
+	settings,
+}: {
+	children: ReactNode;
+	settings: ReactNode;
+}) {
 	const session = await authServer();
 	const pathname =
 		(await headers()).get("x-still-pathname")?.split("?")[0] ?? "";
@@ -52,7 +72,9 @@ async function AppLayoutGate({ children }: { children: ReactNode }) {
 				<AppThemeShell initialAppearance={null} isPro={false}>
 					<AppPatronAudioScope>
 						<GuestAccountProvider>
-							<PublicShareShell>{children}</PublicShareShell>
+							<PublicShareShell>
+								<LobbyChromeHost user={null}>{children}</LobbyChromeHost>
+							</PublicShareShell>
 						</GuestAccountProvider>
 					</AppPatronAudioScope>
 				</AppThemeShell>
@@ -73,7 +95,9 @@ async function AppLayoutGate({ children }: { children: ReactNode }) {
 				<AppThemeShell initialAppearance={null} isPro={false}>
 					<AppPatronAudioScope>
 						<GuestAccountProvider>
-							<AppShell user={null}>{children}</AppShell>
+							<AppShell user={null}>
+								<LobbyChromeHost user={null}>{children}</LobbyChromeHost>
+							</AppShell>
 						</GuestAccountProvider>
 					</AppPatronAudioScope>
 				</AppThemeShell>
@@ -109,9 +133,18 @@ async function AppLayoutGate({ children }: { children: ReactNode }) {
 						<AppShell user={buildPatronNavUser(session, profile)}>
 							<RealtimeRootProvider userId={session.user.id}>
 								<InboxRealtimeSubscriber userId={session.user.id} />
+								{/* Staff impersonating must not write their own zone onto the patron. */}
+								{impersonatedBy ? null : <TimeZoneSync />}
+								<SteamDiaryPrompt />
 								<PatronActivityProvider>
 									<PatronOnlineProvider viewerHandle={profile?.handle}>
-										{children}
+										<SettingsLayer settings={settings}>
+											<LobbyChromeHost
+												user={buildPatronNavUserOrNull(session, profile)}
+											>
+												{children}
+											</LobbyChromeHost>
+										</SettingsLayer>
 									</PatronOnlineProvider>
 								</PatronActivityProvider>
 							</RealtimeRootProvider>

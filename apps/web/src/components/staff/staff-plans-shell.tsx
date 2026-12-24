@@ -3,7 +3,6 @@
 import { staffPlansRoomId } from "@still/realtime";
 import { cn } from "@still/ui/lib/utils";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { SkeletonShimmerReveal } from "@/components/ui/skeleton-shimmer-reveal";
 import { useListingPresence } from "@/hooks/use-listing-presence";
@@ -13,6 +12,7 @@ import {
 	type PlanFeature,
 	type PlanTier,
 } from "@/lib/staff-plan-features-api";
+import { toast } from "@/lib/toast";
 
 import { PlanFeatureCreateDrawerRoot } from "./plan-feature-create-drawer";
 import { StaffPlansDetailsView } from "./staff-plans-details-view";

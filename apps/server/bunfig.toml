@@ -1,0 +1,5 @@
+[test]
+# Points tests away from the live database and Redis in `.env`.
+preload = ["./src/test/block-live-data.ts"]
+# `tsc -b` leaves old compiled copies of the tests here.
+pathIgnorePatterns = ["dist/**"]

@@ -1,17 +1,17 @@
 "use client";
 
 import { Button } from "@still/ui/components/button";
+import { CircleWarningGlyph18 } from "@still/ui/icons/nucleo-ui/CircleWarningGlyph18";
+import { Loader4Glyph18 } from "@still/ui/icons/nucleo-ui/Loader4Glyph18";
 import { cn } from "@still/ui/lib/utils";
-import { CircleAlert, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useCallback, useEffect, useState } from "react";
 
 import { MeDiscordLinkStatus } from "@/components/profile/me-discord-link-status";
-import { MePreferenceToggle } from "@/components/profile/me-preference-toggle";
-import { MeSettingsPanel } from "@/components/profile/me-settings-layout";
+import { SettingsConfirmButton } from "@/components/profile/settings-confirm";
 import { useSettingsForm } from "@/components/profile/settings-form-context";
+import { SettingsSwitchRow } from "@/components/profile/settings-rows";
 import { authClient } from "@/lib/auth-client";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { resolveDiscordLinkVisualState } from "@/lib/discord-link-status";
@@ -21,8 +21,9 @@ import {
 	finishMeDiscordSetup,
 	type MeDiscordStatusResponse,
 } from "@/lib/me-discord-api";
+import { toast } from "@/lib/toast";
 
-const DISCORD_SETTINGS_CALLBACK_PATH = "/me/settings/profile";
+const DISCORD_SETTINGS_CALLBACK_PATH = "/me/settings/connections";
 
 /** Idle collapses to zero width so Connect / Finish setup have no empty icon gap. */
 function DiscordActionSpinner({ active }: { active: boolean }) {
@@ -39,39 +40,24 @@ function DiscordActionSpinner({ active }: { active: boolean }) {
 		>
 			<span className="t-icon size-4" data-icon="a" />
 			<span className="t-icon flex items-center justify-center" data-icon="b">
-				<Loader2 className="size-4 animate-spin" />
+				<Loader4Glyph18 aria-hidden className="size-4 animate-spin" />
 			</span>
 		</span>
 	);
 }
 
-type MeDiscordConnectProps = {
-	/**
-	 * `panel` (default): wrap in `MeSettingsPanel` for a standalone settings block.
-	 * `plain`: content only — use when a parent already provides the panel (or a sibling
-	 * section will wrap this), so we never nest panel-in-panel on Profile.
-	 */
-	surface?: "panel" | "plain";
-	className?: string;
-};
-
 /**
- * Settings → Profile Discord section — production-off teaser, Pro lock, or connect flow.
+ * Settings → Connections Discord — production-off teaser, Pro lock, or connect flow.
  * Production-off uses `GET /api/me/discord/status` `featureEnabled` (no funding API).
  */
-export function MeDiscordConnect({
-	surface = "panel",
-	className,
-}: MeDiscordConnectProps = {}) {
+export function MeDiscordConnect() {
 	const router = useRouter();
-	const { profile, discordActivityEnabled, setDiscordActivityEnabled, saving } =
-		useSettingsForm();
+	const { profile, values, setValue } = useSettingsForm();
 
 	const [status, setStatus] = useState<MeDiscordStatusResponse | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [connecting, setConnecting] = useState(false);
 	const [finishingSetup, setFinishingSetup] = useState(false);
-	const [disconnecting, setDisconnecting] = useState(false);
 
 	const refreshData = useCallback(async () => {
 		setLoading(true);
@@ -87,20 +73,9 @@ export function MeDiscordConnect({
 		void refreshData();
 	}, [refreshData]);
 
-	// Shared shell — one vertical rhythm owner (`space-y-6`, same as Privacy).
-	// Inner blocks use `space-y-1` / `gap-*` only; never nest another `space-y-5/6`.
-	const wrap = (body: ReactNode) =>
-		surface === "plain" ? (
-			<div className={cn("flex flex-col space-y-6", className)}>{body}</div>
-		) : (
-			<MeSettingsPanel className={cn("space-y-6", className)}>
-				{body}
-			</MeSettingsPanel>
-		);
-
 	// Keep panel height stable while status resolves — diagram skeleton, not a progress bar.
 	if (loading) {
-		return wrap(
+		return (
 			<div className="space-y-4" aria-busy="true" aria-live="polite">
 				<span className="sr-only">Loading Discord activity settings</span>
 				<div className="overflow-hidden rounded-2xl bg-card">
@@ -116,7 +91,7 @@ export function MeDiscordConnect({
 						<div className="h-11 w-36 animate-pulse rounded-full bg-background" />
 					</div>
 				</div>
-			</div>,
+			</div>
 		);
 	}
 
@@ -153,7 +128,7 @@ export function MeDiscordConnect({
 			if (result.guildJoined) {
 				toast.success("Discord setup complete");
 			} else {
-				toast.error("Still couldn't add you to the presence guild — try again");
+				toast.error("Still couldn't add you to the presence guild. Try again.");
 			}
 			await refreshData();
 			router.refresh();
@@ -162,21 +137,16 @@ export function MeDiscordConnect({
 		}
 	};
 
+	// Throwing keeps the confirm open so the patron can try again.
 	const handleDisconnect = async () => {
-		setDisconnecting(true);
-		try {
-			const result = await disconnectMeDiscord();
-			if (!result.ok) {
-				toast.error(result.message);
-				return;
-			}
-			toast.success("Discord disconnected");
-			setDiscordActivityEnabled(false);
-			await refreshData();
-			router.refresh();
-		} finally {
-			setDisconnecting(false);
+		const result = await disconnectMeDiscord();
+		if (!result.ok) {
+			toast.error(result.message);
+			throw new Error(result.message);
 		}
+		toast.success("Discord disconnected");
+		await refreshData();
+		router.refresh();
 	};
 
 	const linkStatusProps = {
@@ -200,37 +170,37 @@ export function MeDiscordConnect({
 
 	// Production off: same Sense ↔ Discord diagram + Pro CTA — no OAuth, no funding bar.
 	if (!productionEnabled) {
-		return wrap(
+		return (
 			<MeDiscordLinkStatus
 				state="pending"
 				{...linkStatusProps}
 				footerAction={pricingLink("Support with Pro")}
-			/>,
+			/>
 		);
 	}
 
 	// Production live but Still tier — upgrade lock, no OAuth.
 	if (!canUseDiscordActivity) {
-		return wrap(
+		return (
 			<MeDiscordLinkStatus
 				state="locked"
 				{...linkStatusProps}
 				footerAction={pricingLink("View plans")}
-			/>,
+			/>
 		);
 	}
 
 	const linkState = resolveDiscordLinkVisualState({
 		connected: Boolean(status?.connected),
 		guildJoined: Boolean(status?.guildJoined),
-		activityEnabled: discordActivityEnabled,
+		activityEnabled: values.discordActivityEnabled,
 	});
 
 	const connectButton = (
 		<Button
 			type="button"
 			className={cn("shrink-0 rounded-full", DETAIL_CANVAS_ON_CARD_HOVER_CLASS)}
-			disabled={connecting || saving || !canUseDiscordActivity}
+			disabled={connecting || !canUseDiscordActivity}
 			onClick={() => void handleConnect()}
 		>
 			<DiscordActionSpinner active={connecting} />
@@ -238,26 +208,19 @@ export function MeDiscordConnect({
 		</Button>
 	);
 
-	// Quiet footer text — same slot as Connect, not a standalone destructive pill.
 	const disconnectAction = (
-		<button
-			type="button"
-			className={cn(
-				"inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-1 font-medium text-muted-foreground text-sm",
-				"select-none transition-colors duration-150 ease-out",
-				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-				"disabled:pointer-events-none disabled:opacity-45",
-				"[@media(hover:hover)]:hover:text-destructive",
-			)}
-			disabled={disconnecting || saving}
-			onClick={() => void handleDisconnect()}
+		<SettingsConfirmButton
+			className="bg-background text-foreground"
+			title="Disconnect Discord?"
+			description="What you listen to and play on Discord stops showing on your profile. You can connect again any time."
+			confirmLabel="Disconnect"
+			onConfirm={handleDisconnect}
 		>
-			<DiscordActionSpinner active={disconnecting} />
-			{disconnecting ? "Disconnecting…" : "Disconnect"}
-		</button>
+			Disconnect
+		</SettingsConfirmButton>
 	);
 
-	return wrap(
+	return (
 		<>
 			<MeDiscordLinkStatus
 				state={linkState}
@@ -268,9 +231,9 @@ export function MeDiscordConnect({
 			{status?.connected ? (
 				<>
 					{!status.guildJoined ? (
-						<div className="flex flex-col gap-3 rounded-2xl bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+						<div className="mt-3 flex flex-col gap-3 rounded-2xl bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
 							<div className="flex gap-3">
-								<CircleAlert
+								<CircleWarningGlyph18
 									className="mt-0.5 size-5 shrink-0 text-muted-foreground"
 									aria-hidden
 								/>
@@ -291,7 +254,7 @@ export function MeDiscordConnect({
 									"shrink-0 rounded-full",
 									DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 								)}
-								disabled={finishingSetup || saving}
+								disabled={finishingSetup}
 								onClick={() => void handleFinishSetup()}
 							>
 								<DiscordActionSpinner active={finishingSetup} />
@@ -300,17 +263,14 @@ export function MeDiscordConnect({
 						</div>
 					) : null}
 
-					<MePreferenceToggle
-						id="discord-activity-enabled"
-						checked={discordActivityEnabled}
-						onChange={setDiscordActivityEnabled}
-						title="Show activity on profile"
-						description="When off, others won't see Discord activity even while connected."
-						onLabel="On"
-						offLabel="Off"
+					<SettingsSwitchRow
+						title="Show Discord activity on my profile"
+						description="When off, nobody sees it, and Discord stays connected."
+						checked={values.discordActivityEnabled}
+						onChange={(next) => setValue("discordActivityEnabled", next)}
 					/>
 				</>
 			) : null}
-		</>,
+		</>
 	);
 }

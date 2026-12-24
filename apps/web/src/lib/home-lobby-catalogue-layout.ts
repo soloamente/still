@@ -56,10 +56,6 @@ export const HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME = "rounded-[2rem]";
 export const HOME_MOVIE_HERO_SHELL_CLASSNAME =
 	"relative isolate overflow-hidden rounded-[2rem] bg-card";
 
-/** Continue watching band — one poster row with a right-edge fade. */
-export const HOME_MOVIE_NEW_RELEASES_SHELL_CLASSNAME =
-	"relative isolate overflow-hidden rounded-[2rem] bg-card py-4";
-
 /** Films and series lobbies, and not while catalogue search replaces the grid. */
 export function movieHomeUsesSplitContainers(
 	browse: string,

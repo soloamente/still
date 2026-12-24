@@ -1,0 +1,274 @@
+/* The theater's control row, along the bottom edge of the picture. */
+.theater-stage {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.theater-stage > * {
+	pointer-events: auto;
+}
+
+.theater-stage:fullscreen {
+	--theater-width: min(100vw, calc(100svh * 16 / 9));
+	background: #000;
+}
+
+.theater-stage:fullscreen .theater-screen-box {
+	border-radius: 0;
+}
+
+/* Tall enough to find with the pointer while the row itself is away. */
+.theater-controls {
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	padding: 3.5rem 0.75rem 0.5rem;
+	color: var(--color-pure-white);
+	background: linear-gradient(
+		to top,
+		rgb(0 0 0 / 0.72),
+		rgb(0 0 0 / 0.4) 45%,
+		transparent
+	);
+	animation: theater-controls-in 260ms ease-out;
+	transition: opacity 200ms ease-out;
+}
+
+/*
+ * YouTube shows its own links along this edge while paused and for a moment
+ * after. The strip turns solid for as long, so the two never mix.
+ */
+.theater-controls[data-embed="true"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(to top, #000 70%, transparent);
+	transition: opacity 200ms ease-out;
+}
+
+.theater-controls[data-embed="true"][data-paused="false"]::before {
+	opacity: 0;
+	transition: opacity 500ms ease-out 3s;
+
+	@starting-style {
+		opacity: 1;
+	}
+}
+
+@keyframes theater-controls-in {
+	from {
+		opacity: 0;
+	}
+}
+
+.theater-controls-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: clamp(0.125rem, 1vw, 0.5rem);
+}
+
+.theater-control {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 9999px;
+	transition:
+		background-color 150ms ease-out,
+		transform 150ms ease-out;
+}
+
+.theater-control:active {
+	transform: scale(0.94);
+}
+
+.theater-control:focus-visible {
+	outline: 2px solid var(--color-pure-white);
+	outline-offset: -2px;
+}
+
+.theater-control-icon {
+	grid-area: 1 / 1;
+	width: 18px;
+	height: 18px;
+	transition:
+		opacity 140ms ease-out,
+		transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.theater-control[data-on="false"] .theater-control-icon:last-child,
+.theater-control[data-on="true"] .theater-control-icon:first-child {
+	opacity: 0;
+	transform: scale(0.7);
+}
+
+.theater-clock {
+	flex: none;
+	min-width: 2.25rem;
+	font-size: 0.8125rem;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.theater-line {
+	position: relative;
+	display: block;
+	height: 2.5rem;
+}
+
+.theater-line-progress {
+	flex: 1;
+	min-width: 0;
+	margin-inline: 0.25rem;
+}
+
+.theater-line-volume {
+	flex: none;
+	width: 4.5rem;
+	margin-inline-end: 0.5rem;
+}
+
+.theater-line-track {
+	position: absolute;
+	inset-inline: 0;
+	top: calc(50% - 2px);
+	height: 4px;
+	overflow: hidden;
+	border-radius: 9999px;
+	background: rgb(255 255 255 / 0.3);
+	transition: transform 160ms ease-out;
+}
+
+.theater-line-fill {
+	position: absolute;
+	inset: 0;
+	background: var(--color-pure-white);
+	transform: scaleX(var(--share));
+	transform-origin: left;
+}
+
+/* As wide as the line, so its own width moves the dot along it. */
+.theater-line-thumb {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	transform: translateX(calc(var(--share) * 100%));
+}
+
+.theater-line-thumb::before {
+	content: "";
+	position: absolute;
+	top: calc(50% - 6px);
+	left: -6px;
+	width: 12px;
+	height: 12px;
+	border-radius: 9999px;
+	background: var(--color-pure-white);
+	transform: scale(0);
+	transition: transform 160ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Readings come four times a second; this fills the gaps between them. */
+.theater-line-progress:not(:active) .theater-line-fill,
+.theater-line-progress:not(:active) .theater-line-thumb {
+	transition: transform 250ms linear;
+}
+
+.theater-line input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+	touch-action: none;
+	appearance: none;
+}
+
+/* A hairline handle, so the pointer and the dot agree at both ends. */
+.theater-line input::-webkit-slider-thumb {
+	appearance: none;
+	width: 1px;
+	height: 2.5rem;
+}
+
+.theater-line input::-moz-range-thumb {
+	width: 1px;
+	height: 2.5rem;
+	border: 0;
+}
+
+.theater-line:active .theater-line-track,
+.theater-line:focus-within:has(:focus-visible) .theater-line-track {
+	transform: scaleY(1.5);
+}
+
+.theater-line:active .theater-line-thumb::before,
+.theater-line:focus-within:has(:focus-visible) .theater-line-thumb::before {
+	transform: scale(1);
+}
+
+.theater-line:has(:focus-visible) .theater-line-thumb::before {
+	outline: 2px solid var(--color-pure-white);
+	outline-offset: 3px;
+}
+
+.theater-controls[data-hidden="true"] {
+	opacity: 0;
+}
+
+@media (hover: hover) {
+	.theater-control:hover {
+		background: rgb(255 255 255 / 0.12);
+	}
+
+	.theater-line:hover .theater-line-track {
+		transform: scaleY(1.5);
+	}
+
+	.theater-line:hover .theater-line-thumb::before {
+		transform: scale(1);
+	}
+}
+
+/* The room goes quiet: controls, title and Close leave the picture alone. */
+.theater .theater-title,
+.theater .theater-close {
+	transition: opacity 200ms ease-out;
+}
+
+.theater[data-idle="true"]
+	:is(.theater-controls, .theater-title, .theater-close) {
+	opacity: 0;
+	transition-duration: 600ms;
+}
+
+.theater[data-idle="true"] .theater-controls-row {
+	pointer-events: none;
+}
+
+.theater[data-idle="true"] {
+	cursor: none;
+}
+
+/* Phones have volume keys. */
+@media (hover: none), (width < 40rem) {
+	.theater-line-volume {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.theater-control,
+	.theater-control-icon,
+	.theater-line-track,
+	.theater-line-progress .theater-line-fill,
+	.theater-line-progress .theater-line-thumb,
+	.theater-line-thumb::before {
+		transition: none;
+	}
+}

@@ -59,6 +59,8 @@ export type PersonFilmographySeed = {
 	profilePath: string | null;
 	/** Role on the title the user tapped from (character or crew job). */
 	roleHint?: string;
+	/** Whether `roleHint` is a character (cast) or a job (crew). */
+	roleKind?: "cast" | "crew";
 };
 
 /**

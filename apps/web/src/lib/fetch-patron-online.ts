@@ -1,4 +1,4 @@
-import { patronAppRoomId } from "@still/realtime";
+import { type PresenceStatus, patronAppRoomId } from "@still/realtime";
 
 import type { PatronActivityState } from "@/lib/patron-activity-tracker";
 import { buildPresenceHeartbeatBody } from "@/lib/patron-activity-tracker";
@@ -57,6 +57,28 @@ export async function touchPatronAppPresenceClient(
 		buildPresenceHeartbeatBody(patronAppRoomId(), activityState),
 		opts,
 	);
+}
+
+const STATUS_SAVE_TIMEOUT_MS = 10_000;
+
+/** Save the status someone picked for themselves. `rooms` are their open title pages. */
+export async function savePresenceStatusClient(
+	status: PresenceStatus,
+	rooms: string[],
+): Promise<boolean> {
+	try {
+		const response = await fetch(`${presenceApiUrl()}/status`, {
+			method: "PUT",
+			credentials: "include",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ status, rooms }),
+			// A stalled save would hold back later picks and the server's answer.
+			signal: AbortSignal.timeout(STATUS_SAVE_TIMEOUT_MS),
+		});
+		return response.ok;
+	} catch {
+		return false;
+	}
 }
 
 /** Leave global online set on unmount / tab close. */

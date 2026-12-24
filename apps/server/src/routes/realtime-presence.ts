@@ -1,4 +1,8 @@
-import { isPatronAppRoomId, patronAppRoomId } from "@still/realtime";
+import {
+	isPatronAppRoomId,
+	PRESENCE_STATUSES,
+	patronAppRoomId,
+} from "@still/realtime";
 import { Elysia, t } from "elysia";
 
 import { context } from "../context";
@@ -16,9 +20,16 @@ import {
 } from "../lib/patron-presence";
 import { normalizeActivityState } from "../lib/presence-activity";
 import { getPresenceRedis } from "../lib/presence-redis";
+import {
+	fetchPresenceStatus,
+	savePresenceStatus,
+} from "../lib/presence-status";
 import { hit } from "../lib/rate-limit";
 import { fetchWorkerOccupancy } from "../lib/realtime-occupancy";
 import { publishRealtimeEvent } from "../lib/realtime-publish";
+
+/** Title rooms one status change may refresh; a tab has one open. */
+const PRESENCE_STATUS_MAX_ROOMS = 4;
 
 /** Upstash (or local dev in-memory shim) for presence ZSET + activity HASH. */
 function presenceRedis(): ListingPresenceRedis | null {
@@ -91,6 +102,41 @@ export const realtimePresenceRoute = new Elysia({
 			}),
 		},
 	)
+	.put(
+		"/status",
+		async ({ body, user, status }) => {
+			if (!user) return status(401, "Sign in");
+			if (
+				!hit(`presence-status:${user.id}`, { limit: 20, windowMs: 60_000 }).ok
+			) {
+				return status(429, "Slow down");
+			}
+			if (!(body.rooms ?? []).every(isListingPresenceRoom)) {
+				return status(403, "Invalid room");
+			}
+
+			const saved = await savePresenceStatus(
+				presenceRedis(),
+				user.id,
+				body.status,
+			);
+			if (!saved) return status(503, "Couldn't save your status. Try again.");
+
+			// Title pages the person has open refresh for everyone else there too.
+			for (const room of [patronAppRoomId(), ...(body.rooms ?? [])]) {
+				publishPresenceUpdated(room);
+			}
+			return { status: body.status };
+		},
+		{
+			body: t.Object({
+				status: t.Union(PRESENCE_STATUSES.map((value) => t.Literal(value))),
+				rooms: t.Optional(
+					t.Array(t.String(), { maxItems: PRESENCE_STATUS_MAX_ROOMS }),
+				),
+			}),
+		},
+	)
 	.delete(
 		"/",
 		async ({ body, user, status }) => {
@@ -142,14 +188,17 @@ export const realtimePresenceRoute = new Elysia({
 				.filter(Boolean);
 
 			const workerEntries = await fetchWorkerOccupancy(patronAppRoomId());
-			const presence = await resolveOnlinePresenceForViewer(
-				user.id,
-				handles,
-				presenceRedis(),
-				workerEntries,
-			);
+			const [presence, viewerStatus] = await Promise.all([
+				resolveOnlinePresenceForViewer(
+					user.id,
+					handles,
+					presenceRedis(),
+					workerEntries,
+				),
+				fetchPresenceStatus(presenceRedis(), user.id),
+			]);
 
-			return { presence };
+			return { presence, viewerStatus };
 		},
 		{
 			query: t.Object({

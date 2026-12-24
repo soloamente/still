@@ -1,6 +1,7 @@
 import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
+import { tmdbCorsSrc } from "@/lib/tmdb-poster-url";
 
 /**
  * TMDb headshot when available; otherwise canvas + centered “No image” pill.
@@ -24,7 +25,7 @@ export function PersonCreditPortrait({
 	if (profilePath) {
 		return (
 			<Image
-				src={`https://image.tmdb.org/t/p/w342${profilePath}`}
+				src={tmdbCorsSrc(`https://image.tmdb.org/t/p/w342${profilePath}`)}
 				alt=""
 				width={342}
 				height={513}
@@ -37,6 +38,7 @@ export function PersonCreditPortrait({
 				sizes={sizes}
 				// Always TMDb CDN — skip Vercel Image Optimization.
 				unoptimized
+				crossOrigin="anonymous"
 			/>
 		);
 	}

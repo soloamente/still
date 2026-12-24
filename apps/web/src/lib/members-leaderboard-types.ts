@@ -18,6 +18,8 @@ export type MembersLeaderboardEntry = {
 	planTier: PlanTierId;
 	staffRole: StaffRole | null;
 	count: number;
+	/** Newest distinct reviewed posters, newest first. */
+	posterPaths?: string[];
 	viewerFollows: boolean;
 };
 

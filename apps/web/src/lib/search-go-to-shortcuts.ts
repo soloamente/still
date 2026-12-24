@@ -1,6 +1,5 @@
 import type { LucideIcon } from "lucide-react";
 import {
-	Bell,
 	Compass,
 	Film,
 	ListMusic,
@@ -51,12 +50,6 @@ export const SEARCH_GO_TO_SHORTCUTS: readonly SearchGoToShortcut[] = [
 		href: "/achievements",
 	},
 	{ id: "chat", label: "Chat", icon: MessageCircle, href: "/chat" },
-	{
-		id: "notifications",
-		label: "Notifications",
-		icon: Bell,
-		href: "/notifications",
-	},
 ] as const;
 
 export function filterGoToShortcuts(query: string): SearchGoToShortcut[] {

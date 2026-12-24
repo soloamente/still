@@ -9,10 +9,8 @@ import { JournalReadTracker } from "@/components/journal/journal-read-tracker";
 import { APP_NAME } from "@/lib/app-brand";
 import { fetchJournalPostBySlug } from "@/lib/fetch-journal";
 import { formatTimeAgoLabel } from "@/lib/format";
-import {
-	ogImageMetadataFields,
-	ogJournalPath,
-} from "@/lib/og/og-image-metadata";
+import { shareImageMetadataFields } from "@/lib/link-previews/share-image";
+import { ogJournalPath } from "@/lib/og/og-image-metadata";
 
 export async function generateMetadata({
 	params,
@@ -28,6 +26,10 @@ export async function generateMetadata({
 	const title = post.title;
 	const description = post.dek?.trim() || post.body.slice(0, 160);
 	const canonical = `/journal/${post.slug}`;
+	const share = shareImageMetadataFields(canonical, {
+		url: ogJournalPath(post.slug),
+		alt: title,
+	});
 
 	return {
 		title,
@@ -35,7 +37,7 @@ export async function generateMetadata({
 		alternates: { canonical },
 		robots: { index: true, follow: true },
 		openGraph: {
-			...ogImageMetadataFields(ogJournalPath(post.slug), title).openGraph,
+			...share.openGraph,
 			title,
 			description,
 			url: canonical,
@@ -45,7 +47,7 @@ export async function generateMetadata({
 		twitter: {
 			title,
 			description,
-			...ogImageMetadataFields(ogJournalPath(post.slug), title).twitter,
+			...share.twitter,
 		},
 	};
 }

@@ -51,7 +51,9 @@ export type ShowcaseItem =
 			seasonNumber?: number;
 			episodeNumber?: number;
 	  }
-	| { kind: "review"; id: string };
+	| { kind: "review"; id: string }
+	/** Profile **Games** side spotlight — IGDB id of a game the patron logged. */
+	| { kind: "game"; id: number };
 
 /**
  * One row per `user`. Holds the Letterboxd-style social handle plus all the
@@ -98,6 +100,8 @@ export const profile = pgTable(
 				"achievements",
 			])
 			.notNull(),
+		/** IANA zone from the browser, e.g. `Europe/Rome`. Null means UTC. */
+		timeZone: text("time_zone"),
 		// Free-form preference jsonb — keyboard shortcuts, hidden columns, etc.
 		preferences: jsonb("preferences")
 			.$type<Record<string, unknown>>()

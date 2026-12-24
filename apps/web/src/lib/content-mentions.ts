@@ -128,6 +128,13 @@ export function parseBodyWithMentions(body: string): ContentMentionPart[] {
 	return parts.length > 0 ? parts : [{ type: "text", value: body }];
 }
 
+/** Tags as plain names, for previews inside a card that is already a button. */
+export function bodyWithMentionLabels(body: string): string {
+	return parseBodyWithMentions(body)
+		.map((part) => (part.type === "text" ? part.value : part.label))
+		.join("");
+}
+
 /** Active `#` typeahead — returns null when not tagging a film/TV title. */
 export function getActiveListingMentionQuery(
 	body: string,

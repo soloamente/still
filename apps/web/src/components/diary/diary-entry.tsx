@@ -8,6 +8,7 @@ import { StarRating } from "@/components/rating/star-rating";
 import { VisibilityChip } from "@/components/review/visibility-chip";
 import { formatDate } from "@/lib/format";
 import type { HomeVenue } from "@/lib/home-venue";
+import type { LogCategoryRatings } from "@/lib/log-category-ratings";
 import type { TvLogScope } from "@/lib/tv-watch-types";
 
 /** Shared poster/title fields for diary rows — either a film or a series. */
@@ -26,6 +27,8 @@ export type DiaryLogRow = {
 		/** Row insertion time — deterministic tiebreaker when watchedAt ties. */
 		createdAt?: string;
 		rating: number | null;
+		/** Saved Advanced rating scores (tenths), for the edit sheet. */
+		categoryRatings?: LogCategoryRatings | null;
 		liked: boolean;
 		rewatch: boolean;
 		note: string | null;

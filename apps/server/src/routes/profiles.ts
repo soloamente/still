@@ -51,6 +51,7 @@ import {
 	putImageAsset,
 } from "../lib/asset-store";
 import { backfillMissingListingPosters } from "../lib/backfill-listing-posters";
+import { fetchCinemaCard } from "../lib/cinema-card";
 import { createCompanionNowWatching } from "../lib/companion-now-watching-redis";
 import { contentPrivatePayload } from "../lib/content-private";
 import {
@@ -101,7 +102,7 @@ import {
 } from "../lib/plan-feature-access";
 import { invalidatePresenceProfileMetadata } from "../lib/presence-profile-metadata-cache";
 import {
-	isProfileAccentId,
+	isProfileAccent,
 	PROFILE_PREF_PROFILE_ACCENT,
 	profileAccentHex,
 } from "../lib/profile-appearance";
@@ -123,6 +124,15 @@ import {
 	parseFilmographyVenue,
 } from "../lib/profile-filmography-query";
 import {
+	fetchProfileGameLogsCount,
+	fetchProfileGameLogsPage,
+	parseProfileGamesLimit,
+	parseProfileGamesOrder,
+	parseProfileGamesPage,
+	parseProfileGamesStatus,
+	profileGamesTotalPages,
+} from "../lib/profile-games-query";
+import {
 	isAnimatedGifUpload,
 	mergeAvatarAnimationPref,
 	mergeBannerAnimationPref,
@@ -137,6 +147,7 @@ import {
 import {
 	fetchProfileReviewsCount,
 	fetchProfileReviewsPage,
+	parseProfileReviewsKind,
 	parseProfileReviewsLimit,
 	parseProfileReviewsPage,
 	resolveProfileReviewsAccess,
@@ -149,6 +160,7 @@ import {
 	hydrateShowcaseTiles,
 	validateShowcaseItemsForUser,
 } from "../lib/profile-showcase";
+import { publicProfileFields } from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import { recomputeUserTasteSignature } from "../lib/recompute-user-taste-signature";
 import { recordProductEvent } from "../lib/record-product-event";
@@ -164,6 +176,7 @@ import { routeBody } from "../lib/route-body";
 import { sanitizeAppearancePreferences } from "../lib/sanitize-appearance-preferences";
 import { ensureFreshTasteSignature } from "../lib/taste-signature-cache";
 import { resolveTvTitleScore } from "../lib/tv-title-score";
+import { isUserEmailVerified } from "../lib/user-email-verified";
 import { getWatchStreakSnapshot } from "../lib/watch-streak-sync";
 import {
 	fetchYearInReviewForUser,
@@ -235,6 +248,12 @@ export const profilesRoute = new Elysia({
 			if (!hit(`profile:update:${user.id}`, { limit: 20, windowMs: 60_000 }).ok)
 				return status(429, "Slow down");
 			const body = routeBody<ProfileMePatchBody>(rawBody);
+
+			// Setup only ends with a confirmed email. Read from the database, since
+			// the session copy can be stale, and with no exception in development.
+			if (body.markOnboarded && !(await isUserEmailVerified(user.id))) {
+				return status(403, emailVerificationRequiredBody());
+			}
 
 			if (body.isPrivate === false || body.defaultVisibility === "public") {
 				try {
@@ -433,8 +452,14 @@ export const profilesRoute = new Elysia({
 			// Pro profile accent preset mirrors into public `accentColor` for visitors.
 			if (preferencesForUpdate !== undefined) {
 				const accentPref = preferencesForUpdate[PROFILE_PREF_PROFILE_ACCENT];
-				if (isProfileAccentId(accentPref)) {
+				if (isProfileAccent(accentPref)) {
 					set.accentColor = profileAccentHex(accentPref);
+				} else if (
+					mergedPreferences &&
+					PROFILE_PREF_PROFILE_ACCENT in mergedPreferences
+				) {
+					// The accent was removed in this save.
+					set.accentColor = null;
 				}
 			}
 
@@ -762,6 +787,7 @@ export const profilesRoute = new Elysia({
 							t.Literal("movie"),
 							t.Literal("tv"),
 							t.Literal("review"),
+							t.Literal("game"),
 						]),
 						id: t.Union([t.Number(), t.String()]),
 						logScope: t.Optional(
@@ -1054,6 +1080,13 @@ export const profilesRoute = new Elysia({
 						),
 						...(viewer ? [ne(profile.userId, viewer.id)] : []),
 					),
+				)
+				// Same order as rankProfileSearchHits, so a common name cannot push
+				// people the viewer follows, or a handle match, past the row cap.
+				.orderBy(
+					sql`case when ${follow.followerId} is null then 2 when ${follow.isMutual} then 0 else 1 end`,
+					sql`case when ${ilike(profile.handle, handlePrefix)} then 0 else 1 end`,
+					sql`length(${profile.handle})`,
 				)
 				.limit(50);
 			const userIds = rows.map((row) => row.userId);
@@ -1489,6 +1522,46 @@ export const profilesRoute = new Elysia({
 			}),
 		},
 	)
+	/** Paginated game logs for the profile **Games** category — viewer-scoped visibility. */
+	.get(
+		"/:handle/games",
+		async ({ params, query, user: viewer, status }) => {
+			const handle = params.handle.toLowerCase();
+			const [row] = await db
+				.select({ userId: profile.userId, isPrivate: profile.isPrivate })
+				.from(profile)
+				.where(eq(profile.handle, handle))
+				.limit(1);
+			if (!row) return status(404, "Not found");
+			const viewerId = viewer?.id ?? null;
+			if (row.isPrivate && viewerId !== row.userId)
+				return status(403, contentPrivatePayload("profile"));
+
+			const limit = parseProfileGamesLimit(query.limit);
+			const { results, total } = await fetchProfileGameLogsPage({
+				userId: row.userId,
+				viewerId,
+				order: parseProfileGamesOrder(query.order),
+				status: parseProfileGamesStatus(query.status),
+				page: parseProfileGamesPage(query.page),
+				limit,
+			});
+			return {
+				results,
+				total_pages: profileGamesTotalPages(total, limit),
+				total_results: total,
+			};
+		},
+		{
+			params: t.Object({ handle: t.String() }),
+			query: t.Object({
+				order: t.Optional(t.String()),
+				status: t.Optional(t.String()),
+				page: t.Optional(t.String()),
+				limit: t.Optional(t.String()),
+			}),
+		},
+	)
 	/** Paginated published reviews for the profile **Reviews** tab. */
 	.get(
 		"/:handle/reviews",
@@ -1509,6 +1582,7 @@ export const profilesRoute = new Elysia({
 				viewerId,
 				page,
 				limit,
+				kind: parseProfileReviewsKind(query.kind),
 			});
 
 			return {
@@ -1522,6 +1596,7 @@ export const profilesRoute = new Elysia({
 			query: t.Object({
 				page: t.Optional(t.String()),
 				limit: t.Optional(t.String()),
+				kind: t.Optional(t.String()),
 			}),
 		},
 	)
@@ -1708,11 +1783,14 @@ export const profilesRoute = new Elysia({
 				personFavoritesCount,
 				pinnedReviews,
 				lists,
+				gameLists,
+				gameCounts,
 				pinned,
 				curator,
 				earnedBadges,
 				unlockedAchievements,
 				targetEntitlements,
+				cinemaCard,
 			] = await Promise.all([
 				hasCachedFollowCounts && cachedStats?.followers != null
 					? Promise.resolve({ followers: cachedStats.followers })
@@ -1758,11 +1836,31 @@ export const profilesRoute = new Elysia({
 							eq(list.userId, targetUserId),
 							eq(list.isPublic, true),
 							isNull(list.removedAt),
+							ne(list.kind, "games"),
 						),
 					)
 					.orderBy(desc(list.likesCount), desc(list.updatedAt))
 					.limit(6)
 					.then((listRows) => withCoverPosterPaths(listRows)),
+				// Games category — public game lists.
+				db
+					.select()
+					.from(list)
+					.where(
+						and(
+							eq(list.userId, targetUserId),
+							eq(list.isPublic, true),
+							isNull(list.removedAt),
+							eq(list.kind, "games"),
+						),
+					)
+					.orderBy(desc(list.likesCount), desc(list.updatedAt))
+					.limit(12)
+					.then((listRows) => withCoverPosterPaths(listRows)),
+				Promise.all([
+					fetchProfileGameLogsCount(targetUserId, viewerId),
+					fetchProfileReviewsCount(targetUserId, viewerId, "game"),
+				]).then(([games, reviews]) => ({ games, reviews })),
 				// Pinned badges.
 				db
 					.select()
@@ -1798,6 +1896,11 @@ export const profilesRoute = new Elysia({
 					)
 					.orderBy(desc(userAchievement.unlockedAt)),
 				loadPatronEntitlements(targetUserId),
+				// Films seen → cinema card level. Decorative, so a failed read leaves it out.
+				fetchCinemaCard(targetUserId, viewerId).catch((error: unknown) => {
+					console.error("[profiles] cinema card failed", error);
+					return null;
+				}),
 			]);
 
 			// Legacy taste rows only stored second-person headline — refresh before paint.
@@ -1837,7 +1940,6 @@ export const profilesRoute = new Elysia({
 			const showBirthday = readShowBirthDateOnProfilePref(
 				row.profile.preferences as Record<string, unknown> | null,
 			);
-			const { birthDate: _privateBirthDate, ...publicProfile } = row.profile;
 			const birthdayDisplay =
 				showBirthday && birthIso
 					? formatBirthdayDisplayPublic(birthIso)
@@ -1858,7 +1960,7 @@ export const profilesRoute = new Elysia({
 			return {
 				user: { id: row.user.id, name: row.user.name, image: row.user.image },
 				profile: {
-					...publicProfile,
+					...publicProfileFields(row.profile, { isOwner }),
 					diaryMetalTier,
 					planTier,
 					staffRole,
@@ -1882,9 +1984,12 @@ export const profilesRoute = new Elysia({
 				pinnedReviews: pinnedReviewsEnabled ? pinnedReviews : [],
 				showcaseResolved,
 				lists,
+				gameLists,
+				gameCounts,
 				pinnedBadges: pinned,
 				earnedBadges,
 				unlockedAchievements,
+				cinemaCard,
 			};
 		},
 		{ params: t.Object({ handle: t.String() }) },

@@ -10,7 +10,11 @@ import {
 	listBoardRowPosterUrl,
 	listPosterDisplayUrl,
 } from "@/lib/list-cover-image";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /** Neutral poster edge — pure black/white outline (better-ui image outlines). */
 const LIST_POSTER_OUTLINE_CLASS =
@@ -53,12 +57,13 @@ export function ListCoverRail({
 		>
 			{heroSrc ? (
 				<Image
-					src={heroSrc}
+					src={tmdbCorsSrc(heroSrc)}
 					alt=""
 					fill
 					sizes="(max-width: 640px) 84px, 104px"
 					className="object-cover"
 					unoptimized={isListCoverProxySrc(heroSrc) || isTmdbCdnUrl(heroSrc)}
+					crossOrigin={tmdbCrossOrigin(heroSrc)}
 				/>
 			) : (
 				<div className="grid size-full place-items-center bg-muted/40">

@@ -3,7 +3,6 @@
 import { cn } from "@still/ui/lib/utils";
 import { useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { HOME_TASTE_HERO_MEDIA_OVERSCAN_CLASSNAME } from "@/lib/home-taste-hero-layout";
 import {
 	buildTasteHeroStillSlideUrls,
@@ -13,6 +12,7 @@ import {
 	HOME_TASTE_HERO_STILLS_INTERVAL_MS,
 } from "@/lib/home-taste-hero-stills-carousel";
 import { fetchMovieReviewStills } from "@/lib/still-api-fetch";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 const STILL_OBJECT_POSITION_CLASSNAME =
 	"object-cover object-[center_52%] sm:object-[center_42%] min-[2000px]:object-[center_48%]";
@@ -122,7 +122,8 @@ export function HomeTasteHeroStillsCarousel({
 						decoding="async"
 						fetchPriority={isActive ? "high" : "low"}
 						onError={() => dropSlide(url)}
-						src={url}
+						src={tmdbCorsSrc(url)}
+						crossOrigin={tmdbCrossOrigin(url)}
 						style={{
 							opacity: isActive ? 1 : 0,
 							filter: isActive

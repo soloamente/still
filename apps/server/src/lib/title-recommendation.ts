@@ -225,9 +225,20 @@ export type RecommendationNotificationInput = {
 	sensitive: boolean;
 };
 
+/** The sender's own words, or the reason they picked. */
+export function recommendationDetail(
+	note: string | null,
+	reasonCode: TitleRecommendationReasonCode | null,
+): string | null {
+	if (note) return `“${note}”`;
+	return reasonCode ? RECOMMENDATION_REASON_LABELS[reasonCode] : null;
+}
+
 /**
- * Inbox row for `recommendation.received`. Sensitive sends omit the title,
- * artwork and note from every preview field; the deep link still resolves.
+ * Inbox row for `recommendation.received`. It is stored in full and marked
+ * `sealed`; `recommendation-seal.ts` hides the title until it's opened.
+ * Sensitive sends omit the title, artwork and note from every preview field;
+ * the deep link still resolves.
  */
 export function buildRecommendationNotification(
 	input: RecommendationNotificationInput,
@@ -248,6 +259,7 @@ export function buildRecommendationNotification(
 		fromName: sender,
 		mediaKind: input.mediaKind,
 		...idField,
+		sealed: true,
 		sensitive: input.sensitive,
 		posterPath: input.sensitive ? null : input.posterPath,
 		href: recommendationHref(
@@ -265,14 +277,9 @@ export function buildRecommendationNotification(
 		};
 	}
 
-	const body = input.note
-		? `“${input.note}”`
-		: input.reasonCode
-			? RECOMMENDATION_REASON_LABELS[input.reasonCode]
-			: null;
 	return {
 		title: `${sender} thinks you’d like ${input.title}`,
-		body,
+		body: recommendationDetail(input.note, input.reasonCode),
 		payload,
 	};
 }

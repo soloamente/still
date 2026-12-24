@@ -151,7 +151,6 @@ export function WatchlistCatalogFiltersPopover({
 			type="button"
 			className={HOME_LOBBY_FILTERS_TRIGGER_CLASSNAME}
 			aria-label={`Watchlist filters — ${regionLabel}`}
-			title={`Watchlist filters — ${regionLabel}`}
 		>
 			<IconSlider size="1.125rem" className="shrink-0 opacity-95" aria-hidden />
 		</button>
@@ -212,7 +211,7 @@ export function WatchlistCatalogFiltersPopover({
 								Turn on an alert on a poster when you want to know that save has
 								started streaming. Defaults live in{" "}
 								<Link
-									href="/me/settings"
+									href="/me/settings/catalogue"
 									className="font-medium text-foreground underline-offset-4 [@media(hover:hover)]:hover:underline"
 								>
 									Settings

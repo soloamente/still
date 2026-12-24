@@ -19,6 +19,7 @@ export function diaryLogToQuickLogOpenPayload(
 		posterUrl: listing.posterPath,
 		watchedAt: row.log.watchedAt,
 		rating: row.log.rating,
+		categoryRatings: row.log.categoryRatings,
 		note: row.log.note,
 		liked: row.log.liked,
 		rewatch: row.log.rewatch,

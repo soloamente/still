@@ -1,6 +1,8 @@
 /** Discover fetch options shared by movie and TV catalogue tag search. */
 export type CatalogueTagDiscoverOpts = {
 	companyId?: number;
+	/** Shows only. */
+	networkId?: number;
 	/** TMDb watch provider ids — server applies flatrate + Settings watch region. */
 	providerIds?: number[];
 	genreIds?: number[];
@@ -31,6 +33,7 @@ export function planCatalogueTagSearch(input: {
 	q: string;
 	listingKind: "movie" | "tv";
 	studioId: number | null;
+	networkId?: number | null;
 	streamingProviderId: number | null;
 	genreIds: number[];
 	keywordIds: number[];
@@ -38,6 +41,7 @@ export function planCatalogueTagSearch(input: {
 	const q = input.q.trim();
 	const hasDiscoverFilters =
 		input.studioId != null ||
+		input.networkId != null ||
 		input.streamingProviderId != null ||
 		input.genreIds.length > 0 ||
 		input.keywordIds.length > 0;
@@ -48,6 +52,7 @@ export function planCatalogueTagSearch(input: {
 			listingKind: input.listingKind,
 			opts: {
 				companyId: input.studioId ?? undefined,
+				networkId: input.networkId ?? undefined,
 				providerIds:
 					input.streamingProviderId != null
 						? [input.streamingProviderId]

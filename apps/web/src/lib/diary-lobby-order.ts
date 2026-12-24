@@ -100,7 +100,7 @@ export function coerceDiaryLogRows(rows: DiaryLogRow[]): DiaryLogRow[] {
 export type DiaryLobbyOrder = "latest_seen" | "earliest_seen" | "title_az";
 
 /** Movies vs TV ledger — mirrors profile `?tab=movies|tv`. */
-export type DiaryLedgerTabId = "movies" | "tv" | "games";
+export type DiaryLedgerTabId = "movies" | "tv" | "games" | "music";
 
 /** Distinct watch years + decade starts for diary period chips (from API). */
 export type DiaryWatchPeriods = {
@@ -108,7 +108,7 @@ export type DiaryWatchPeriods = {
 	decades: number[];
 };
 
-const DIARY_LEDGER_TABS = new Set<string>(["movies", "tv", "games"]);
+const DIARY_LEDGER_TABS = new Set<string>(["movies", "tv", "games", "music"]);
 
 /** Resolves `?tab=` on `/diary` — defaults to Movies when both exist. */
 export function resolveDiaryLedgerTab(

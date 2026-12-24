@@ -43,11 +43,16 @@ const SEARCH_GRID_POSTER_SKELETON_KEYS = [
 	"p12",
 ] as const;
 
-/** Poster grid placeholder while the search RSC payload streams. */
-export function HomeCatalogueSearchGridSkeleton() {
+/** Poster grid placeholder while a catalogue grid loads (search, wishlist, profile Library). */
+export function HomeCatalogueSearchGridSkeleton({
+	label = "Loading search results…",
+}: {
+	/** Screen-reader text for what is loading. */
+	label?: string;
+} = {}) {
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" aria-busy aria-live="polite">
-			<p className="sr-only">Loading search results…</p>
+			<p className="sr-only">{label}</p>
 			<div className={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}>
 				{SEARCH_GRID_POSTER_SKELETON_KEYS.map((posterKey) => (
 					<ShimmerBone

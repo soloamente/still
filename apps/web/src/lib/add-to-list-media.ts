@@ -4,20 +4,16 @@ export type AddToListMedia =
 			listingKind: "movie" | "tv";
 			tmdbId: number;
 			title: string;
+			/** Shown in the confirmation. */
+			posterUrl?: string | null;
 	  }
 	| {
 			listingKind: "game";
 			gameId: number;
 			title: string;
+			/** Shown in the confirmation. */
+			posterUrl?: string | null;
 	  };
-
-export function addToListEntityLabel(
-	listingKind: AddToListMedia["listingKind"],
-): "Film" | "Show" | "Game" {
-	if (listingKind === "movie") return "Film";
-	if (listingKind === "tv") return "Show";
-	return "Game";
-}
 
 export function addToListListKindQuery(
 	media: AddToListMedia,

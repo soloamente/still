@@ -3,7 +3,6 @@
 import { Input } from "@still/ui/components/input";
 import { Textarea } from "@still/ui/components/textarea";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { MeFormField } from "@/components/profile/me-form-field";
@@ -14,6 +13,7 @@ import {
 	type PlanFeature,
 	type PlanTier,
 } from "@/lib/staff-plan-features-api";
+import { toast } from "@/lib/toast";
 
 import { PlanBuildStatusChipFilter } from "./plan-build-status-chip-filter";
 import { planFieldControlClass } from "./plan-field-control-class";

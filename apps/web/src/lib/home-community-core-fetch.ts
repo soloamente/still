@@ -1,3 +1,9 @@
+import type { FeedPerson } from "@/components/feed/feed-person-avatar";
+import {
+	type CommunityListing,
+	type CommunityTitleColumns,
+	toCommunityListing,
+} from "@/lib/community-listing";
 import type { CuratorSpotlightPatron } from "@/lib/creator-recognition";
 import {
 	type ActivityFeedCursor,
@@ -19,20 +25,10 @@ import {
 	COMMUNITY_LISTS_LIMIT,
 	COMMUNITY_REVIEWS_LIMIT,
 } from "@/lib/still-api-fetch";
-import { tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
-
-export type HomeCommunityReviewAuthor = {
-	userId: string;
-	name: string;
-	handle: string;
-	image: string | null;
-	avatarIsAnimated?: boolean;
-};
 
 export type HomeCommunityReviewRow = {
 	id: string;
 	userId: string;
-	movieId: number;
 	title: string | null;
 	body: string;
 	rating: number | null;
@@ -40,18 +36,15 @@ export type HomeCommunityReviewRow = {
 	commentsCount: number;
 	publishedAt: string;
 	containsSpoilers: boolean;
+	/** Whether the signed-in viewer already likes it. */
+	viewerLiked: boolean;
 	audioUrl?: string | null;
 	audioDurationMs?: number | null;
-	author?: HomeCommunityReviewAuthor;
-	listing?: {
-		title: string;
-		posterUrl: string | null;
-		href: string;
-		listingKind: "movie";
-	};
+	author: FeedPerson;
+	listing: CommunityListing | null;
 };
 
-/** One `/api/reviews/recent` raw row → community review card row (shared RSC + client). */
+/** One `/api/reviews/recent` or feed review row → card data (shared RSC + client). */
 export function mapCommunityReviewRow(
 	raw: unknown,
 ): HomeCommunityReviewRow | null {
@@ -59,7 +52,6 @@ export function mapCommunityReviewRow(
 		review: {
 			id: string;
 			userId: string;
-			movieId: number;
 			title: string | null;
 			body: string;
 			rating: number | null;
@@ -70,23 +62,14 @@ export function mapCommunityReviewRow(
 			audioDurationMs?: number | null;
 			containsSpoilers?: boolean;
 		};
-		movie: { tmdbId: number; title: string; posterPath: string | null } | null;
-		user: { id: string; name: string; image: string | null } | null;
-		profile: {
-			handle: string;
-			displayName: string;
-			preferences?: Record<string, unknown> | null;
-		} | null;
-	};
+		viewerLiked?: boolean;
+	} & FeedPerson &
+		CommunityTitleColumns;
 	const r = row.review;
 	if (!r?.id) return null;
-	const movie = row.movie;
-	const handle = row.profile?.handle ?? row.user?.id ?? r.userId;
-	const displayName = row.profile?.displayName ?? row.user?.name ?? "Member";
 	return {
 		id: r.id,
 		userId: r.userId,
-		movieId: r.movieId,
 		title: r.title,
 		body: r.body,
 		rating: r.rating,
@@ -94,22 +77,11 @@ export function mapCommunityReviewRow(
 		commentsCount: r.commentsCount ?? 0,
 		publishedAt: coerceActivityTimestamp(r.publishedAt),
 		containsSpoilers: r.containsSpoilers ?? false,
+		viewerLiked: row.viewerLiked ?? false,
 		audioUrl: r.audioUrl ?? null,
 		audioDurationMs: r.audioDurationMs ?? null,
-		author: {
-			userId: row.user?.id ?? r.userId,
-			name: displayName,
-			handle,
-			image: row.user?.image ?? null,
-		},
-		listing: movie
-			? {
-					title: movie.title,
-					posterUrl: tmdbPosterUrlFromPath(movie.posterPath, "w185"),
-					href: `/movies/${movie.tmdbId}`,
-					listingKind: "movie" as const,
-				}
-			: undefined,
+		author: { user: row.user, profile: row.profile },
+		listing: toCommunityListing(row),
 	};
 }
 
@@ -119,7 +91,17 @@ type HomeSession = {
 	user?: { id: string } | null;
 } | null;
 
+/** The separate requests behind the Community tabs. */
+export type CommunitySeedPart =
+	| "lists"
+	| "reviews"
+	| "topRated"
+	| "following"
+	| "discover";
+
 export type CommunityFeedSeed = {
+	/** Requests that failed, so an error never reads as "nothing here". */
+	failedParts: CommunitySeedPart[];
 	listSeeds: ListLobbySeed[];
 	/** Total public lists in the active community period (likes-ordered lobby). */
 	listTotalCount: number;
@@ -139,7 +121,23 @@ export type CommunityFeedSeed = {
 	initialActivityCursor: ActivityFeedCursor | null;
 };
 
+type SeedResponse = { data: unknown; error?: unknown };
+
+function toFailedSeedResponse(error: unknown): SeedResponse {
+	console.error("[community] feed request failed", error);
+	return { data: null, error };
+}
+
+function failedSeedParts(
+	parts: Partial<Record<CommunitySeedPart, SeedResponse>>,
+): CommunitySeedPart[] {
+	return (Object.keys(parts) as CommunitySeedPart[]).filter((part) =>
+		Boolean(parts[part]?.error),
+	);
+}
+
 const EMPTY_COMMUNITY_SEED: CommunityFeedSeed = {
+	failedParts: [],
 	listSeeds: [],
 	listTotalCount: 0,
 	reviews: [],
@@ -172,7 +170,7 @@ export async function fetchHomeCommunityFeedSeed(input: {
 				.get({
 					query: { limit: String(COMMUNITY_LISTS_LIMIT), ...periodQuery },
 				})
-				.catch(() => ({ data: [] })),
+				.catch(toFailedSeedResponse),
 			input.api.api.profiles.curators.spotlight
 				.get({ query: { limit: "6" } })
 				.catch(() => ({ data: { patrons: [] } })),
@@ -194,6 +192,7 @@ export async function fetchHomeCommunityFeedSeed(input: {
 			| undefined;
 		return {
 			...EMPTY_COMMUNITY_SEED,
+			failedParts: failedSeedParts({ lists: listsRes }),
 			listSeeds,
 			listTotalCount,
 			curatorSpotlights: curatorPayload?.patrons ?? [],
@@ -207,7 +206,7 @@ export async function fetchHomeCommunityFeedSeed(input: {
 				.get({
 					query: { limit: String(COMMUNITY_REVIEWS_LIMIT), ...periodQuery },
 				})
-				.catch(() => ({ data: [] })),
+				.catch(toFailedSeedResponse),
 			input.api.api.reviews.recent
 				.get({
 					query: {
@@ -216,7 +215,7 @@ export async function fetchHomeCommunityFeedSeed(input: {
 						...periodQuery,
 					},
 				})
-				.catch(() => ({ data: [] })),
+				.catch(toFailedSeedResponse),
 		]);
 		const rawReviews = (reviewsRes.data as unknown[]) ?? [];
 		const reviews = rawReviews
@@ -228,6 +227,10 @@ export async function fetchHomeCommunityFeedSeed(input: {
 			.filter((r): r is HomeCommunityReviewRow => r != null);
 		return {
 			...EMPTY_COMMUNITY_SEED,
+			failedParts: failedSeedParts({
+				reviews: reviewsRes,
+				topRated: topRatedRes,
+			}),
 			reviews,
 			topRatedReviews,
 			initialReviewCursor:
@@ -238,28 +241,37 @@ export async function fetchHomeCommunityFeedSeed(input: {
 	}
 
 	if (input.feed === "activity") {
-		const discoverRes = await input.api.api.feed.discover
-			.get({ query: periodQuery })
-			.catch(() => ({ data: { items: [] } }));
+		const [discoverRes, activityRes]: [SeedResponse, SeedResponse | null] =
+			await Promise.all([
+				input.api.api.feed.discover
+					.get({ query: periodQuery })
+					.catch(toFailedSeedResponse),
+				input.session
+					? input.api.api.feed
+							.get({
+								query: {
+									limit: String(COMMUNITY_ACTIVITY_LIMIT),
+									...periodQuery,
+								},
+							})
+							.catch(toFailedSeedResponse)
+					: null,
+			]);
 		const discoverActivityItems = parseFeedApiActivityItems(
 			discoverRes.data as {
 				items?: { kind: string; at: string | Date; payload: unknown }[];
 			},
 		);
 
-		if (!input.session) {
+		if (!activityRes) {
 			return {
 				...EMPTY_COMMUNITY_SEED,
+				failedParts: failedSeedParts({ discover: discoverRes }),
 				discoverActivityItems,
 				activityItems: discoverActivityItems,
 			};
 		}
 
-		const activityRes = await input.api.api.feed
-			.get({
-				query: { limit: String(COMMUNITY_ACTIVITY_LIMIT), ...periodQuery },
-			})
-			.catch(() => ({ data: { items: [] } }));
 		const activityItems = parseFeedApiActivityItems(
 			activityRes.data as {
 				items?: { kind: string; at: string | Date; payload: unknown }[];
@@ -272,6 +284,10 @@ export async function fetchHomeCommunityFeedSeed(input: {
 				: null;
 		return {
 			...EMPTY_COMMUNITY_SEED,
+			failedParts: failedSeedParts({
+				following: activityRes,
+				discover: discoverRes,
+			}),
 			activityItems,
 			discoverActivityItems,
 			initialActivityCursor,

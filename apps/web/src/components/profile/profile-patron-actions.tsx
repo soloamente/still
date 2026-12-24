@@ -1,9 +1,11 @@
 "use client";
 
+import { UserCheckGlyph18 } from "@still/ui/icons/nucleo-ui/UserCheckGlyph18";
+import { UserPlusGlyph18 } from "@still/ui/icons/nucleo-ui/UserPlusGlyph18";
+import { UserXmarkGlyph18 } from "@still/ui/icons/nucleo-ui/UserXmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import {
 	DetailMotionButton,
@@ -13,11 +15,13 @@ import { PlanFeatureGate } from "@/components/plans/plan-feature-gate";
 import { usePatronEntitlementsOptional } from "@/components/plans/use-patron-entitlements";
 import { PROFILE_HEADER_PILL_PRESS_CLASS } from "@/components/profile/profile-stat-cell";
 import { TasteOverlapDialog } from "@/components/profile/taste-overlap-dialog";
+import { RollingLabel } from "@/components/ui/rolling-label";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { DETAIL_MOTION_PRESSABLE_CLASS } from "@/lib/detail-action-motion";
 import { profileTasteCompareFromSearch } from "@/lib/notification-href";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
+import { toast } from "@/lib/toast";
 
 /** Secondary pill on `bg-card` — matches profile stat pills under the banner. */
 const secondaryPill = cn(
@@ -65,7 +69,7 @@ export function ProfilePatronActions({
 							trackSenseProductEvent("taste_card.shared", { handle });
 							toast.success("Taste card link copied");
 						} catch {
-							toast.error("Could not copy link");
+							toast.error("Couldn't copy link");
 						}
 					}}
 				>
@@ -166,6 +170,9 @@ function ProfileFollowAction({ targetUserId }: { targetUserId: string }) {
 	const signedIn = Boolean(session?.user);
 	const [following, setFollowing] = useState<boolean | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [isHovered, setIsHovered] = useState(false);
+	// Offers Unfollow only on a second visit, not right after you follow.
+	const [canWarn, setCanWarn] = useState(true);
 
 	useEffect(() => {
 		// Guests never follow — skip the check so we do not surface a failed GET as unfollowed.
@@ -196,23 +203,27 @@ function ProfileFollowAction({ targetUserId }: { targetUserId: string }) {
 			openGuestAccountDialog();
 			return;
 		}
+		if (busy) return;
 		setBusy(true);
+		setCanWarn(false);
 		try {
 			if (following) {
-				await api.api.follows({ userId: targetUserId }).delete();
+				const res = await api.api.follows({ userId: targetUserId }).delete();
+				if (res.error) throw res.error;
 				setFollowing(false);
-				toast.success("Unfollowed");
 			} else {
-				await api.api.follows({ userId: targetUserId }).post();
+				const res = await api.api.follows({ userId: targetUserId }).post();
+				if (res.error) throw res.error;
 				setFollowing(true);
-				toast.success("Following");
 			}
 			// Reconcile the SSR'd follower count (and any other server-derived
 			// stats) so the number reflects the toggle instead of going stale.
 			router.refresh();
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update");
+			toast.failed(following ? "Couldn't unfollow" : "Couldn't follow", () =>
+				toggle(),
+			);
 		} finally {
 			setBusy(false);
 		}
@@ -230,14 +241,32 @@ function ProfileFollowAction({ targetUserId }: { targetUserId: string }) {
 		);
 	}
 
+	const isWarning = following && isHovered && canWarn;
 	return (
 		<DetailMotionButton
 			type="button"
-			disabled={busy}
+			aria-busy={busy}
 			onClick={toggle}
-			className={following ? secondaryPill : primaryPill}
+			onPointerEnter={(event) => setIsHovered(event.pointerType === "mouse")}
+			onPointerLeave={() => {
+				setIsHovered(false);
+				setCanWarn(true);
+			}}
+			className={cn(
+				following ? secondaryPill : primaryPill,
+				isWarning && "text-destructive",
+			)}
 		>
-			{following ? "Following" : "Follow"}
+			<RollingLabel
+				text={isWarning ? "Unfollow" : following ? "Following" : "Follow"}
+				icon={
+					isWarning
+						? UserXmarkGlyph18
+						: following
+							? UserCheckGlyph18
+							: UserPlusGlyph18
+				}
+			/>
 		</DetailMotionButton>
 	);
 }

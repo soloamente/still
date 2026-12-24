@@ -2,8 +2,9 @@
 
 import { Button } from "@still/ui/components/button";
 import { Label } from "@still/ui/components/label";
+import { ShieldCheckGlyph18 } from "@still/ui/icons/nucleo-ui/ShieldCheckGlyph18";
+import { XmarkGlyph18 } from "@still/ui/icons/nucleo-ui/XmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { ShieldCheck, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,6 +14,7 @@ import { RoundAnimatedCheckmark } from "@/components/profile/round-animated-chec
 import { patronMeetsAdultAgeGate } from "@/lib/adult-content-age-gate";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { useOverlayRoot } from "@/lib/overlay-root";
 
 const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
 const FORM_ID = "adult-content-enable-form";
@@ -32,7 +34,7 @@ export function AdultContentEnableDialog({
 	const descriptionId = useId();
 	const birthDateFieldId = useId();
 	const confirmFieldId = useId();
-	const [mounted, setMounted] = useState(false);
+	const overlayRoot = useOverlayRoot();
 	const [birthDate, setBirthDate] = useState("");
 	const [confirmed, setConfirmed] = useState(false);
 
@@ -42,10 +44,6 @@ export function AdultContentEnableDialog({
 	const handleClose = useCallback(() => {
 		onOpenChange(false);
 	}, [onOpenChange]);
-
-	useEffect(() => {
-		setMounted(true);
-	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -85,7 +83,7 @@ export function AdultContentEnableDialog({
 		handleClose();
 	}
 
-	if (!mounted) return null;
+	if (!overlayRoot) return null;
 
 	const portal = (
 		<AnimatePresence>
@@ -96,8 +94,10 @@ export function AdultContentEnableDialog({
 					animate={{ opacity: 1 }}
 					exit={{ opacity: 0 }}
 					transition={backdropTransition}
-					aria-hidden
-					className={APP_MODAL_OVERLAY_CLASS}
+					className={cn(
+						APP_MODAL_OVERLAY_CLASS,
+						"max-md:place-items-end max-md:p-0",
+					)}
 					onClick={handleClose}
 				>
 					<motion.div
@@ -111,7 +111,7 @@ export function AdultContentEnableDialog({
 						transition={panelTransition}
 						onClick={(event) => event.stopPropagation()}
 						className={cn(
-							"relative flex min-h-[24rem] w-full max-w-md flex-col overflow-visible rounded-[2rem] bg-card text-foreground shadow-mobbin-xl sm:min-h-[26rem] sm:rounded-[2.25rem]",
+							"relative flex min-h-[24rem] w-full max-w-md flex-col overflow-visible rounded-[2rem] bg-card text-foreground max-md:min-h-0 max-md:max-w-none max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)] sm:min-h-[26rem] sm:rounded-[2.25rem]",
 						)}
 					>
 						<div className="absolute top-3 right-3 sm:top-4 sm:right-4">
@@ -123,7 +123,7 @@ export function AdultContentEnableDialog({
 								aria-label="Close"
 								className="text-muted-foreground"
 							>
-								<X className="size-4" aria-hidden />
+								<XmarkGlyph18 className="size-4" aria-hidden />
 							</Button>
 						</div>
 
@@ -132,9 +132,8 @@ export function AdultContentEnableDialog({
 								className="mb-6 flex size-14 items-center justify-center rounded-full bg-background text-foreground sm:mb-8 sm:size-16"
 								aria-hidden
 							>
-								<ShieldCheck
+								<ShieldCheckGlyph18
 									className="size-7 opacity-90 sm:size-8"
-									strokeWidth={1.75}
 									aria-hidden
 								/>
 							</div>
@@ -143,15 +142,15 @@ export function AdultContentEnableDialog({
 								id={titleId}
 								className="text-balance font-semibold text-foreground text-xl tracking-tight sm:text-2xl"
 							>
-								Enable adult content
+								Show adult content
 							</h2>
 							<p
 								id={descriptionId}
 								className="mx-auto mt-3 w-full max-w-prose text-pretty text-muted-foreground text-sm leading-relaxed sm:text-base"
 							>
 								Confirm your age to include 18+ films and anime in search,
-								catalogues, and your diary. Your date of birth is saved to
-								Profile settings.
+								catalogues, and your diary. Your date of birth is saved to your
+								profile.
 							</p>
 
 							<form
@@ -225,7 +224,7 @@ export function AdultContentEnableDialog({
 										disabled={!canEnable}
 										className="hover:!bg-foreground hover:!text-background h-auto min-h-11 w-full bg-foreground px-5 py-2.5 text-background text-base sm:w-auto sm:min-w-34 [@media(hover:hover)]:hover:bg-foreground [@media(hover:hover)]:hover:text-background"
 									>
-										Enable
+										Show adult content
 									</Button>
 								</DetailMotionButtonWrap>
 							</div>
@@ -236,5 +235,5 @@ export function AdultContentEnableDialog({
 		</AnimatePresence>
 	);
 
-	return createPortal(portal, document.body);
+	return createPortal(portal, overlayRoot);
 }

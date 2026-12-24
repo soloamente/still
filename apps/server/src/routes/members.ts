@@ -35,6 +35,7 @@ export const membersRoute = new Elysia({
 				viewerId: user?.id ?? null,
 				page,
 				limit,
+				withPosters: true,
 			});
 		},
 		{

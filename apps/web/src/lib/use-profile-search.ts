@@ -5,43 +5,48 @@ import type { ProfileSearchHit } from "@/lib/profile-search-query";
 import { normalizeProfileSearchQuery } from "@/lib/profile-search-query";
 import { fetchProfileSearch } from "@/lib/still-api-fetch";
 
+type SettledProfileSearch = { query: string; hits: ProfileSearchHit[] };
+
+const NOTHING_SEARCHED: SettledProfileSearch = { query: "", hits: [] };
+
 /**
  * Debounced patron profile typeahead for the catalog search dialog.
+ * `loading` is derived from the last answered query, so there is never a render
+ * where a new query looks settled with the previous answer.
  */
 export function useProfileSearch(query: string, enabled: boolean) {
-	const [hits, setHits] = useState<ProfileSearchHit[]>([]);
-	const [loading, setLoading] = useState(false);
+	const [settled, setSettled] =
+		useState<SettledProfileSearch>(NOTHING_SEARCHED);
+	const normalized = enabled ? normalizeProfileSearchQuery(query) : "";
 
 	useEffect(() => {
-		const normalized = normalizeProfileSearchQuery(query);
-		if (!enabled || normalized.length < 1) {
-			setHits([]);
-			setLoading(false);
+		if (!normalized) {
+			setSettled(NOTHING_SEARCHED);
 			return;
 		}
 
-		setLoading(true);
 		const ctrl = new AbortController();
 		const timer = setTimeout(async () => {
+			let hits: ProfileSearchHit[] = [];
 			try {
 				const res = await fetchProfileSearch(normalized, {
 					signal: ctrl.signal,
 				});
-				if (ctrl.signal.aborted) return;
-				const list = Array.isArray(res.data) ? res.data : [];
-				setHits(list as ProfileSearchHit[]);
+				if (Array.isArray(res.data)) hits = res.data as ProfileSearchHit[];
 			} catch {
-				if (!ctrl.signal.aborted) setHits([]);
-			} finally {
-				if (!ctrl.signal.aborted) setLoading(false);
+				// Aborted or offline — an unanswered lookup shows no patrons.
 			}
+			if (!ctrl.signal.aborted) setSettled({ query: normalized, hits });
 		}, 220);
 
 		return () => {
 			clearTimeout(timer);
 			ctrl.abort();
 		};
-	}, [query, enabled]);
+	}, [normalized]);
 
-	return { hits, loading };
+	return {
+		hits: normalized ? settled.hits : NOTHING_SEARCHED.hits,
+		loading: normalized !== "" && settled.query !== normalized,
+	};
 }

@@ -35,8 +35,13 @@ import {
 	type TasteProfileSlice,
 } from "./taste-profile";
 import type { DismissMetadata } from "./taste-scoring-math";
+import { type LikedTitle, likedTitlesFromDiary } from "./taste-similar-titles";
 import { fetchSocialTvCandidates } from "./taste-social-candidates-tv";
 import { fetchStratifiedTvCandidates } from "./taste-stratified-candidates-tv";
+import {
+	fetchTasteStreamingProviders,
+	withStreamingProviders,
+} from "./taste-streaming-provider";
 import {
 	distinctTvShowIds,
 	loggedShowIdsForTasteExclude,
@@ -304,6 +309,8 @@ export type TvTasteScoredPool = {
 	coldStart: boolean;
 	genrePhrase: string | null;
 	scored: ScoredTasteMatchCandidate[];
+	/** What a pick can be called similar to. */
+	likedTitles?: readonly LikedTitle[];
 	/** Logged shows, watchlist shows, and TV dismissals. */
 	excludeIds: number[];
 	meta: TasteMatchServeMeta;
@@ -325,6 +332,8 @@ export async function scoreTasteMatchedTvCandidates(
 					.select({
 						rating: log.rating,
 						tvId: log.tvId,
+						title: tv.title,
+						posterPath: tv.posterPath,
 						watchedAt: log.watchedAt,
 						genreIds: tv.genreIds,
 						year: tv.year,
@@ -545,6 +554,9 @@ export async function scoreTasteMatchedTvCandidates(
 		coldStart: false,
 		genrePhrase,
 		scored,
+		likedTitles: likedTitlesFromDiary(
+			shows.map((row) => ({ ...row, tmdbId: row.tvId })),
+		),
 		excludeIds,
 		meta: {
 			socialCount: [...socialScores.keys()].length,
@@ -583,6 +595,7 @@ export async function buildTasteMatchedDiscoveryForTv(
 		coldStart: false,
 		genrePhrase: pool.genrePhrase,
 		scored,
+		likedTitles: pool.likedTitles,
 		meta: pool.meta,
 	});
 
@@ -597,11 +610,19 @@ export async function buildTasteMatchedDiscoveryForTv(
 		};
 	}
 
-	payload = {
-		...payload,
-		movies: await traceTiming("taste-tv", "enrichShows", () =>
+	const [enriched, providers] = await Promise.all([
+		traceTiming("taste-tv", "enrichShows", () =>
 			enrichTvTasteMatchShows(payload.movies),
 		),
+		fetchTasteStreamingProviders(
+			userId,
+			payload.movies.map((row) => row.tmdbId),
+			"tv",
+		),
+	]);
+	payload = {
+		...payload,
+		movies: withStreamingProviders(enriched, providers),
 	};
 
 	const stamped = stampTvTastePayload(payload);

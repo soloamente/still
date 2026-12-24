@@ -3,6 +3,7 @@
 import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import { type CSSProperties, useEffect, useState } from "react";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Circular provider mark — `object-cover` fills the frame (platform row + filter pill). */
 export function WatchlistProviderCircleLogo({
@@ -50,7 +51,8 @@ export function WatchlistProviderCircleLogo({
 		>
 			{showImage ? (
 				<Image
-					src={src!}
+					src={tmdbCorsSrc(src!)}
+					crossOrigin={tmdbCrossOrigin(src!)}
 					alt=""
 					fill
 					sizes="2.25rem"

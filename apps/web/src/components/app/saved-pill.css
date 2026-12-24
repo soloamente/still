@@ -1,0 +1,92 @@
+/*
+ * Header bookmark <-> "Saved" pill (`header-saved-button.tsx`).
+ *
+ * Plain transitions on one `data-open` attribute, so a second save can turn the pill around
+ * from wherever it is. Only transform, opacity and a small blur move. The pill grows because
+ * `.saved-pill-track` slides out from behind the rounded edge of `.saved-pill`; nothing is
+ * resized. `--saved-pill-shift` is the pill width minus the button width.
+ */
+.saved-pill {
+	--saved-pill-ease: cubic-bezier(0.32, 0.72, 0, 1);
+	opacity: 0;
+	/* Closing: hold until the pill is a circle again, then reveal the real bookmark. */
+	transition: opacity 180ms ease-out 300ms;
+}
+
+.saved-pill-track,
+.saved-pill-icon,
+.saved-pill-label {
+	transition-duration: 380ms;
+	transition-timing-function: var(--saved-pill-ease);
+}
+
+.saved-pill-track {
+	transform: translateX(var(--saved-pill-shift));
+	transition-property: transform;
+}
+
+/* The two fades overlap in both directions, so the pill is never empty. */
+.saved-pill-icon {
+	transition-property: transform, opacity, filter;
+	transition-duration: 380ms, 260ms, 260ms;
+	transition-timing-function: var(--saved-pill-ease), ease-in-out, ease-in-out;
+	transition-delay: 0ms, 50ms, 50ms;
+}
+
+.saved-pill-label {
+	opacity: 0;
+	filter: blur(4px);
+	transform: translateX(calc(var(--saved-pill-shift) / 2)) scale(0.9);
+	transition-property: transform, opacity, filter;
+	transition-duration: 380ms, 220ms, 220ms;
+	transition-timing-function: var(--saved-pill-ease), ease-in-out, ease-in-out;
+}
+
+.saved-pill[data-open] {
+	opacity: 1;
+	transition: opacity 140ms ease-out;
+}
+
+.saved-pill[data-open] .saved-pill-track {
+	transform: none;
+	transition-duration: 520ms;
+	transition-delay: 60ms;
+}
+
+.saved-pill[data-open] .saved-pill-icon {
+	opacity: 0;
+	filter: blur(4px);
+	transform: translateX(calc(var(--saved-pill-shift) / -2)) scale(0.8);
+	transition-duration: 520ms, 260ms, 260ms;
+	transition-delay: 60ms, 60ms, 60ms;
+}
+
+.saved-pill[data-open] .saved-pill-label {
+	opacity: 1;
+	filter: blur(0);
+	transform: none;
+	transition-duration: 520ms, 300ms, 300ms;
+	transition-delay: 60ms, 100ms, 100ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.saved-pill,
+	.saved-pill[data-open] {
+		transition: opacity 150ms linear;
+	}
+
+	.saved-pill .saved-pill-track,
+	.saved-pill .saved-pill-label,
+	.saved-pill[data-open] .saved-pill-label {
+		opacity: 1;
+		filter: none;
+		transform: none;
+		transition: none;
+	}
+
+	.saved-pill .saved-pill-icon,
+	.saved-pill[data-open] .saved-pill-icon {
+		opacity: 0;
+		transition: none;
+	}
+}

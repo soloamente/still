@@ -5,7 +5,6 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@still/ui/components/popover";
-import { stillToast } from "@still/ui/components/still-toast";
 import {
 	Tooltip,
 	TooltipContent,
@@ -23,7 +22,6 @@ import { AddToListPicker } from "@/components/list/add-to-list-picker";
 import { CreateListDialog } from "@/components/list/create-list-dialog";
 import {
 	type AddToListMedia,
-	addToListEntityLabel,
 	addToListItemPostBody,
 	addToListListKindQuery,
 } from "@/lib/add-to-list-media";
@@ -36,6 +34,7 @@ import {
 import { type ListBoardRow, toListBoardRow } from "@/lib/list-board-row";
 import { requestCreateList } from "@/lib/open-create-list-surface";
 import { fetchListsMe } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 
 type AddToListControlProps = {
 	media: AddToListMedia;
@@ -66,7 +65,6 @@ export function AddToListControl({
 	const [addingListId, setAddingListId] = useState<string | null>(null);
 	const [pickerSession, setPickerSession] = useState(0);
 	const fetchGen = useRef(0);
-	const entityLabel = addToListEntityLabel(media.listingKind);
 
 	const circle = cn(
 		"inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-background text-foreground",
@@ -154,29 +152,27 @@ export function AddToListControl({
 	async function addTitleToList(list: ListBoardRow) {
 		if (addingListId) return;
 		if (list.containsTitle ?? list.containsMovie) {
-			stillToast.alreadyInCollection({
-				entityLabel,
-				listTitle: list.title,
-			});
+			toast.info(`${media.title} is already in ${list.title}`);
 			return;
 		}
 		setAddingListId(list.id);
 		try {
-			await api.api
+			const res = await api.api
 				.lists({ id: list.id })
 				.items.post(addToListItemPostBody(media));
+			if (res.error) throw res.error;
 			setLists((prev) =>
 				(prev ?? []).map((row) =>
 					row.id === list.id ? bumpListCounts(row) : row,
 				),
 			);
-			stillToast.addedToCollection({
-				entityLabel,
-				destinationName: list.title,
+			toast.success(`Added to ${list.title}`, {
+				art: { title: media.title, posterUrl: media.posterUrl },
+				action: { label: "View list", href: `/lists/${list.id}` },
 			});
 		} catch (err) {
 			console.error("[add-to-list-control] add item", err);
-			stillToast.error(`Couldn't add to ${list.title}`);
+			toast.failed(`Couldn't add to ${list.title}`, () => addTitleToList(list));
 		} finally {
 			setAddingListId(null);
 		}
@@ -221,7 +217,7 @@ export function AddToListControl({
 	);
 
 	return (
-		<TooltipProvider delay={0} closeDelay={80}>
+		<TooltipProvider>
 			{hasLists ? (
 				<Popover
 					open={pickerOpen}
@@ -230,7 +226,6 @@ export function AddToListControl({
 				>
 					<Tooltip>
 						<TooltipTrigger
-							delay={0}
 							render={<PopoverTrigger render={triggerButton} />}
 						/>
 						{listTooltip}
@@ -261,7 +256,7 @@ export function AddToListControl({
 				</Popover>
 			) : (
 				<Tooltip>
-					<TooltipTrigger delay={0} render={triggerButton} />
+					<TooltipTrigger render={triggerButton} />
 					{listTooltip}
 				</Tooltip>
 			)}

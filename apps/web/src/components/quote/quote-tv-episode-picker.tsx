@@ -2,8 +2,8 @@
 
 import { Label } from "@still/ui/components/label";
 import { cn } from "@still/ui/lib/utils";
-import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+
 import { StillPopoverSelect } from "@/components/ui/still-popover-select";
 import { SHEET_FIELD_LABEL_CLASS } from "@/lib/sheet-chrome";
 import { fetchTvSeasonDetail, fetchTvSeasons } from "@/lib/still-api-fetch";
@@ -110,8 +110,10 @@ export function QuoteTvEpisodePicker({
 	return (
 		<div
 			className={cn(
-				"grid w-full grid-cols-2 gap-3",
-				layout === "sheet" ? "max-w-sm" : "max-w-sm",
+				"grid w-full gap-3",
+				layout === "sheet"
+					? "max-w-sm grid-cols-2"
+					: "max-w-xl grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
 			)}
 		>
 			<div className="space-y-2">
@@ -119,9 +121,11 @@ export function QuoteTvEpisodePicker({
 					Season
 				</Label>
 				{seasonsLoading ? (
-					<div className="flex h-11 items-center justify-center rounded-2xl bg-background">
-						<Loader2 className="size-4 animate-spin text-muted-foreground" />
-					</div>
+					<div
+						role="status"
+						aria-label="Loading seasons"
+						className="h-11 rounded-2xl bg-background"
+					/>
 				) : (
 					<StillPopoverSelect
 						id="quote-tv-season"
@@ -129,6 +133,7 @@ export function QuoteTvEpisodePicker({
 						onChange={(next) => onSeasonChange(Number(next))}
 						options={seasonSelectOptions}
 						placeholder="Season"
+						popoverSide="bottom"
 						listAriaLabel="Choose season"
 						disabled={disabled || seasonSelectOptions.length === 0}
 					/>
@@ -139,9 +144,11 @@ export function QuoteTvEpisodePicker({
 					Episode
 				</Label>
 				{episodesLoading ? (
-					<div className="flex h-11 items-center justify-center rounded-2xl bg-background">
-						<Loader2 className="size-4 animate-spin text-muted-foreground" />
-					</div>
+					<div
+						role="status"
+						aria-label="Loading episodes"
+						className="h-11 rounded-2xl bg-background"
+					/>
 				) : (
 					<StillPopoverSelect
 						id="quote-tv-episode"
@@ -151,6 +158,7 @@ export function QuoteTvEpisodePicker({
 						}
 						options={episodeSelectOptions}
 						placeholder="Episode"
+						popoverSide="bottom"
 						listAriaLabel="Choose episode"
 						disabled={
 							disabled ||

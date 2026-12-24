@@ -27,7 +27,7 @@ export function DetailIconTooltip({
 
 	return (
 		<Tooltip>
-			<TooltipTrigger delay={0} render={children} />
+			<TooltipTrigger render={children} />
 			<TooltipContent sideOffset={8} className={DETAIL_ICON_TOOLTIP_CLASS}>
 				{label}
 			</TooltipContent>

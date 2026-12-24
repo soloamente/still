@@ -5,6 +5,9 @@ import { RealtimeHub } from "./hub-do";
 
 export { RealtimeHub };
 
+/** Pages of 40 shows; 200 pages is 8,000 followed shows, far above today's count. */
+const MAX_JOB_PAGES = 200;
+
 export interface Env {
 	HUB: DurableObjectNamespace;
 	SERVER_ORIGIN: string;
@@ -52,6 +55,32 @@ async function authorizeRoom(
 		return body.allowed === true;
 	} catch {
 		return false;
+	}
+}
+
+/** Pages through one of the server's jobs until no cursor is left. */
+async function runPagedJob(
+	env: Env,
+	name: string,
+	runAt: number,
+	firstCursor: number | string,
+): Promise<void> {
+	let cursor: number | string | null = firstCursor;
+	// A ceiling well above today's page count, so a server bug cannot loop forever.
+	for (let page = 0; page < MAX_JOB_PAGES && cursor !== null; page += 1) {
+		const res = await fetch(`${env.SERVER_ORIGIN}/api/jobs/${name}`, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${env.REALTIME_INTERNAL_SECRET}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify({ runAt, cursor }),
+		});
+		if (!res.ok) {
+			console.error(`[${name}] server answered`, res.status);
+			return;
+		}
+		({ cursor } = (await res.json()) as { cursor: number | string | null });
 	}
 }
 
@@ -138,5 +167,17 @@ export default {
 		}
 
 		return new Response("Not Found", { status: 404 });
+	},
+
+	/** The server's scheduled jobs. One failing never stops the other. */
+	async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+		const runAt = controller.scheduledTime;
+		const runs = await Promise.allSettled([
+			runPagedJob(env, "episode-night", runAt, 0),
+			runPagedJob(env, "artist-releases", runAt, ""),
+		]);
+		for (const run of runs) {
+			if (run.status === "rejected") console.error("[jobs]", run.reason);
+		}
 	},
 };

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Placeholder: poster grid">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#29292c"/><stop offset="1" stop-color="#17171a"/></linearGradient></defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <g fill="#3a3a3d">
+    <rect x="130" y="120" width="230" height="345" rx="22"/>
+    <rect x="400" y="120" width="230" height="345" rx="22"/>
+    <rect x="940" y="120" width="230" height="345" rx="22"/>
+    <rect x="1210" y="120" width="230" height="345" rx="22"/>
+    <rect x="130" y="505" width="230" height="345" rx="22"/>
+    <rect x="670" y="505" width="230" height="345" rx="22"/>
+    <rect x="940" y="505" width="230" height="345" rx="22"/>
+  </g>
+  <g fill="#2a2a2d">
+    <rect x="670" y="120" width="230" height="345" rx="22"/>
+    <rect x="400" y="505" width="230" height="345" rx="22"/>
+    <rect x="1210" y="505" width="230" height="345" rx="22"/>
+  </g>
+  <g fill="none" stroke="#55555a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="745" y="245" width="80" height="64" rx="10"/><path d="M752 300l22-24 16 16 12-12 22 20"/>
+    <rect x="475" y="630" width="80" height="64" rx="10"/><path d="M482 685l22-24 16 16 12-12 22 20"/>
+    <rect x="1285" y="630" width="80" height="64" rx="10"/><path d="M1292 685l22-24 16 16 12-12 22 20"/>
+  </g>
+</svg>

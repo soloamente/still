@@ -5,7 +5,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { isListCoverProxySrc } from "@/lib/list-cover-image";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /** Compact tile for review cards; `activity` = uniform portrait on community feed rows. */
 export type FeedListingThumbLayout = "compact" | "activity" | "card";
@@ -52,13 +56,14 @@ export function FeedListingThumb({
 
 	const inner = posterUrl ? (
 		<Image
-			src={posterUrl}
+			src={tmdbCorsSrc(posterUrl)}
 			alt={title}
 			fill
 			sizes={isActivity || isCard ? "104px" : "56px"}
 			className="object-cover"
 			// Proxied list covers + TMDb CDN — both skip Vercel Image Optimization.
 			unoptimized={isListCoverProxySrc(posterUrl) || isTmdbCdnUrl(posterUrl)}
+			crossOrigin={tmdbCrossOrigin(posterUrl)}
 		/>
 	) : (
 		<div

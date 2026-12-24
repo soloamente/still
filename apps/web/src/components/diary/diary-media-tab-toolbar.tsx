@@ -11,10 +11,11 @@ const DIARY_MEDIA_OPTIONS: readonly {
 	{ id: "movies", label: "Movies" },
 	{ id: "tv", label: "TV Shows" },
 	{ id: "games", label: "Games" },
+	{ id: "music", label: "Music" },
 ];
 
 /**
- * Center pill rail on `/diary` — Movies vs TV Shows.
+ * Center pill rail on `/diary` — Movies, TV Shows, Games, Music.
  * Uses SegmentedPillToolbar so the active pill gets liquid-gooey Move (SliderThumb).
  */
 export function DiaryMediaTabToolbar() {
@@ -27,6 +28,8 @@ export function DiaryMediaTabToolbar() {
 			value={ledgerTab}
 			onChange={selectTab}
 			options={DIARY_MEDIA_OPTIONS}
+			className="flex-nowrap"
+			optionClassName="whitespace-nowrap"
 			compact
 		/>
 	);

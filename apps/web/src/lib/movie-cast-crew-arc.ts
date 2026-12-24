@@ -8,6 +8,8 @@ export type ArcCreditCard = {
 	name: string;
 	/** Cast: character; crew: job title. */
 	subtitle: string | null;
+	/** Which arc row the card came from. */
+	kind: "cast" | "crew";
 	profilePath: string | null;
 };
 
@@ -139,6 +141,7 @@ export function mapCastToArcCards(
 		id: c.id,
 		name: c.name,
 		subtitle: c.character?.trim() || null,
+		kind: "cast",
 		profilePath: c.profile_path,
 	}));
 }
@@ -207,6 +210,7 @@ export function mapCrewToArcCards(
 		id: c.id,
 		name: c.name,
 		subtitle: c.job?.trim() || null,
+		kind: "crew",
 		profilePath: c.profile_path,
 	}));
 }

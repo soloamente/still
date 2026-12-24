@@ -10,15 +10,19 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { Button } from "@ui-sdk/react/button";
 import { useState } from "react";
-import { toast } from "sonner";
 
+import { SignInMethodTile } from "@/components/profile/security/sign-in-method-tile";
 import {
 	DESTRUCTIVE_PILL_CLASS,
 	DIALOG_BACKDROP_CLASS,
 	DIALOG_CONTENT_CLASS,
+	DIALOG_FOOTER_CLASS,
 	SECONDARY_PILL_CLASS,
-} from "@/components/profile/security/device-card";
-import { SignInMethodTile } from "@/components/profile/security/sign-in-method-tile";
+} from "@/components/profile/settings-confirm";
+import {
+	SETTINGS_PILL_CLASS,
+	SettingsRow,
+} from "@/components/profile/settings-rows";
 import { authClient } from "@/lib/auth-client";
 import {
 	disconnectSteam,
@@ -30,6 +34,7 @@ import {
 	type SocialProviderId,
 	socialProviderLabel,
 } from "@/lib/social-sign-in";
+import { toast } from "@/lib/toast";
 
 const SECURITY_PATH = "/me/settings/security";
 const LIST_FORMAT = new Intl.ListFormat("en");
@@ -55,13 +60,13 @@ async function disconnectProvider(
 }
 
 function passwordStatus(methods: SignInMethodsPanelProps["methods"]): string {
-	if (methods.hasPassword) return "Set";
+	if (methods.hasPassword) return "Set.";
 	const linked = methods.providers
 		.filter((p) => p.linkedAt)
 		.map((p) => socialProviderLabel(p.id));
 	return linked.length > 0
-		? `Not set — you sign in with ${LIST_FORMAT.format(linked)}`
-		: "Not set";
+		? `Not set. You sign in with ${LIST_FORMAT.format(linked)}.`
+		: "Not set.";
 }
 
 export function SignInMethodsPanel({
@@ -116,7 +121,7 @@ export function SignInMethodsPanel({
 	};
 
 	return (
-		<div className="flex flex-col gap-3">
+		<div className="flex flex-col gap-1">
 			<ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
 				{methods.providers.map((tile) => (
 					<li key={tile.id}>
@@ -130,21 +135,21 @@ export function SignInMethodsPanel({
 				))}
 			</ul>
 
-			<div className="flex items-center gap-3 rounded-[1.25rem] bg-background px-4 py-3">
-				<div className="min-w-0 flex-1">
-					<p className="font-semibold text-sm">Password</p>
-					<p className="truncate text-muted-foreground text-xs">
-						{passwordStatus(methods)}
-					</p>
-				</div>
-				<Button
-					className={SECONDARY_PILL_CLASS}
-					disabled={!email}
-					onClick={sendPasswordEmail}
-					pendingAnnouncement="Sending email"
+			<div className="px-2 sm:px-3">
+				<SettingsRow
+					title="Password"
+					description={passwordStatus(methods)}
+					stacked
 				>
-					{methods.hasPassword ? "Change password" : "Set a password"}
-				</Button>
+					<Button
+						className={SETTINGS_PILL_CLASS}
+						disabled={!email}
+						onClick={sendPasswordEmail}
+						pendingAnnouncement="Sending email"
+					>
+						{methods.hasPassword ? "Change password" : "Set a password"}
+					</Button>
+				</SettingsRow>
 			</div>
 
 			<AlertDialog
@@ -163,7 +168,7 @@ export function SignInMethodsPanel({
 							? "You won't be able to sign in with Steam, and game sync stops. Games already in your diary stay."
 							: `You won't be able to sign in with ${confirmingLabel} anymore.`}
 					</AlertDialogDescription>
-					<div className="mt-6 flex justify-end gap-2">
+					<div className={DIALOG_FOOTER_CLASS}>
 						<AlertDialogClose className={SECONDARY_PILL_CLASS}>
 							Cancel
 						</AlertDialogClose>

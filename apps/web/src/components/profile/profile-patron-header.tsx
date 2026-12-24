@@ -1,6 +1,7 @@
 import type { PlanTierId } from "@still/plans";
 import { cn } from "@still/ui/lib/utils";
 import { PersonCreditPortrait } from "@/components/movie/person-credit-portrait";
+import { ProfileNowListening } from "@/components/music/now-listening";
 import { PatronPortraitWithAura } from "@/components/profile/patron-portrait-with-aura";
 import {
 	ProfileAboutCollapsible,
@@ -11,9 +12,9 @@ import { ProfileDiscordActivityRow } from "@/components/profile/profile-discord-
 import { openProfileFollows } from "@/components/profile/profile-follows-drawer";
 import { ProfileHeroMediaLayer } from "@/components/profile/profile-hero-media-layer";
 import { ProfilePatronActions } from "@/components/profile/profile-patron-actions";
+import { openProfilePersonFavorites } from "@/components/profile/profile-person-favorites-drawer";
 import { ProfilePinnedReviewsStrip } from "@/components/profile/profile-pinned-reviews-strip";
 import type { ProfileReviewRow } from "@/components/profile/profile-reviews-panel";
-import { openProfilePersonFavorites } from "@/components/profile/profile-person-favorites-drawer";
 import { ProfileSavedQuotesStrip } from "@/components/profile/profile-saved-quotes-strip";
 import { ProfileShowcaseStrip } from "@/components/profile/profile-showcase-strip";
 import { ProfileStatCell } from "@/components/profile/profile-stat-cell";
@@ -22,6 +23,7 @@ import { ProfileTasteCategoryPill } from "@/components/profile/profile-taste-sig
 import type { ProfileDiscordActivity } from "@/lib/fetch-profile-discord-activity-client";
 import type { ProfileBannerFrameId } from "@/lib/profile-appearance";
 import { profileBannerImageUrl } from "@/lib/profile-banner";
+import type { ProfileCategory } from "@/lib/profile-category";
 import {
 	PROFILE_HERO_BAND_CLASSNAME,
 	PROFILE_HERO_LOWER_HALF_SLOT_CLASSNAME,
@@ -89,6 +91,10 @@ type ProfilePatronHeaderProps = {
 	discordActivity?: ProfileDiscordActivity | null;
 	/** Signed-in viewer id — enables live Discord activity polling on hero. */
 	viewerId?: string | null;
+	/** Which side of the profile is showing — the stats, showcase and signature reviews follow it. */
+	category?: ProfileCategory;
+	/** Games side stat pills. */
+	gameCounts?: { games: number; reviews: number };
 };
 
 /**
@@ -128,7 +134,14 @@ export function ProfilePatronHeader({
 	activitySignatureEnabled = true,
 	discordActivity = null,
 	viewerId = null,
+	category = "screen",
+	gameCounts = { games: 0, reviews: 0 },
 }: ProfilePatronHeaderProps) {
+	const isGames = category === "games";
+	// Signature reviews: each side shows only its own pins (game reviews carry `gameId`).
+	const categoryPinnedReviews = pinnedReviews.filter((row) =>
+		isGames ? row.game != null : row.game == null,
+	);
 	const accent = accentColor?.trim() || "#c45c26";
 	const hasBanner = Boolean(bannerUrl?.trim());
 	const bannerSrc = hasBanner
@@ -158,6 +171,7 @@ export function ProfilePatronHeader({
 					height={PROFILE_HERO_PORTRAIT_IMAGE_PX}
 					planTier={planTier}
 					staffRole={staffRole}
+					presencePicker="center"
 				/>
 			) : (
 				<div className="size-full overflow-hidden rounded-full">
@@ -216,27 +230,50 @@ export function ProfilePatronHeader({
 								"max-[400px]:max-w-none max-[400px]:justify-center",
 							)}
 						>
-							<ProfileStatCell
-								variant="pill"
-								value={moviesCount}
-								label="films"
-							/>
-							<ProfileStatCell variant="pill" value={tvCount} label="shows" />
-							<ProfileStatCell
-								variant="pill"
-								value={personFavoritesCount}
-								label="Favorites"
-								ariaLabel={`${personFavoritesCount} Favorites`}
-								onClick={() =>
-									openProfilePersonFavorites({ handle, isOwner: isMe })
-								}
-							/>
-							{tasteSignature ? (
-								<ProfileTasteCategoryPill
-									tasteSignature={tasteSignature}
-									perspective={isMe ? "self" : "visitor"}
-								/>
-							) : null}
+							{isGames ? (
+								<>
+									<ProfileStatCell
+										variant="pill"
+										value={gameCounts.games}
+										label="games"
+									/>
+									<ProfileStatCell
+										variant="pill"
+										value={gameCounts.reviews}
+										label="reviews"
+										ariaLabel={`${gameCounts.reviews} game reviews`}
+									/>
+								</>
+							) : (
+								<>
+									<ProfileStatCell
+										variant="pill"
+										value={moviesCount}
+										label="films"
+									/>
+									<ProfileStatCell
+										variant="pill"
+										value={tvCount}
+										label="shows"
+									/>
+									<ProfileStatCell
+										variant="pill"
+										value={personFavoritesCount}
+										label="Favorites"
+										ariaLabel={`${personFavoritesCount} Favorites`}
+										onClick={() =>
+											openProfilePersonFavorites({ handle, isOwner: isMe })
+										}
+									/>
+									{/* Taste signature is built from the film/TV diary. */}
+									{tasteSignature ? (
+										<ProfileTasteCategoryPill
+											tasteSignature={tasteSignature}
+											perspective={isMe ? "self" : "visitor"}
+										/>
+									) : null}
+								</>
+							)}
 						</div>
 						<div
 							className={cn(
@@ -305,6 +342,8 @@ export function ProfilePatronHeader({
 						<ProfileDiscordActivityRow activity={discordActivity} />
 					) : null}
 
+					{viewerId ? <ProfileNowListening handle={handle} /> : null}
+
 					<ProfilePatronActions
 						isMe={isMe}
 						targetUserId={targetUserId}
@@ -313,20 +352,28 @@ export function ProfilePatronHeader({
 						initialTasteCompareOpen={initialTasteCompareOpen}
 					/>
 
+					{/* Showcase slots and saved quotes are film/TV only — hidden on Games. */}
+					{/* Spotlight follows the side: film/TV/review slots, or game slots. */}
 					<ProfileShowcaseStrip
 						handle={handle}
 						isMe={isMe}
 						items={showcaseItems}
+						category={category}
 						className="mt-4"
 					/>
 
-					<ProfileSavedQuotesStrip
-						handle={handle}
-						items={savedQuotesPreview}
-						pinnedSaveIds={pinnedQuoteSaveIds}
-						isMe={isMe}
-						showViewAll={isMe}
-					/>
+					{/* Saved quotes are lines from films and shows. */}
+					{isGames ? null : (
+						<>
+							<ProfileSavedQuotesStrip
+								handle={handle}
+								items={savedQuotesPreview}
+								pinnedSaveIds={pinnedQuoteSaveIds}
+								isMe={isMe}
+								showViewAll={isMe}
+							/>
+						</>
+					)}
 
 					{/* About extras — diary rhythm lives in the streak pill popover */}
 					<ProfileAboutCollapsible
@@ -341,7 +388,7 @@ export function ProfilePatronHeader({
 					/>
 
 					{/* Pinned reviews */}
-					<ProfilePinnedReviewsStrip rows={pinnedReviews} />
+					<ProfilePinnedReviewsStrip rows={categoryPinnedReviews} />
 				</div>
 			</div>
 		</header>

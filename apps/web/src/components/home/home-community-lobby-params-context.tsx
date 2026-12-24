@@ -8,11 +8,11 @@ import {
 	useContext,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 
 import { useLobbyNavigation } from "@/components/lobby/lobby-navigation-provider";
-import { fetchHomeLeaderboardsByPeriodClient } from "@/lib/fetch-home-leaderboards-client";
 import { parseHomeCommunityActivityScope } from "@/lib/home-community-activity-scope";
 import type { CommunityFeedSeed } from "@/lib/home-community-core-fetch";
 import type {
@@ -24,15 +24,44 @@ import {
 	isHomeLeaderboardFeed,
 } from "@/lib/home-community-feed";
 import { parseHomeCommunityReviewSort } from "@/lib/home-community-review-sort";
-import type { HomeLeaderboardPeriod } from "@/lib/home-leaderboard-period";
-import type { LeaderboardPayload } from "@/lib/home-leaderboard-types";
+import {
+	type HomeLeaderboardPeriod,
+	readViewerTimeZone,
+} from "@/lib/home-leaderboard-period";
+import type {
+	LeaderboardKind,
+	LeaderboardPayload,
+} from "@/lib/home-leaderboard-types";
 import { buildHomeLobbyHref } from "@/lib/home-lobby-url";
 import type { MembersLeaderboardPayload } from "@/lib/members-leaderboard-types";
+import { fetchCommunityLeaderboard } from "@/lib/still-api-fetch";
+
+/** A board this young is shown again without asking the server. */
+const BOARD_FRESH_MS = 60_000;
+
+function boardKey(
+	kind: LeaderboardKind,
+	period: HomeLeaderboardPeriod,
+): string {
+	return `${kind}:${period}`;
+}
 
 interface HomeCommunityLobbySnapshot {
 	feed: HomeCommunityFeed;
 	period: HomeLeaderboardPeriod;
 	rankKind: HomeCommunityRankKind;
+}
+
+/** The rank kind only counts on Ranks: other tabs drop it from the address. */
+export function isSameCommunityView(
+	a: HomeCommunityLobbySnapshot,
+	b: HomeCommunityLobbySnapshot,
+): boolean {
+	return (
+		a.feed === b.feed &&
+		a.period === b.period &&
+		(!isHomeLeaderboardFeed(a.feed) || a.rankKind === b.rankKind)
+	);
 }
 
 interface HomeCommunityLobbyParamsContextValue
@@ -43,12 +72,13 @@ interface HomeCommunityLobbyParamsContextValue
 	seed: CommunityFeedSeed;
 	leaderboard: LeaderboardPayload | null;
 	membersLeaderboard: MembersLeaderboardPayload | null;
-	leaderboardsLoading: boolean;
 	leaderboardsFailed: boolean;
 	retryLeaderboards: () => void;
 	selectFeed: (feed: HomeCommunityFeed) => void;
 	selectPeriod: (period: HomeLeaderboardPeriod) => void;
 	selectRankKind: (rankKind: HomeCommunityRankKind) => void;
+	/** Warms a board on hover, for the period on screen. */
+	prefetchRankKind: (rankKind: HomeCommunityRankKind) => void;
 }
 
 const HomeCommunityLobbyParamsContext =
@@ -84,69 +114,6 @@ export function HomeCommunityLobbyParamsProvider({
 		null,
 	);
 
-	// Film/show diary boards are client-deferred — the RSC never ships them.
-	const deferLeaderboards = true;
-
-	const [filmLeaderboardsByPeriod, setFilmLeaderboardsByPeriod] = useState<
-		Partial<Record<HomeLeaderboardPeriod, LeaderboardPayload | null>>
-	>({});
-	const [tvLeaderboardsByPeriod, setTvLeaderboardsByPeriod] = useState<
-		Partial<Record<HomeLeaderboardPeriod, LeaderboardPayload | null>>
-	>({});
-	const [episodesLeaderboardsByPeriod, setEpisodesLeaderboardsByPeriod] =
-		useState<Partial<Record<HomeLeaderboardPeriod, LeaderboardPayload | null>>>(
-			{},
-		);
-	const [leaderboardsLoading, setLeaderboardsLoading] =
-		useState(deferLeaderboards);
-	const [leaderboardsFailed, setLeaderboardsFailed] = useState(false);
-	const [leaderboardFetchGeneration, setLeaderboardFetchGeneration] =
-		useState(0);
-
-	const retryLeaderboards = useCallback(() => {
-		if (!deferLeaderboards) return;
-		setLeaderboardsFailed(false);
-		setLeaderboardsLoading(true);
-		// Clear cached maps so retry can actually refetch (maps were blocking the effect).
-		setFilmLeaderboardsByPeriod({});
-		setTvLeaderboardsByPeriod({});
-		setEpisodesLeaderboardsByPeriod({});
-		setLeaderboardFetchGeneration((n) => n + 1);
-	}, []);
-
-	useEffect(() => {
-		if (!deferLeaderboards) return;
-		// Only load rank boards when the patron is viewing Film/TV ranks — refetch on each visit.
-		if (!isHomeLeaderboardFeed(feed)) return;
-		void leaderboardFetchGeneration;
-
-		const controller = new AbortController();
-		void (async () => {
-			try {
-				setLeaderboardsLoading(true);
-				const [film, tv, episodes] = await Promise.all([
-					fetchHomeLeaderboardsByPeriodClient("films", controller.signal),
-					fetchHomeLeaderboardsByPeriodClient("tv", controller.signal),
-					fetchHomeLeaderboardsByPeriodClient("episodes", controller.signal),
-				]);
-				if (controller.signal.aborted) return;
-				setFilmLeaderboardsByPeriod(film);
-				setTvLeaderboardsByPeriod(tv);
-				setEpisodesLeaderboardsByPeriod(episodes);
-				setLeaderboardsFailed(false);
-			} catch {
-				if (controller.signal.aborted) return;
-				setLeaderboardsFailed(true);
-			} finally {
-				if (!controller.signal.aborted) {
-					setLeaderboardsLoading(false);
-				}
-			}
-		})();
-
-		return () => controller.abort();
-	}, [deferLeaderboards, leaderboardFetchGeneration, feed]);
-
 	const committed = useMemo<HomeCommunityLobbySnapshot>(
 		() => ({ feed, period, rankKind }),
 		[feed, period, rankKind],
@@ -154,34 +121,70 @@ export function HomeCommunityLobbyParamsProvider({
 	const active = pending ?? committed;
 
 	useEffect(() => {
-		if (
-			pending &&
-			pending.feed === feed &&
-			pending.period === period &&
-			pending.rankKind === rankKind
-		) {
-			setPending(null);
-		}
-	}, [pending, feed, period, rankKind]);
+		if (pending && isSameCommunityView(pending, committed)) setPending(null);
+	}, [pending, committed]);
 
-	const leaderboard = useMemo(() => {
-		if (!isHomeLeaderboardFeed(active.feed)) return null;
-		if (!isFilmTvRankKind(active.rankKind)) return null;
-		if (active.rankKind === "tv") {
-			return tvLeaderboardsByPeriod[active.period] ?? null;
-		}
-		if (active.rankKind === "episodes") {
-			return episodesLeaderboardsByPeriod[active.period] ?? null;
-		}
-		return filmLeaderboardsByPeriod[active.period] ?? null;
-	}, [
-		active.feed,
-		active.period,
-		active.rankKind,
-		filmLeaderboardsByPeriod,
-		tvLeaderboardsByPeriod,
-		episodesLeaderboardsByPeriod,
-	]);
+	// Film, show and episode boards load in the browser, one at a time, in the
+	// viewer's own time zone.
+	const [boards, setBoards] = useState<Record<string, LeaderboardPayload>>({});
+	const [failedBoards, setFailedBoards] = useState<readonly string[]>([]);
+	const boardsInFlight = useRef(new Set<string>());
+	const boardFetchedAt = useRef(new Map<string, number>());
+
+	const loadBoard = useCallback(
+		async (kind: LeaderboardKind, boardPeriod: HomeLeaderboardPeriod) => {
+			const key = boardKey(kind, boardPeriod);
+			const age = Date.now() - (boardFetchedAt.current.get(key) ?? 0);
+			if (boardsInFlight.current.has(key) || age < BOARD_FRESH_MS) return;
+			boardsInFlight.current.add(key);
+			setFailedBoards((failed) => failed.filter((other) => other !== key));
+			try {
+				const board = await fetchCommunityLeaderboard(
+					kind,
+					boardPeriod,
+					readViewerTimeZone(),
+				);
+				if (!board) throw new Error(`No ${key} board`);
+				boardFetchedAt.current.set(key, Date.now());
+				setBoards((current) => ({ ...current, [key]: board }));
+			} catch (error) {
+				console.error("[community] leaderboard failed", error);
+				setFailedBoards((failed) => [...failed, key]);
+			} finally {
+				boardsInFlight.current.delete(key);
+			}
+		},
+		[],
+	);
+
+	const activeBoardKind =
+		isHomeLeaderboardFeed(active.feed) && isFilmTvRankKind(active.rankKind)
+			? active.rankKind
+			: null;
+	const activeBoardKey =
+		activeBoardKind && boardKey(activeBoardKind, active.period);
+	const leaderboard = (activeBoardKey && boards[activeBoardKey]) || null;
+	const leaderboardsFailed =
+		!leaderboard &&
+		activeBoardKey != null &&
+		failedBoards.includes(activeBoardKey);
+
+	useEffect(() => {
+		if (activeBoardKind) void loadBoard(activeBoardKind, active.period);
+	}, [activeBoardKind, active.period, loadBoard]);
+
+	const retryLeaderboards = useCallback(() => {
+		if (activeBoardKind) void loadBoard(activeBoardKind, active.period);
+	}, [activeBoardKind, active.period, loadBoard]);
+
+	const prefetchRankKind = useCallback(
+		(kind: HomeCommunityRankKind) => {
+			// Reloading the board on screen would drop the pages already opened.
+			if (!isFilmTvRankKind(kind) || kind === activeBoardKind) return;
+			void loadBoard(kind, active.period);
+		},
+		[activeBoardKind, active.period, loadBoard],
+	);
 
 	const navigateLobby = useCallback(
 		(next: HomeCommunityLobbySnapshot) => {
@@ -245,12 +248,12 @@ export function HomeCommunityLobbyParamsProvider({
 			seed,
 			leaderboard,
 			membersLeaderboard,
-			leaderboardsLoading,
 			leaderboardsFailed,
 			retryLeaderboards,
 			selectFeed,
 			selectPeriod,
 			selectRankKind,
+			prefetchRankKind,
 		}),
 		[
 			active.feed,
@@ -262,12 +265,12 @@ export function HomeCommunityLobbyParamsProvider({
 			seed,
 			leaderboard,
 			membersLeaderboard,
-			leaderboardsLoading,
 			leaderboardsFailed,
 			retryLeaderboards,
 			selectFeed,
 			selectPeriod,
 			selectRankKind,
+			prefetchRankKind,
 		],
 	);
 

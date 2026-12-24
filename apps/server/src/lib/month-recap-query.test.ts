@@ -48,4 +48,29 @@ describe("buildMonthRecapCategories", () => {
 			]),
 		).toEqual([]);
 	});
+
+	test("drops idle patrons, but tops an even board up to odd with one 0", () => {
+		const idle = (rank: number) => ({ ...entry(rank), count: 0 });
+		const categories = buildMonthRecapCategories([
+			{
+				id: "films",
+				title: "Most films watched",
+				entries: [entry(1), entry(2), idle(3), idle(4)],
+			},
+			{ id: "tv", title: "Most TV watched", entries: [idle(1)] },
+			{
+				id: "reviews",
+				title: "Most reviews published",
+				entries: [entry(1), idle(2), idle(3)],
+			},
+		]);
+
+		expect(categories.map((c) => c.id)).toEqual(["films", "reviews"]);
+		expect(categories[0]?.entries.map((e) => [e.rank, e.count])).toEqual([
+			[1, 9],
+			[2, 8],
+			[3, 0],
+		]);
+		expect(categories[1]?.entries.map((e) => e.rank)).toEqual([1]);
+	});
 });

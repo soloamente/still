@@ -8,6 +8,8 @@ export type PeopleSearchRow = {
 	profileUrl: string | null;
 	knownForDepartment: string | null;
 	knownForTitles: string[];
+	/** Posters of the titles above, best known first; absent when never looked up. */
+	knownForPosterUrls?: string[];
 	/** Viewer-scoped — set when signed in and this person is Favorited. */
 	isFavorited?: boolean;
 };
@@ -26,6 +28,9 @@ export function mapTmdbPersonToSearchRow(
 		profileUrl: tmdbImg.profile(person.profile_path, "w185"),
 		knownForDepartment: person.known_for_department ?? null,
 		knownForTitles,
+		knownForPosterUrls: (person.known_for ?? [])
+			.flatMap((entry) => tmdbImg.poster(entry.poster_path, "w185") ?? [])
+			.slice(0, 3),
 	};
 }
 

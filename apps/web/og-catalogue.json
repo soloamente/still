@@ -1,0 +1,10 @@
+{
+	"theme": "dark",
+	"showDetail": false,
+	"labels": {
+		"movie": "Sense Cinema",
+		"tv": "Sense TV",
+		"game": "Sense Game",
+		"person": "Sense People"
+	}
+}

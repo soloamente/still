@@ -5,8 +5,11 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@still/ui/components/popover";
+import { CalendarGlyph18 } from "@still/ui/icons/nucleo-ui/CalendarGlyph18";
+import { ChevronDownGlyph18 } from "@still/ui/icons/nucleo-ui/ChevronDownGlyph18";
+import { ChevronLeftGlyph18 } from "@still/ui/icons/nucleo-ui/ChevronLeftGlyph18";
+import { ChevronRightGlyph18 } from "@still/ui/icons/nucleo-ui/ChevronRightGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -80,6 +83,8 @@ interface LogWatchedDatePickerProps {
 	popoverSide?: "top" | "bottom" | "left" | "right";
 	/** Raise calendar popover above portaled modals (`APP_MODAL_POPOVER_POSITIONER_CLASS`). */
 	popoverPositionerClassName?: string;
+	/** Defaults to `body`. */
+	popoverContainer?: HTMLElement | null;
 	/** Override trigger shell — settings birth-date uses `bg-card` like other form fields. */
 	triggerClassName?: string;
 	/** Override calendar popover surface — settings birth-date matches field depth. */
@@ -100,6 +105,7 @@ export function LogWatchedDatePicker({
 	hideTodayShortcut = false,
 	popoverSide = "top",
 	popoverPositionerClassName,
+	popoverContainer,
 	triggerClassName,
 	popoverContentClassName,
 	variant = "field",
@@ -224,12 +230,12 @@ export function LogWatchedDatePicker({
 					)}
 				</span>
 				{variant === "pill" ? (
-					<ChevronDown
+					<ChevronDownGlyph18
 						className="size-3.5 shrink-0 text-muted-foreground"
 						aria-hidden
 					/>
 				) : (
-					<Calendar
+					<CalendarGlyph18
 						className="size-4 shrink-0 text-muted-foreground"
 						aria-hidden
 					/>
@@ -241,6 +247,7 @@ export function LogWatchedDatePicker({
 				sideOffset={10}
 				positionMethod="fixed"
 				positionerClassName={popoverPositionerClassName}
+				portalContainer={popoverContainer}
 				initialFocus={false}
 				className={cn(
 					"w-[min(100vw-2rem,20rem)] rounded-[1.75rem] p-4 shadow-mobbin-xl",
@@ -258,7 +265,7 @@ export function LogWatchedDatePicker({
 							aria-label="Previous month"
 							onClick={() => shiftMonth(-1)}
 						>
-							<ChevronLeft className="size-4" aria-hidden />
+							<ChevronLeftGlyph18 className="size-4" aria-hidden />
 						</button>
 					) : (
 						<button
@@ -274,7 +281,7 @@ export function LogWatchedDatePicker({
 								setPanelView(panelView === "years" ? "months" : "days")
 							}
 						>
-							<ChevronLeft className="size-4" aria-hidden />
+							<ChevronLeftGlyph18 className="size-4" aria-hidden />
 						</button>
 					)}
 
@@ -325,7 +332,7 @@ export function LogWatchedDatePicker({
 							aria-label="Next month"
 							onClick={() => shiftMonth(1)}
 						>
-							<ChevronRight className="size-4" aria-hidden />
+							<ChevronRightGlyph18 className="size-4" aria-hidden />
 						</button>
 					) : (
 						<span className="size-9 shrink-0" aria-hidden />

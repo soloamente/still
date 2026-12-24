@@ -9,12 +9,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
 
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { errorCopy } from "@/lib/error-copy";
 import { submitPatronFeedback } from "@/lib/fetch-patron-feedback-client";
 import {
 	PATRON_FEEDBACK_CATEGORY_OPTIONS,
@@ -26,6 +26,7 @@ import {
 	SHEET_FIELD_LABEL_CLASS,
 	SHEET_PRIMARY_PILL_CLASS,
 } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 
 const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
 const FEEDBACK_BODY_MIN = 10;
@@ -123,9 +124,7 @@ export function FeedbackComposeDialog({
 				handleClose();
 			}, 900);
 		} catch (err) {
-			toast.error(
-				err instanceof Error ? err.message : "Could not send feedback",
-			);
+			toast.error(errorCopy(err, "Couldn't send feedback"));
 		} finally {
 			setSubmitting(false);
 		}

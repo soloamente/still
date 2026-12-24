@@ -15,7 +15,7 @@ export function AdultContentBlockedState() {
 				href="/me/settings/catalogue"
 				className={buttonVariants({ variant: "default" })}
 			>
-				Open Settings
+				Open settings
 			</Link>
 		</div>
 	);

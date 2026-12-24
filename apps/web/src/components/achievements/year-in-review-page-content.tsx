@@ -6,13 +6,17 @@ import { cn } from "@still/ui/lib/utils";
 import { useReducedMotion } from "motion/react";
 import Image from "next/image";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { YearInReviewViewTracker } from "@/components/achievements/year-in-review-view-tracker";
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import { DetailMotionLink } from "@/components/movie/detail-motion-pressable";
 import { MoviePoster } from "@/components/movie/movie-poster";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
-import { tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import {
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import {
 	formatYearInReviewAverageRating,
 	formatYearInReviewBusiestMonth,
@@ -77,7 +81,6 @@ export function YearInReviewPageContent({
 		try {
 			await navigator.clipboard.writeText(shareUrl);
 			setShareCopied(true);
-			toast.success("Link copied");
 			trackShared("copy");
 			window.setTimeout(() => setShareCopied(false), 1600);
 		} catch {
@@ -272,7 +275,10 @@ export function YearInReviewPageContent({
 								<div className="overflow-hidden rounded-[1.75rem] bg-card">
 									<div className="relative aspect-1200/630 w-full">
 										<Image
-											src={ogYearInReviewPath(handle, year)}
+											src={tmdbCorsSrc(ogYearInReviewPath(handle, year))}
+											crossOrigin={tmdbCrossOrigin(
+												ogYearInReviewPath(handle, year),
+											)}
 											alt={`${year} in film share preview`}
 											fill
 											unoptimized

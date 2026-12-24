@@ -1,64 +1,32 @@
-import { cn } from "@still/ui/lib/utils";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
-	AVATAR_AURA_WELL_INSET_PERCENT,
-	avatarAuraFrameMaskStyle,
-} from "@/components/profile/avatar-aura/avatar-aura-frame-path";
-import {
-	avatarAuraFrameKind,
 	avatarAuraVisualClassName,
-	hasAvatarAuraVisual,
 	resolveAvatarAuraVisual,
 } from "@/components/profile/avatar-aura/avatar-aura-tier";
 
 /**
- * Plan / staff scallop frame — metal layer masked to an SVG silhouette.
- * Photo stays a circle. Decorative; no hover WebGL.
+ * Thin foil ring for paid plans and staff. It sits outside the photo and takes no
+ * layout space, so framed and plain portraits line up. Painted in globals.css.
  */
 export function AvatarAura({
 	planTier,
 	staffRole,
 	children,
-	className,
-	style,
 }: {
 	planTier?: unknown;
 	staffRole?: unknown;
 	children: ReactNode;
-	className?: string;
-	style?: CSSProperties;
 }) {
-	const visual = resolveAvatarAuraVisual({ planTier, staffRole });
-	if (!hasAvatarAuraVisual(visual)) {
-		return <>{children}</>;
-	}
-
-	const frameKind = avatarAuraFrameKind(visual);
-	if (!frameKind) {
-		return <>{children}</>;
-	}
-
-	const rimClass = avatarAuraVisualClassName(visual);
-	const maskStyle = avatarAuraFrameMaskStyle(frameKind);
+	const ringClass = avatarAuraVisualClassName(
+		resolveAvatarAuraVisual({ planTier, staffRole }),
+	);
+	if (!ringClass) return <>{children}</>;
 
 	return (
-		<span
-			className={cn(
-				"avatar-aura-root avatar-aura-rim relative inline-flex min-w-0 overflow-visible",
-				rimClass,
-				className,
-			)}
-			style={{ ...maskStyle, ...style } as CSSProperties}
-		>
-			<span className="avatar-aura-metal" aria-hidden />
-			<span
-				className="avatar-aura-well relative z-10 overflow-hidden rounded-full"
-				style={{ margin: `${AVATAR_AURA_WELL_INSET_PERCENT}%` }}
-			>
-				{children}
-			</span>
-			<span className="avatar-aura-sheen" aria-hidden />
+		<span className="relative inline-flex size-full">
+			<span className={`avatar-aura-ring ${ringClass}`} aria-hidden />
+			{children}
 		</span>
 	);
 }

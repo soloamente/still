@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { PendingReferralCapture } from "@/components/auth/pending-referral-capture";
-import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
+import { OnboardingFlow } from "@/components/onboarding/flow/onboarding-flow";
 import { authServer } from "@/lib/auth-server";
 import type { OnboardingGateProfile } from "@/lib/onboarding-gate";
 import { patronNeedsOnboarding } from "@/lib/onboarding-gate";
@@ -12,7 +12,6 @@ import { serverApi } from "@/lib/server-api";
 export const metadata: Metadata = { title: "Welcome" };
 
 type OnboardingPageProfile = NonNullable<OnboardingGateProfile> & {
-	bio?: string | null;
 	displayName?: string | null;
 	isPro?: boolean | null;
 };
@@ -43,16 +42,17 @@ async function OnboardingPageContent() {
 	return (
 		<>
 			<PendingReferralCapture />
-			<OnboardingWizard
-				emailVerified={
-					session.user.emailVerified === true ||
-					process.env.NODE_ENV === "development"
-				}
-				initialBio={profile?.bio ?? ""}
-				initialDisplayName={profile?.displayName ?? session.user.name ?? ""}
-				initialHandle={profile?.handle ?? ""}
-				isPro={Boolean(profile?.isPro)}
-				userEmail={session.user.email ?? ""}
+			<OnboardingFlow
+				account={{
+					userId: session.user.id,
+					email: session.user.email ?? "",
+					isEmailVerified: session.user.emailVerified === true,
+					accountName: session.user.name ?? null,
+					profileName: profile?.displayName ?? null,
+					handle: profile?.handle ?? "",
+					imageUrl: session.user.image ?? null,
+					isPro: Boolean(profile?.isPro),
+				}}
 			/>
 		</>
 	);

@@ -50,6 +50,17 @@ describe("searchDialogFoundCopy", () => {
 			foundLabel: "person found",
 		});
 	});
+
+	test("uses game/games found", () => {
+		expect(searchDialogFoundCopy("game", 4)).toEqual({
+			countLabel: "4",
+			foundLabel: "games found",
+		});
+		expect(searchDialogFoundCopy("game", 1)).toEqual({
+			countLabel: "1",
+			foundLabel: "game found",
+		});
+	});
 });
 
 describe("searchDialogEmptyFoundCopy", () => {
@@ -69,7 +80,9 @@ describe("searchDialogTabHint", () => {
 	test("points Tab at the next catalogue", () => {
 		expect(searchDialogTabHint("movie")).toBe("to search shows");
 		expect(searchDialogTabHint("tv")).toBe("to search people");
-		expect(searchDialogTabHint("people")).toBe("to search movies");
+		expect(searchDialogTabHint("people")).toBe("to search games");
+		expect(searchDialogTabHint("game")).toBe("to search music");
+		expect(searchDialogTabHint("music")).toBe("to search movies");
 	});
 
 	test("empty discovery uses change category", () => {

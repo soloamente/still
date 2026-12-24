@@ -9,21 +9,35 @@ import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressab
 import { PersonCreditPortrait } from "@/components/movie/person-credit-portrait";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 
-/** Top-left of the sheet: who this is, Mobbin-awards style (small mark + name). */
+/**
+ * Top-left of the sheet: who this is, Mobbin-awards style (small mark + name).
+ * Hidden while the panel's own name heading is on screen — it only steps in
+ * once that heading scrolls away (`visible` from `onNameVisibleChange`).
+ */
 export function PersonFilmographyDrawerLeading({
 	name,
 	profilePath,
+	visible = true,
 }: {
 	name: string;
 	profilePath: string | null;
+	visible?: boolean;
 }) {
 	return (
-		<div className="flex min-w-0 items-center gap-3">
-			<span className="relative size-10 shrink-0 overflow-hidden rounded-full bg-background">
+		<div
+			aria-hidden={visible ? undefined : true}
+			className={cn(
+				"flex min-w-0 items-center gap-3 transition-[opacity,filter,translate] duration-300 ease-out motion-reduce:transition-none",
+				visible
+					? "opacity-100 blur-0"
+					: "pointer-events-none translate-y-1 opacity-0 blur-[2px]",
+			)}
+		>
+			<span className="relative size-12 shrink-0 overflow-hidden rounded-full bg-background max-sm:size-10">
 				<PersonCreditPortrait
 					name={name}
 					profilePath={profilePath}
-					sizes="40px"
+					sizes="48px"
 				/>
 			</span>
 			<span className="truncate font-medium text-foreground text-sm sm:text-base">

@@ -80,7 +80,7 @@ export function requireUser<T extends { user: unknown }>(
 	}
 }
 
-type Resource = "user" | "content" | "audit" | "feedback";
+type Resource = "user" | "content" | "audit" | "feedback" | "roadmap";
 
 type HasPermissionOptions = Parameters<typeof auth.api.userHasPermission>[0];
 

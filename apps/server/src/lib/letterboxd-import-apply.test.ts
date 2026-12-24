@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
+import { runWithEmptyDb } from "../test/empty-db";
 import { applyLetterboxdImport } from "./letterboxd-import-apply";
+
+/** No profile row, so the import uses the default visibility. */
+const runImport = (input: Parameters<typeof applyLetterboxdImport>[0]) =>
+	runWithEmptyDb(() => applyLetterboxdImport(input));
 
 const WATCHED_ONLY_CSV = `Date,Name,Year,Letterboxd URI
 2026-01-06,One Battle After Another,2025,https://boxd.it/DUHM`;
@@ -13,7 +18,7 @@ describe("applyLetterboxdImport watched gap-fill", () => {
 		const existingLogs = new Set<number>();
 		const inserted: { movieId: number; watchedAt: Date }[] = [];
 
-		const result = await applyLetterboxdImport({
+		const result = await runImport({
 			userId: "user_test",
 			importedAt: new Date("2026-06-10T12:00:00.000Z"),
 			files: [{ name: "watched.csv", text: WATCHED_ONLY_CSV }],
@@ -44,7 +49,7 @@ describe("applyLetterboxdImport watched gap-fill", () => {
 	test("skips watched row when any diary log already exists", async () => {
 		let insertCalls = 0;
 
-		const result = await applyLetterboxdImport({
+		const result = await runImport({
 			userId: "user_test",
 			importedAt: new Date("2026-06-10T12:00:00.000Z"),
 			files: [{ name: "watched.csv", text: WATCHED_WHIPLASH_CSV }],
@@ -63,7 +68,7 @@ describe("applyLetterboxdImport watched gap-fill", () => {
 	});
 
 	test("counts unmatched when TMDb resolve fails", async () => {
-		const result = await applyLetterboxdImport({
+		const result = await runImport({
 			userId: "user_test",
 			files: [{ name: "watched.csv", text: WATCHED_ONLY_CSV }],
 			resolveTmdbId: async () => null,

@@ -36,7 +36,6 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 				"/tv/",
 				"/profile/",
 				"/achievements",
-				"/notifications",
 				"/chat",
 				"/news",
 				"/changelog",

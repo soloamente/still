@@ -4,7 +4,6 @@ import IconPeople from "@still/ui/icons/people";
 import IconTicket from "@still/ui/icons/ticket";
 import { cn } from "@still/ui/lib/utils";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
-import { toast } from "sonner";
 
 import { openInviteEarnDialog } from "@/components/referrals/invite-earn-dialog-root";
 import { captureReferralClient } from "@/lib/capture-referral-client";
@@ -13,25 +12,24 @@ import {
 	type ReferralRefereeStatus,
 } from "@/lib/fetch-referral-referee-status-client";
 import { clearReferralCookie, readReferralCookie } from "@/lib/referral-cookie";
+import { toast } from "@/lib/toast";
 
 type PricingOtherPlansSectionProps = {
 	isSignedIn: boolean;
 };
 
-/** Raised card chrome — matches Compare / Questions (outer 24, pad 8, inner 16). */
-const OTHER_PLANS_SHELL_CLASS = "mx-auto mt-16 max-w-3xl min-[1280px]:mt-20";
-const OTHER_PLANS_CARD_CLASS = "rounded-mobbin-3xl bg-card p-2 sm:p-3";
-const OTHER_PLANS_GRID_CLASS = "grid gap-2 min-[720px]:grid-cols-2";
+const OTHER_PLANS_SHELL_CLASS = "pt-24 sm:pt-40";
+const OTHER_PLANS_GRID_CLASS = "grid gap-3 md:grid-cols-2 lg:gap-4";
 const OTHER_PLANS_TILE_CLASS =
-	"flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-background px-5 py-8";
+	"flex min-w-0 flex-col items-start gap-3 rounded-[2rem] bg-background p-6 sm:rounded-[2.25rem] sm:p-8";
 const OTHER_PLANS_TITLE_CLASS =
-	"text-center text-balance font-semibold text-base text-foreground";
+	"text-balance font-semibold text-2xl text-foreground tracking-tight";
 const OTHER_PLANS_BODY_CLASS =
-	"text-center text-pretty text-muted-foreground text-sm leading-relaxed";
+	"max-w-[48ch] text-pretty text-base text-foreground/75";
 const OTHER_PLANS_PILL_CLASS = cn(
-	"inline-flex min-h-10 select-none items-center justify-center rounded-full bg-card px-4",
-	"font-medium text-foreground text-sm",
-	"[@media(hover:hover)]:hover:bg-card/80",
+	"mt-2 inline-flex h-12 cursor-pointer select-none items-center justify-center rounded-full bg-foreground/12 px-6 outline-none",
+	"font-medium text-base text-foreground focus-visible:ring-2 focus-visible:ring-white",
+	"[@media(hover:hover)]:hover:bg-foreground/18",
 	"disabled:cursor-not-allowed disabled:opacity-50",
 );
 
@@ -60,7 +58,7 @@ function PricingReferralApplyForm({
 }) {
 	return (
 		<form
-			className="flex w-full max-w-xs flex-col items-center gap-y-2 pt-1"
+			className="flex w-full max-w-md flex-wrap items-end gap-x-2"
 			onSubmit={(event) => {
 				event.preventDefault();
 				onSubmit();
@@ -78,14 +76,14 @@ function PricingReferralApplyForm({
 				value={referralCode}
 				onChange={(event) => onCodeChange(event.target.value)}
 				className={cn(
-					"h-10 w-full rounded-2xl bg-card px-3 text-center text-base text-foreground outline-none sm:text-sm",
-					"placeholder:text-muted-foreground",
+					"h-12 min-w-0 flex-1 rounded-full bg-card px-5 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-white",
+					"placeholder:text-foreground/65",
 				)}
 			/>
 			<button
 				type="submit"
 				disabled={applyLoading}
-				className={OTHER_PLANS_PILL_CLASS}
+				className={cn(OTHER_PLANS_PILL_CLASS, "min-w-36")}
 			>
 				{applyLoading ? "Applying…" : "Apply code"}
 			</button>
@@ -152,7 +150,7 @@ export function PricingOtherPlansSection({
 
 			clearReferralCookie();
 			setApplyFormOpen(false);
-			toast.success("Friend invite linked — 10% off applies at checkout.");
+			toast.success("Invite applied. You get 10% off at checkout.");
 			await refreshStatus();
 		} finally {
 			setApplyLoading(false);
@@ -170,10 +168,7 @@ export function PricingOtherPlansSection({
 
 	return (
 		<div className={OTHER_PLANS_SHELL_CLASS}>
-			<section
-				aria-label="More ways to join Sense"
-				className={OTHER_PLANS_CARD_CLASS}
-			>
+			<section aria-label="Invites">
 				<div className={OTHER_PLANS_GRID_CLASS}>
 					<article className={OTHER_PLANS_TILE_CLASS}>
 						<OtherPlanIcon>
@@ -184,15 +179,14 @@ export function PricingOtherPlansSection({
 						{statusLoading ? (
 							<p className={OTHER_PLANS_BODY_CLASS}>
 								Apply it for <span className="whitespace-nowrap">10% off</span>{" "}
-								your first Attuned or Immersed plan.
+								your first Attuned or Immersed payment.
 							</p>
 						) : status?.canApplyReferralCode ? (
 							<>
 								<p className={OTHER_PLANS_BODY_CLASS}>
 									Apply it for{" "}
 									<span className="whitespace-nowrap">10% off</span> your first
-									Attuned or Immersed plan — including if you joined before
-									Invite &amp; earn.
+									Attuned or Immersed payment.
 								</p>
 								{showApplyForm ? (
 									<PricingReferralApplyForm
@@ -216,22 +210,20 @@ export function PricingOtherPlansSection({
 							</>
 						) : status?.referralDiscountEligible ? (
 							<p className={OTHER_PLANS_BODY_CLASS}>
-								Your friend invite is linked.{" "}
-								<span className="whitespace-nowrap">10% off</span> applies at
-								checkout on Attuned or Immersed.
+								Your friend's invite is applied. You get{" "}
+								<span className="whitespace-nowrap">10% off</span> Attuned or
+								Immersed at checkout.
 							</p>
 						) : status?.referralDiscountRedeemed ? (
 							<p className={OTHER_PLANS_BODY_CLASS}>
-								You&apos;ve already used your friend invite discount on a
-								subscription.
+								You&apos;ve already used the discount from a friend's invite.
 							</p>
 						) : (
 							<>
 								<p className={OTHER_PLANS_BODY_CLASS}>
 									Apply it for{" "}
 									<span className="whitespace-nowrap">10% off</span> your first
-									Attuned or Immersed plan — including if you joined before
-									Invite &amp; earn.
+									Attuned or Immersed payment.
 								</p>
 								{showApplyForm ? (
 									<PricingReferralApplyForm
@@ -262,9 +254,9 @@ export function PricingOtherPlansSection({
 						</OtherPlanIcon>
 						<h3 className={OTHER_PLANS_TITLE_CLASS}>Invite &amp; earn</h3>
 						<p className={OTHER_PLANS_BODY_CLASS}>
-							Share Sense with friends — they get{" "}
-							<span className="whitespace-nowrap">10% off</span> their first
-							paid plan and you unlock milestone rewards as they join.
+							Friends get <span className="whitespace-nowrap">10% off</span>{" "}
+							their first Attuned or Immersed payment, and you earn rewards as
+							they join.
 						</p>
 						<button
 							type="button"

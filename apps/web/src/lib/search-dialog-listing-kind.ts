@@ -1,13 +1,15 @@
-/** Catalogue / people mode shown in the search-dialog Tab chip. */
-export type SearchDialogListingKind = "movie" | "tv" | "people";
+/** Catalogue / people / games mode shown in the search-dialog Tab chip. */
+export type SearchDialogListingKind =
+	| "movie"
+	| "tv"
+	| "people"
+	| "game"
+	| "music";
 
-/** Movies ↔ Shows only — for genre / studio catalogue filters. */
-export type SearchDialogCatalogueKind = Exclude<
-	SearchDialogListingKind,
-	"people"
->;
+/** Movies and shows only — genre and studio filters stay on those catalogues. */
+export type SearchDialogCatalogueKind = "movie" | "tv";
 
-/** Tab (and the header chip) cycle Movies → Shows → People → Movies. */
+/** Tab cycles Movies → Shows → People → Games → Music → Movies. */
 export function cycleSearchListingKind(
 	kind: SearchDialogListingKind,
 ): SearchDialogListingKind {
@@ -17,6 +19,10 @@ export function cycleSearchListingKind(
 		case "tv":
 			return "people";
 		case "people":
+			return "game";
+		case "game":
+			return "music";
+		case "music":
 			return "movie";
 		default: {
 			const _exhaustive: never = kind;
@@ -36,6 +42,10 @@ export function searchDialogListingKindLabel(
 			return "Shows";
 		case "people":
 			return "People";
+		case "game":
+			return "Games";
+		case "music":
+			return "Music";
 		default: {
 			const _exhaustive: never = kind;
 			return _exhaustive;
@@ -43,7 +53,7 @@ export function searchDialogListingKindLabel(
 	}
 }
 
-/** Narrow people mode out for catalogue APIs. */
+/** Narrow people and games out for film and TV genre filters. Game studios use their own rail. */
 export function searchDialogCatalogueKind(
 	kind: SearchDialogListingKind,
 ): SearchDialogCatalogueKind {

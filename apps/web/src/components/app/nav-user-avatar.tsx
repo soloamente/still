@@ -12,6 +12,7 @@ export function NavUserAvatar({
 	isAnimated = false,
 	planTier = null,
 	staffRole = null,
+	presencePicker,
 }: {
 	src: string | null;
 	name: string;
@@ -21,6 +22,8 @@ export function NavUserAvatar({
 	isAnimated?: boolean;
 	planTier?: PlanTierId | string | null;
 	staffRole?: StaffRole | null;
+	/** Only where the avatar is not itself inside a button. */
+	presencePicker?: "start" | "center";
 }) {
 	const frame =
 		size === "compact"
@@ -39,6 +42,7 @@ export function NavUserAvatar({
 			isAnimated={isAnimated}
 			planTier={planTier}
 			staffRole={staffRole}
+			presencePicker={presencePicker}
 		/>
 	);
 }

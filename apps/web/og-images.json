@@ -1,0 +1,210 @@
+{
+	"system": {
+		"template": "plate",
+		"domain": "sense.fans",
+		"label": "Sense",
+		"font": {
+			"family": "Allo",
+			"titleWeight": 600,
+			"labelWeight": 500
+		},
+		"colors": {
+			"light": {
+				"background": "#f2f2f2",
+				"ink": "#141414",
+				"label": "#707070"
+			},
+			"dark": {
+				"background": "#252525",
+				"ink": "#ffffff",
+				"label": "#8d8d8d"
+			},
+			"panel": "#1c1c1c"
+		},
+		"margin": 56,
+		"textBottom": 80,
+		"panelGap": 48,
+		"panelWidth": 540,
+		"labelSize": 24,
+		"labelLineHeight": 1.3,
+		"labelGap": 48,
+		"lineHeight": 0.9,
+		"titleSize": {
+			"min": 40,
+			"max": 150
+		},
+		"maxLines": 4,
+		"color": "#000000"
+	},
+	"entries": [
+		{
+			"id": "home",
+			"path": "/",
+			"title": "Where your taste feels real",
+			"group": "Pages",
+			"theme": "dark",
+			"image": {
+				"sheet": [
+					"og/sources/home-movie-iron-man.jpg",
+					"og/sources/home-series-black-mirror.jpg",
+					"og/sources/home-game-gta-vi.jpg",
+					"og/sources/home-series-slow-horses.jpg",
+					"og/sources/home-game-ocarina-of-time.jpg",
+					"og/sources/home-movie-the-odyssey.jpg"
+				],
+				"columns": 3
+			},
+			"layout": "type-and-image",
+			"version": "fe9ca54991e1",
+			"savedHash": "38ec461c"
+		},
+		{
+			"id": "pricing",
+			"path": "/pricing",
+			"title": "Pricing",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "c5476d829987",
+			"savedHash": "aa864382"
+		},
+		{
+			"id": "music",
+			"path": "/music",
+			"title": "Music",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "7442c47c1804",
+			"savedHash": "6b515dff"
+		},
+		{
+			"id": "companion",
+			"path": "/companion",
+			"title": "Sense Companion",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "d8ae64c23cd8",
+			"savedHash": "efe3cbe4"
+		},
+		{
+			"id": "privacy",
+			"path": "/privacy",
+			"title": "Privacy Policy",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "6a652a5779ca",
+			"savedHash": "f386bb88"
+		},
+		{
+			"id": "terms",
+			"path": "/terms",
+			"title": "Terms of Service",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "d8cffbba86e7",
+			"savedHash": "f02d90c5"
+		},
+		{
+			"id": "cookies",
+			"path": "/cookies",
+			"title": "Cookie Policy",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "167019a46d61",
+			"savedHash": "f01b4840"
+		},
+		{
+			"id": "trust",
+			"path": "/trust",
+			"title": "Trust Center",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "e57eff430b62",
+			"savedHash": "1c07a251"
+		},
+		{
+			"id": "roadmap",
+			"path": "/roadmap",
+			"title": "What we're making next",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "c1f7f52abe85",
+			"savedHash": "8a353802"
+		},
+		{
+			"id": "journal",
+			"path": "/journal",
+			"title": "Journal",
+			"group": "Journal",
+			"theme": "light",
+			"image": null,
+			"label": "Sense Journal",
+			"layout": "type-only",
+			"version": "7917b843ea43",
+			"savedHash": "16c3aca8"
+		},
+		{
+			"id": "journal-welcome-to-the-journal",
+			"path": "/journal/welcome-to-the-journal",
+			"title": "Welcome to the Journal",
+			"group": "Journal",
+			"theme": "light",
+			"image": null,
+			"label": "Sense Journal",
+			"layout": "type-only",
+			"version": "2f1e97d7ad48",
+			"savedHash": "c980485a"
+		},
+		{
+			"id": "journal-community-without-the-feed",
+			"path": "/journal/community-without-the-feed",
+			"title": "Community without the feed",
+			"group": "Journal",
+			"theme": "light",
+			"image": null,
+			"label": "Sense Journal",
+			"layout": "type-only",
+			"version": "f4a450fb7586",
+			"savedHash": "f7c4911d"
+		},
+		{
+			"id": "journal-the-diary-is-the-ritual",
+			"path": "/journal/the-diary-is-the-ritual",
+			"title": "The diary is the ritual",
+			"group": "Journal",
+			"theme": "light",
+			"image": null,
+			"label": "Sense Journal",
+			"layout": "type-only",
+			"version": "db029fa8cdd2",
+			"savedHash": "38948911"
+		},
+		{
+			"id": "journal-why-taste-maps-matter",
+			"path": "/journal/why-taste-maps-matter",
+			"title": "Why taste maps matter",
+			"group": "Journal",
+			"theme": "light",
+			"image": null,
+			"label": "Sense Journal",
+			"layout": "type-only",
+			"version": "a2989d53939d",
+			"savedHash": "157f19ee"
+		}
+	]
+}

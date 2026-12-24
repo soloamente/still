@@ -5,13 +5,12 @@ import { cn } from "@still/ui/lib/utils";
 import { Check } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
 import { DetailViewSegmentToolbar } from "@/components/ui/detail-view-segment-toolbar";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
-
-export type GameDetailTab = "about" | "buy" | "community" | "achievements";
+import type { GameDetailTab } from "@/lib/game-detail-sections";
+import { toast } from "@/lib/toast";
 
 const TABS: { id: GameDetailTab; label: string }[] = [
 	{ id: "about", label: "Info" },
@@ -58,7 +57,6 @@ export function GameDetailTopBar({
 		try {
 			await navigator.clipboard.writeText(href);
 			setShareCopied(true);
-			toast.success("Link copied");
 			window.setTimeout(() => setShareCopied(false), 1600);
 		} catch {
 			toast.error("Couldn't copy link");

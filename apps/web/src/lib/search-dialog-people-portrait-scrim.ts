@@ -115,6 +115,23 @@ export function pickMostUsedDarkRgbFromRgba(
 	return bucketToRgbString(chosen);
 }
 
+/** Hosts of music covers and artist photos. They let any page read their pictures. */
+const READABLE_COVER_HOST =
+	/^https:\/\/(?:[\w-]+\.mzstatic\.com|i\.scdn\.co|lastfm\.freetls\.fastly\.net|thumb\.wikimedia\.org|upload\.wikimedia\.org)\//;
+
+/**
+ * The cover itself, for hosts canvas can read with `crossOrigin`. The optimizer
+ * refuses them, and Spotify's pictures shouldn't be copied there anyway. Apple's
+ * and Wikimedia's come in several sizes, and a small one is enough for a colour.
+ */
+export function readableCoverSrc(remoteUrl: string): string | null {
+	const url = remoteUrl.trim();
+	if (!READABLE_COVER_HOST.test(url)) return null;
+	return url
+		.replace(/\/\d+x\d+(bb)?(\.\w+)$/, "/128x128bb$2")
+		.replace(/(wikimedia\.org\/.*\/)\d+px-/, "$1250px-");
+}
+
 /**
  * Same-origin Next image optimizer URL so canvas can read TMDb pixels without
  * CORS. Display tiles keep the raw CDN URL (no `crossOrigin`).
@@ -162,6 +179,19 @@ export function searchDialogPeoplePortraitScrimStyle(
 	// Ease from a short solid base into clear. A heavy mid stop reads as a hard edge.
 	return {
 		backgroundImage: `linear-gradient(to top, ${color} 0%, ${color} 8%, color-mix(in srgb, ${color} 62%, transparent) 30%, color-mix(in srgb, ${color} 28%, transparent) 56%, color-mix(in srgb, ${color} 8%, transparent) 80%, transparent 100%)`,
+	};
+}
+
+/**
+ * Fade behind a two-line caption. Two lines reach further up than one, often
+ * over pale art, so the colour is held dark and stays solid for longer.
+ */
+export function posterTwoLineScrimStyle(rgb: string | null | undefined): {
+	backgroundImage: string;
+} {
+	const color = `oklch(from ${rgb?.trim() || SEARCH_DIALOG_PEOPLE_SCRIM_FALLBACK_RGB} min(l, 0.36) c h)`;
+	return {
+		backgroundImage: `linear-gradient(to top, ${color} 0%, color-mix(in oklab, ${color} 78%, transparent) 18%, color-mix(in oklab, ${color} 30%, transparent) 36%, transparent 60%)`,
 	};
 }
 

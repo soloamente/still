@@ -1,5 +1,6 @@
 import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Opening curly quote — source asset for review headline framing. */
 const REVIEW_QUOTE_LEFT_SRC = "/icons/review-quote-left.png";
@@ -12,7 +13,8 @@ const REVIEW_QUOTE_MARK_HEIGHT = 266;
 export function ReviewQuoteMarkLeft({ className }: { className?: string }) {
 	return (
 		<Image
-			src={REVIEW_QUOTE_LEFT_SRC}
+			src={tmdbCorsSrc(REVIEW_QUOTE_LEFT_SRC)}
+			crossOrigin={tmdbCrossOrigin(REVIEW_QUOTE_LEFT_SRC)}
 			alt=""
 			width={REVIEW_QUOTE_MARK_WIDTH}
 			height={REVIEW_QUOTE_MARK_HEIGHT}
@@ -30,7 +32,8 @@ export function ReviewQuoteMarkLeft({ className }: { className?: string }) {
 export function ReviewQuoteMarkRight({ className }: { className?: string }) {
 	return (
 		<Image
-			src={REVIEW_QUOTE_LEFT_SRC}
+			src={tmdbCorsSrc(REVIEW_QUOTE_LEFT_SRC)}
+			crossOrigin={tmdbCrossOrigin(REVIEW_QUOTE_LEFT_SRC)}
 			alt=""
 			width={REVIEW_QUOTE_MARK_WIDTH}
 			height={REVIEW_QUOTE_MARK_HEIGHT}

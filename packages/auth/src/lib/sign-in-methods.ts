@@ -10,7 +10,7 @@ export const EMAIL_SIGN_IN_CODE = {
 	allowedAttempts: 3,
 } as const;
 
-/** Only sign-in codes are emailed; other `emailOTP` types stay unused. */
+/** The `emailOTP` types Sense sends: signing in, and confirming an address. */
 export type EmailOtpType =
 	| "sign-in"
 	| "email-verification"
@@ -18,7 +18,27 @@ export type EmailOtpType =
 	| "change-email";
 
 export function shouldSendEmailOtp(type: EmailOtpType): boolean {
-	return type === "sign-in";
+	return type !== "forget-password";
+}
+
+const EMAIL_CHANGE_PATHS = [
+	"/email-otp/request-email-change",
+	"/email-otp/change-email",
+];
+
+/**
+ * Changing the address by code is only for fixing a typo during setup. Once an
+ * address is confirmed, a borrowed session must not be able to move it.
+ */
+export function isBlockedEmailChange(
+	path: string | undefined,
+	isEmailVerified: boolean,
+): boolean {
+	return isEmailVerified && EMAIL_CHANGE_PATHS.includes(path ?? "");
+}
+
+export function isEmailChangePath(path: string | undefined): boolean {
+	return EMAIL_CHANGE_PATHS.includes(path ?? "");
 }
 
 export interface PasskeyRelyingParty {

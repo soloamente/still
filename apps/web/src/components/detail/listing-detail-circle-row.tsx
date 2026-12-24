@@ -49,7 +49,7 @@ export function ListingDetailCircleRow({
 			aria-label="From your circle"
 		>
 			<p className="font-medium text-foreground text-sm">From your circle</p>
-			<TooltipProvider delay={0} closeDelay={80}>
+			<TooltipProvider>
 				<ul className="flex items-center rounded-full bg-background p-1">
 					{shown.map((entry, i) => (
 						<li key={entry.userId} className={cn(i > 0 && "-ml-2.5")}>

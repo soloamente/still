@@ -62,6 +62,12 @@ export function useHorizontalRailPointerDrag(
 			if (event.button !== 0) return;
 			// Touch / stylus: native overflow scroll is smoother — skip custom drag.
 			if (event.pointerType === "touch") return;
+			// Sliders and nested scrollers keep their own sideways drag.
+			if (
+				(event.target as Element).closest("[role=slider], [data-rail-no-drag]")
+			) {
+				return;
+			}
 
 			dragSessionRef.current = {
 				pointerId: event.pointerId,

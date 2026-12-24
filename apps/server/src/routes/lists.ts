@@ -9,6 +9,7 @@ import {
 	profile,
 	reaction,
 	tv,
+	user,
 } from "@still/db";
 import { listRoomId } from "@still/realtime";
 import {
@@ -23,7 +24,6 @@ import {
 	sql,
 } from "drizzle-orm";
 import { Elysia, t } from "elysia";
-
 import { context } from "../context";
 import { joinedTitleItemNotAdultSql } from "../lib/adult-content-sql";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
@@ -49,6 +49,7 @@ import {
 	refreshListAggregates,
 	repairFavoritesListPositions,
 } from "../lib/favorites-list-sync";
+import { communityAuthorWhere } from "../lib/leaderboard-profile-eligibility";
 import { canEditList } from "../lib/list-collaborator-access";
 import {
 	fetchCollaboratedListsForPatron,
@@ -56,7 +57,10 @@ import {
 	inviteListCollaboratorByHandle,
 	removeListCollaborator,
 } from "../lib/list-collaborators";
-import { withCoverPosterPaths } from "../lib/list-cover-posters";
+import {
+	LIST_COVER_SLOT_COUNT,
+	withCoverPosterPaths,
+} from "../lib/list-cover-posters";
 import {
 	assertListKindImmutable,
 	listItemKindFromAddBody,
@@ -106,6 +110,10 @@ type PatchListBody = {
 	coverMovieId?: number | null;
 	coverTvId?: number | null;
 	coverImageUrl?: string | null;
+	/** Only `null` (clear) — set a wordmark via `POST /api/lists/:id/wordmark`. */
+	wordmarkImageUrl?: null;
+	/** Card rail picks (`list_item` ids, max 4, ordered); `[]` = most recent items. */
+	coverItemIds?: string[];
 };
 
 type AddListItemBody = {
@@ -129,6 +137,15 @@ const listDiscoverabilityOrder = desc(
 	sql`CASE WHEN length(trim(coalesce(${list.description}, ''))) >= 40 THEN 1 ELSE 0 END`,
 );
 
+/** Wordmarks are served from the API origin — never SVG (script-capable). */
+const LIST_WORDMARK_MIME_TYPES = new Set([
+	"image/png",
+	"image/webp",
+	"image/avif",
+	"image/jpeg",
+	"image/gif",
+]);
+
 /** System favorites lists stay metadata-synced; patrons may still set cover art. */
 function patchTouchesNonCoverFields(body: PatchListBody): boolean {
 	return (
@@ -144,7 +161,7 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 	.use(context)
 	.get(
 		"/",
-		async ({ query }) => {
+		async ({ query, user: viewer }) => {
 			const limit = Math.min(Number(query.limit ?? 24), 60);
 			const page = parseCommunityPage(query.page);
 			const { start, end } = resolveCommunityPeriodQuery(query);
@@ -152,11 +169,19 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				eq(list.isPublic, true),
 				isNull(list.removedAt),
 				withinCommunityPeriod(list.updatedAt, start, end),
+				communityAuthorWhere(viewer?.id ?? null),
 			);
-			const [rows, countRow] = await Promise.all([
+			const [joined, countRow] = await Promise.all([
 				db
-					.select()
+					.select({
+						list,
+						ownerHandle: profile.handle,
+						ownerDisplayName: profile.displayName,
+						ownerImage: user.image,
+					})
 					.from(list)
+					.leftJoin(profile, eq(list.userId, profile.userId))
+					.leftJoin(user, eq(list.userId, user.id))
 					.where(whereClause)
 					.orderBy(
 						listDiscoverabilityOrder,
@@ -166,8 +191,20 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 					)
 					.limit(limit)
 					.offset(communityOffset(page, limit)),
-				db.select({ total: count() }).from(list).where(whereClause),
+				db
+					.select({ total: count() })
+					.from(list)
+					.leftJoin(profile, eq(list.userId, profile.userId))
+					.leftJoin(user, eq(list.userId, user.id))
+					.where(whereClause),
 			]);
+			// Community cards show the curator under the cover rail.
+			const rows = joined.map((r) => ({
+				...r.list,
+				ownerHandle: r.ownerHandle ?? undefined,
+				ownerDisplayName: r.ownerDisplayName ?? undefined,
+				ownerImage: r.ownerImage ?? null,
+			}));
 			return {
 				items: await withCoverPosterPaths(rows),
 				total: Number(countRow[0]?.total ?? 0),
@@ -367,18 +404,6 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 			if (!hit(`list:create:${user.id}`, { limit: 8, windowMs: 60_000 }).ok)
 				return status(429, "Slow down");
 			const body = routeBody<CreateListBody>(rawBody);
-			if (body.isPublic === false) {
-				const entitlements = await loadPatronEntitlements(user.id);
-				if (!patronHasPlanFeature(entitlements, "private_lists")) {
-					return status(
-						403,
-						planFeatureRequiredBody(
-							"private_lists",
-							"Private lists require Immersed",
-						),
-					);
-				}
-			}
 			const effectiveIsPublic = body.isPublic ?? true;
 			if (effectiveIsPublic) {
 				try {
@@ -546,11 +571,11 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 		async ({ params, body: rawBody, user, status }) => {
 			if (!user) return status(401, "Sign in");
 			const entitlements = await loadPatronEntitlements(user.id);
-			if (!patronHasPlanFeature(entitlements, "private_lists")) {
+			if (!patronHasPlanFeature(entitlements, "list_collaboration")) {
 				return status(
 					403,
 					planFeatureRequiredBody(
-						"private_lists",
+						"list_collaboration",
 						"List collaboration requires Immersed",
 					),
 				);
@@ -607,18 +632,6 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				body.kind,
 			);
 			if (kindError) return status(400, kindError);
-			if (body.isPublic === false && existing.isPublic) {
-				const entitlements = await loadPatronEntitlements(user.id);
-				if (!patronHasPlanFeature(entitlements, "private_lists")) {
-					return status(
-						403,
-						planFeatureRequiredBody(
-							"private_lists",
-							"Private lists require Immersed",
-						),
-					);
-				}
-			}
 			const effectiveIsPublic = body.isPublic ?? existing.isPublic;
 			if (effectiveIsPublic) {
 				try {
@@ -702,6 +715,31 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				}
 			}
 
+			if (body.wordmarkImageUrl === null) coverPatch.wordmarkImageUrl = null;
+			if (body.coverItemIds !== undefined) {
+				const pickedIds = [...new Set(body.coverItemIds)];
+				if (pickedIds.length > LIST_COVER_SLOT_COUNT)
+					return status(400, `Pick up to ${LIST_COVER_SLOT_COUNT} titles`);
+				if (pickedIds.length > 0) {
+					const onList = await db
+						.select({ id: listItem.id })
+						.from(listItem)
+						.where(
+							and(
+								eq(listItem.listId, params.id),
+								inArray(listItem.id, pickedIds),
+							),
+						);
+					if (onList.length !== pickedIds.length)
+						return status(400, "Those titles are not on this list");
+					// Picked posters replace an uploaded cover or a single pinned title.
+					coverPatch.coverImageUrl = null;
+					coverPatch.coverMovieId = null;
+					coverPatch.coverTvId = null;
+				}
+				coverPatch.coverItemIds = pickedIds;
+			}
+
 			const metadataPatch = isFavoritesSystemList(existing)
 				? {}
 				: {
@@ -737,6 +775,14 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				coverTvId: t.Optional(t.Union([t.Number(), t.Null()])),
 				/** Custom upload URL; `null` clears. Setting a movie pin clears this. */
 				coverImageUrl: t.Optional(t.Union([t.String(), t.Null()])),
+				/** `null` clears the premium wordmark (upload sets it). */
+				wordmarkImageUrl: t.Optional(t.Null()),
+				/** Card rail picks — `list_item` ids, ordered; `[]` resets to recent items. */
+				coverItemIds: t.Optional(
+					t.Array(t.String({ minLength: 1, maxLength: 64 }), {
+						maxItems: LIST_COVER_SLOT_COUNT,
+					}),
+				),
 			}),
 		},
 	)
@@ -790,6 +836,139 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 				.returning();
 			const [enriched] = await withCoverPosterPaths(updated ? [updated] : []);
 			return enriched ?? updated;
+		},
+		{ params: t.Object({ id: t.String() }) },
+	)
+	/** Owner-only poster choices for the card rail — lean columns, no TMDb payloads. */
+	.get(
+		"/:id/cover-candidates",
+		async ({ params, user, status }) => {
+			if (!user) return status(401, "Sign in");
+			const [existing] = await db
+				.select({
+					id: list.id,
+					userId: list.userId,
+					coverItemIds: list.coverItemIds,
+				})
+				.from(list)
+				.where(and(eq(list.id, params.id), isNull(list.removedAt)))
+				.limit(1);
+			if (!existing || existing.userId !== user.id)
+				return status(404, "Not found");
+			const rows = await db
+				.select({
+					id: listItem.id,
+					movieId: listItem.movieId,
+					tvId: listItem.tvId,
+					gameId: listItem.gameId,
+					movieTitle: movie.title,
+					moviePosterPath: movie.posterPath,
+					tvTitle: tv.title,
+					tvPosterPath: tv.posterPath,
+					gameTitle: game.title,
+					gameCoverUrl: game.coverUrl,
+				})
+				.from(listItem)
+				.leftJoin(movie, eq(listItem.movieId, movie.tmdbId))
+				.leftJoin(tv, eq(listItem.tvId, tv.tmdbId))
+				.leftJoin(game, eq(listItem.gameId, game.igdbId))
+				.where(eq(listItem.listId, params.id))
+				.orderBy(asc(listItem.position), asc(listItem.addedAt))
+				.limit(500);
+			return {
+				coverItemIds: existing.coverItemIds ?? [],
+				maxPicks: LIST_COVER_SLOT_COUNT,
+				items: rows.map((row) => ({
+					id: row.id,
+					title: row.movieTitle ?? row.tvTitle ?? row.gameTitle ?? "Untitled",
+					posterPath:
+						row.moviePosterPath ?? row.tvPosterPath ?? row.gameCoverUrl ?? null,
+				})),
+			};
+		},
+		{ params: t.Object({ id: t.String() }) },
+	)
+	/** Premium title art — replaces the text title on list cards. Raster only (no SVG). */
+	.post(
+		"/:id/wordmark",
+		async ({ params, body, user, status }) => {
+			if (!user) return status(401, "Sign in");
+			const [existing] = await db
+				.select()
+				.from(list)
+				.where(eq(list.id, params.id))
+				.limit(1);
+			if (!existing || existing.userId !== user.id)
+				return status(404, "Not found");
+			const entitlements = await loadPatronEntitlements(user.id);
+			if (!patronHasPlanFeature(entitlements, "list_covers")) {
+				return status(
+					403,
+					planFeatureRequiredBody(
+						"list_covers",
+						"Custom list wordmarks require Immersed",
+					),
+				);
+			}
+			if (!hit(`list:wordmark:${user.id}`, { limit: 10, windowMs: 60_000 }).ok)
+				return status(429, "Slow down");
+
+			const file = formField(body, "file");
+			if (!(file instanceof File)) return status(400, "Missing file");
+			if (!LIST_WORDMARK_MIME_TYPES.has(file.type))
+				return status(400, "PNG, WebP, AVIF, JPEG or GIF only");
+			if (file.size > 2_000_000) return status(413, "File too large (max 2MB)");
+
+			const key = `list-wordmarks/${existing.id}/${Date.now()}-${r2ObjectKeyFilename(file.name)}`;
+			const uploaded = await putImageAsset(key, file);
+			if ("error" in uploaded) {
+				return status(502, {
+					error: uploaded.error,
+					code: uploaded.code,
+					hint: uploaded.hint,
+				});
+			}
+
+			const [updated] = await db
+				.update(list)
+				.set({ wordmarkImageUrl: uploaded.value })
+				.where(eq(list.id, params.id))
+				.returning();
+			const [enriched] = await withCoverPosterPaths(updated ? [updated] : []);
+			return enriched ?? updated;
+		},
+		{ params: t.Object({ id: t.String() }) },
+	)
+	.get(
+		"/:id/wordmark-image",
+		async ({ params, status, user }) => {
+			const [row] = await db
+				.select({
+					id: list.id,
+					wordmarkImageUrl: list.wordmarkImageUrl,
+					isPublic: list.isPublic,
+					userId: list.userId,
+				})
+				.from(list)
+				.where(and(eq(list.id, params.id), isNull(list.removedAt)))
+				.limit(1);
+			if (!row) return status(404, "Not found");
+			if (!(await canViewList(row, user?.id)))
+				return status(403, contentPrivatePayload("content"));
+			const wordmarkImageUrl = row.wordmarkImageUrl?.trim();
+			if (!wordmarkImageUrl) return status(404, "No wordmark");
+
+			const asset = await getImageAsset(wordmarkImageUrl);
+			if (!asset) return status(404, "Wordmark not found");
+			return new Response(asset.body, {
+				headers: {
+					"Content-Type": asset.contentType,
+					"X-Content-Type-Options": "nosniff",
+					"Cache-Control": row.isPublic
+						? "public, max-age=3600, s-maxage=86400"
+						: "private, no-cache",
+				},
+			});
 		},
 		{ params: t.Object({ id: t.String() }) },
 	)
@@ -864,8 +1043,7 @@ export const listsRoute = new Elysia({ prefix: "/api/lists", tags: ["lists"] })
 					error,
 				});
 				return status(500, {
-					error: "Failed to reorder list",
-					detail: error instanceof Error ? error.message : String(error),
+					error: "Couldn't save the new order. Try again.",
 				});
 			}
 

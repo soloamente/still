@@ -10,11 +10,12 @@ import {
 	updatePatronFeedbackStatus,
 } from "../lib/patron-feedback";
 
+/** Answers a permission refusal; anything else goes to the global `onError`. */
 function forbidden(status: (c: number, m: string) => unknown, e: unknown) {
 	const msg = e instanceof Error ? e.message : String(e);
 	if (msg === "UNAUTHORIZED") return status(401, "Sign in");
 	if (msg === "FORBIDDEN") return status(403, "Not allowed");
-	return status(500, msg);
+	throw e;
 }
 
 const feedbackStatusFilter = t.Optional(

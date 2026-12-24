@@ -91,24 +91,6 @@ export function buildCrewRows(
 	return rows;
 }
 
-/** Narrow shape for `<CreditsCrawl>` — trims long crew lists without losing department order. */
-export type CreditsCrawlLineSeed = { role: string; people: string[] };
-
-/**
- * Turns `buildCrewRows` output into slow-crawl segments (JOB line + capped names below).
- */
-export function crewRowsToCreditsCrawlLines(
-	rows: CrewRow[],
-	opts?: { maxNamesPerRole?: number; maxRoles?: number },
-): CreditsCrawlLineSeed[] {
-	const maxNamesPerRole = opts?.maxNamesPerRole ?? 10;
-	const maxRoles = opts?.maxRoles ?? 44;
-	return rows.slice(0, maxRoles).map((row) => ({
-		role: row.job.toUpperCase(),
-		people: row.people.slice(0, maxNamesPerRole).map((p) => p.name),
-	}));
-}
-
 export type PremiereRow = {
 	region: string;
 	date: string;

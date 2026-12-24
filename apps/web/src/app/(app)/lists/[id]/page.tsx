@@ -230,6 +230,7 @@ export default async function ListDetailPage({
 									coverMovieId={coverMovieId}
 									coverTvId={coverTvId}
 									coverImageUrl={coverImageUrl}
+									hasWordmark={Boolean(data.wordmarkImageUrl)}
 									updatedAt={data.updatedAt}
 									initialTitle={data.title}
 									initialDescription={data.description}

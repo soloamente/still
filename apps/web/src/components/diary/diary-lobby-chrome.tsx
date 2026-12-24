@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@still/ui/lib/utils";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { DiaryCatalogOrderChips } from "@/components/diary/diary-catalog-order-chips";
 import { DiaryGameStatusChips } from "@/components/diary/diary-game-status-chips";
@@ -31,7 +31,14 @@ function DiaryLobbyRightChips() {
 	return <DiaryVenueChips />;
 }
 
-export function DiaryLobbyChrome() {
+export function DiaryLobbyChrome({
+	leading = <DiaryCatalogOrderChips />,
+	trailing = <DiaryLobbyRightChips />,
+}: {
+	/** Music brings its own controls; the rest use order and venue. */
+	leading?: ReactNode;
+	trailing?: ReactNode;
+}) {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const { showStartFade, showEndFade } = useHorizontalScrollFades(
 		scrollRef,
@@ -65,14 +72,14 @@ export function DiaryLobbyChrome() {
 							HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
 							"gap-0 pb-0 sm:overflow-visible",
 						)}
-						data-lenis-prevent-wheel
+						data-lenis-prevent-horizontal
 					>
-						<DiaryCatalogOrderChips />
+						{leading}
 					</div>
 				</div>
 
 				<div className="flex shrink-0 items-center sm:col-start-3 sm:row-start-1 sm:justify-self-end">
-					<DiaryLobbyRightChips />
+					{trailing}
 				</div>
 			</div>
 

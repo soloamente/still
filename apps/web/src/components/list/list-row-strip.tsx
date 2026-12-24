@@ -10,7 +10,11 @@ import {
 	listBoardRowPosterUrl,
 	listPosterDisplayUrl,
 } from "@/lib/list-cover-image";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /** One list row from `GET /api/lists/*` after `coverPosterPaths` hydration (B.5.6). */
 export type { ListBoardRow } from "@/lib/list-board-row";
@@ -85,12 +89,13 @@ export function ListRowStrip({ list }: { list: ListBoardRow }) {
 							>
 								{src ? (
 									<Image
-										src={src}
+										src={tmdbCorsSrc(src)}
 										alt=""
 										fill
 										sizes="52px"
 										className="object-cover"
 										unoptimized={isListCoverProxySrc(src) || isTmdbCdnUrl(src)}
+										crossOrigin={tmdbCrossOrigin(src)}
 									/>
 								) : (
 									<div className="grid size-full place-items-center bg-muted/40">

@@ -5,13 +5,13 @@ import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
-import { toast } from "sonner";
 import z from "zod";
 import { AuthServerError } from "@/components/auth/auth-motion-field";
 import { AuthSubmitButton } from "@/components/auth/auth-submit-button";
 import { Field } from "@/components/auth/field";
 import { authClient } from "@/lib/auth-client";
 import { focusFirstInvalidField } from "@/lib/auth-field-a11y";
+import { toast } from "@/lib/toast";
 
 const schema = z
 	.object({
@@ -65,7 +65,7 @@ function ResetPasswordFormFields({ token }: { token: string }) {
 				token,
 			});
 			if (error) {
-				setServerError(error.message || "Could not reset your password");
+				setServerError(error.message || "Couldn't reset your password");
 				return;
 			}
 			toast.success("Password updated");

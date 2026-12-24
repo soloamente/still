@@ -3,7 +3,11 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /**
  * Tailwind width for `posterFillTicket` compact rail `<li>` — keep equal to compact `fullBleedWidth`.
@@ -164,7 +168,7 @@ export function TicketStub({
 			>
 				{resolved ? (
 					<Image
-						src={resolved}
+						src={tmdbCorsSrc(resolved)}
 						alt={posterAlt}
 						fill
 						sizes={fillPosterSizes}
@@ -180,6 +184,7 @@ export function TicketStub({
 							posterClassName,
 						)}
 						unoptimized={isTmdbCdnUrl(resolved)}
+						crossOrigin={tmdbCrossOrigin(resolved)}
 					/>
 				) : (
 					<div className="flex size-full items-center justify-center px-2 text-center text-[10px] text-white/35">
@@ -308,7 +313,7 @@ export function TicketStub({
 			>
 				{resolved ? (
 					<Image
-						src={resolved}
+						src={tmdbCorsSrc(resolved)}
 						alt={posterAlt}
 						fill
 						sizes={preset.posterSizes}
@@ -319,6 +324,7 @@ export function TicketStub({
 							posterClassName,
 						)}
 						unoptimized={isTmdbCdnUrl(resolved)}
+						crossOrigin={tmdbCrossOrigin(resolved)}
 					/>
 				) : (
 					<div className="flex size-full items-center justify-center px-2 text-center text-[10px] text-white/35">

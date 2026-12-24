@@ -22,6 +22,8 @@ export function HomeLobbySessionRestore() {
 
 	useLayoutEffect(() => {
 		if (pathname !== "/home") return;
+		// Home can also be the page behind Settings, which owns the address then.
+		if (window.location.pathname !== pathname) return;
 		const search = window.location.search;
 		const isBare = search === "" || search === "?";
 		if (!isBare) return;

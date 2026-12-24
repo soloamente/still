@@ -1,0 +1,8 @@
+# Managed by the Zoah CLI. Keeps secrets, per-run debug output, and live
+# component state out of git. Project state (config.json, components.json,
+# manifest.json) is intentionally NOT ignored — commit it so teammates can
+# re-import into the same Zoah project.
+credentials.json
+debug/
+live/
+components-link.json

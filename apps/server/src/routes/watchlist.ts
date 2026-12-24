@@ -23,6 +23,7 @@ import { patronHasPlanFeature } from "../lib/plan-feature-access";
 import { hit } from "../lib/rate-limit";
 import { recordProductEvent } from "../lib/record-product-event";
 import { routeBody } from "../lib/route-body";
+import { tmdbGenreNames } from "../lib/tmdb-genre-names";
 import { traceTiming } from "../lib/trace-timing";
 import { handleWatchlistAlertPatch } from "../lib/watchlist-alert-patch";
 import {
@@ -83,6 +84,9 @@ type WatchlistUpsertBody = {
 /** Upper bound on titles ranked in TS for `tonight` / `available`. */
 const WATCHLIST_DECISION_POOL_LIMIT = 500;
 
+/** Genres named on a hero card, next to the year. */
+const WATCHLIST_ROW_GENRE_LIMIT = 2;
+
 /**
  * Shared column set for the legacy paged query and the decision pool query.
  * `tmdbJson` is the region-scoped provider projection for the one region the
@@ -94,11 +98,15 @@ function watchlistSelectShape(tmdbJson: SQL<Record<string, unknown> | null>) {
 		movieTmdbId: movie.tmdbId,
 		movieTitle: movie.title,
 		moviePosterPath: movie.posterPath,
+		movieBackdropPath: movie.backdropPath,
+		movieYear: movie.year,
 		movieOverview: movie.overview,
 		movieGenreIds: movie.genreIds,
 		tvTmdbId: tv.tmdbId,
 		tvTitle: tv.title,
 		tvPosterPath: tv.posterPath,
+		tvBackdropPath: tv.backdropPath,
+		tvYear: tv.year,
 		tvOverview: tv.overview,
 		tvGenreIds: tv.genreIds,
 		tmdbJson,
@@ -122,11 +130,17 @@ type WatchlistSelectRow = {
 	movieTmdbId: number | null;
 	movieTitle: string | null;
 	moviePosterPath: string | null;
+	movieBackdropPath: string | null;
+	movieYear: number | null;
 	movieOverview: string | null;
+	movieGenreIds: number[] | null;
 	tvTmdbId: number | null;
 	tvTitle: string | null;
 	tvPosterPath: string | null;
+	tvBackdropPath: string | null;
+	tvYear: number | null;
 	tvOverview: string | null;
+	tvGenreIds: number[] | null;
 	streamingAlert: boolean;
 };
 
@@ -158,6 +172,12 @@ function toWatchlistRow(
 						tmdbId: row.movieTmdbId,
 						title: row.movieTitle ?? "",
 						posterPath: row.moviePosterPath,
+						backdropPath: row.movieBackdropPath,
+						year: row.movieYear,
+						genres: tmdbGenreNames(
+							row.movieGenreIds,
+							WATCHLIST_ROW_GENRE_LIMIT,
+						),
 						overview: row.movieOverview,
 					}
 				: null,
@@ -167,6 +187,9 @@ function toWatchlistRow(
 						tmdbId: row.tvTmdbId,
 						title: row.tvTitle ?? "",
 						posterPath: row.tvPosterPath,
+						backdropPath: row.tvBackdropPath,
+						year: row.tvYear,
+						genres: tmdbGenreNames(row.tvGenreIds, WATCHLIST_ROW_GENRE_LIMIT),
 						overview: row.tvOverview,
 					}
 				: null,

@@ -115,7 +115,7 @@ export function QuickLogRatingMetaRow({
 
 			{showFavorite && onToggleLiked ? (
 				<div className="t-avatar ml-auto">
-					<TooltipProvider delay={0} closeDelay={80}>
+					<TooltipProvider>
 						<DetailIconTooltip label={favoriteLabel}>
 							<DetailMotionButton
 								className={cn(

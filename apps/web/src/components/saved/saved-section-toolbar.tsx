@@ -8,30 +8,20 @@ import { parseSavedSection, type SavedSection } from "@/lib/saved-page";
 const SECTION_OPTIONS: readonly { id: SavedSection; label: string }[] = [
 	{ id: "watchlist", label: "Watchlist" },
 	{ id: "wishlist", label: "Wishlist" },
+	{ id: "listen-later", label: "Listen later" },
+	{ id: "lists", label: "Lists" },
 	{ id: "quotes", label: "Quotes" },
 ];
 
-function buildSavedHref(
-	section: SavedSection,
-	params: URLSearchParams,
-): string {
-	const next = new URLSearchParams(params.toString());
-	next.set("section", section);
-	if (section !== "quotes") {
-		next.delete("view");
-		next.delete("status");
-		next.delete("kind");
-	}
-	if (section !== "watchlist") {
-		next.delete("order");
-		next.delete("providers");
-		next.delete("filters");
-		next.delete("watchMedia");
-	}
-	return `/saved?${next.toString()}`;
+/**
+ * Each section owns its own query keys (`order` means different things on
+ * Watchlist and Lists), so switching sections starts from a clean query.
+ */
+function buildSavedHref(section: SavedSection): string {
+	return `/saved?section=${section}`;
 }
 
-/** Left pills on `/saved` — Watchlist · Wishlist · Quotes. */
+/** Left pills on `/saved` — Watchlist · Wishlist · Listen later · Lists · Quotes. */
 export function SavedSectionToolbar() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
@@ -43,12 +33,15 @@ export function SavedSectionToolbar() {
 			aria-label="Saved collections"
 			value={section}
 			onChange={(next) => {
-				router.push(buildSavedHref(next as SavedSection, searchParams), {
+				router.push(buildSavedHref(next as SavedSection), {
 					scroll: false,
 				});
 			}}
 			options={SECTION_OPTIONS}
 			compact
+			// Sits inside a `bg-card` section card: card track, canvas pill.
+			className="bg-card"
+			indicatorClassName="bg-background"
 		/>
 	);
 }

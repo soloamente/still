@@ -1,14 +1,14 @@
 "use client";
 
+import type { PresenceDotState } from "@still/realtime";
 import { cn } from "@still/ui/lib/utils";
-import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
 export type PatronOnlineDotSize = "sm" | "md" | "lg";
 
-export type PatronPresenceDotState = "active" | "away";
+export type PatronPresenceDotState = PresenceDotState;
 
 /** Scale the badge to the portrait — podium tiles use `lg`, feed rows `sm`. */
 export function resolvePatronOnlineDotSize(width: number): PatronOnlineDotSize {
@@ -17,14 +17,14 @@ export function resolvePatronOnlineDotSize(width: number): PatronOnlineDotSize {
 	return "sm";
 }
 
-const DOT_SIZE_CLASS: Record<PatronOnlineDotSize, string> = {
+export const DOT_SIZE_CLASS: Record<PatronOnlineDotSize, string> = {
 	sm: "size-2.5",
 	md: "size-3",
 	lg: "size-3.5",
 };
 
 /** Sit on the rim of the circle — geometric center reads too high/inward. */
-const DOT_POSITION_CLASS: Record<PatronOnlineDotSize, string> = {
+export const DOT_POSITION_CLASS: Record<PatronOnlineDotSize, string> = {
 	sm: "right-0 bottom-0 translate-x-[18%] translate-y-[18%]",
 	md: "right-0 bottom-0 translate-x-[14%] translate-y-[14%]",
 	lg: "right-0.5 bottom-0.5 translate-x-[8%] translate-y-[8%]",
@@ -33,26 +33,66 @@ const DOT_POSITION_CLASS: Record<PatronOnlineDotSize, string> = {
 const DOT_SCRIM_SHADOW =
 	"shadow-[0_0_0_2px_var(--background),0_1px_4px_color-mix(in_oklab,black_32%,transparent)] dark:shadow-[0_0_0_2px_var(--background),0_1px_5px_color-mix(in_oklab,black_55%,transparent)]";
 
-/** Background color for active (green) vs away (orange) presence badges. */
+/** Fixed colors: theme accents change with the page and could turn Away green. */
+const DOT_COLOR_CLASS: Record<PatronPresenceDotState, string> = {
+	active: "bg-emerald-400",
+	away: "bg-orange-400",
+	dnd: "bg-red-500",
+	offline: "bg-muted-foreground",
+};
+
+/**
+ * The pieces cut out of the disc, so each status has its own shape as well as its
+ * own color: solid, crescent, bar and ring. Every piece keeps its size and only
+ * scales in or out, so changing shape never causes layout.
+ */
+const DOT_CUTOUTS = [
+	{
+		state: "away",
+		className: "-top-[18%] right-[38%] bottom-[38%] -left-[18%]",
+	},
+	{ state: "dnd", className: "inset-x-[20%] inset-y-[39%]" },
+	{ state: "offline", className: "inset-[28%]" },
+] as const;
+
+/** Background color for each presence badge. */
 export function presenceDotSurfaceClass(state: PatronPresenceDotState): string {
-	return cn(
-		"rounded-full",
-		DOT_SCRIM_SHADOW,
-		state === "active" ? "bg-emerald-400" : "bg-desert-orange",
+	return cn("rounded-full", DOT_SCRIM_SHADOW, DOT_COLOR_CLASS[state]);
+}
+
+export function PresenceDotCutout({
+	state,
+	morphs = false,
+}: {
+	state: PatronPresenceDotState;
+	/** Keep every piece mounted so the shape can grow into the next one. */
+	morphs?: boolean;
+}) {
+	const cutouts = morphs
+		? DOT_CUTOUTS
+		: DOT_CUTOUTS.filter((cutout) => cutout.state === state);
+	if (cutouts.length === 0) return null;
+
+	return (
+		<span aria-hidden className="absolute inset-0 overflow-hidden rounded-full">
+			{cutouts.map((cutout) => (
+				<span
+					key={cutout.state}
+					className={cn(
+						"absolute rounded-full bg-(--dot-cutout,var(--background))",
+						cutout.className,
+						morphs &&
+							"transition-[scale] duration-200 ease-out motion-reduce:transition-none",
+						cutout.state !== state && "scale-0",
+					)}
+				/>
+			))}
+		</span>
 	);
 }
 
-const DOT_MOTION_TRANSITION = {
-	type: "spring" as const,
-	duration: 0.3,
-	bounce: 0,
-};
-
-const DOT_STATE_FLIP_TRANSITION = {
-	scale: { duration: 0.18, bounce: 0 },
-	opacity: DOT_MOTION_TRANSITION,
-	filter: DOT_MOTION_TRANSITION,
-};
+const DOT_POP_KEYFRAMES = [{ scale: 1 }, { scale: 1.12 }, { scale: 1 }];
+const DOT_POP_MS = 180;
 
 /**
  * Inline pulsing emerald “online / live” cue for settings copy and legends —
@@ -85,8 +125,10 @@ export function PatronPresencePulseDot({
 }
 
 /**
- * Online-now badge for patron portraits — green when active, orange when away,
- * with mount pop and a micro-pop on active ↔ away color changes.
+ * Presence badge for patron portraits: a color and a shape per state, with a pop when
+ * it arrives and when the state changes. Pages can hold dozens, so it runs on CSS and
+ * the browser's own animations only. Display only; the picker on your own dot is
+ * `PresenceStatusPicker`.
  */
 export function PatronOnlineDot({
 	presenceState,
@@ -100,70 +142,46 @@ export function PatronOnlineDot({
 	className?: string;
 }) {
 	const reducedMotion = usePrefersReducedMotion();
+	const dotRef = useRef<HTMLSpanElement>(null);
 	const prevStateRef = useRef<PatronPresenceDotState | null>(null);
-	const [stateFlipTick, setStateFlipTick] = useState(0);
-	const [isStateFlipAnimating, setIsStateFlipAnimating] = useState(false);
+	/** A dot that is there on first paint just shows; one that arrives later pops in. */
+	const [arrivesLater] = useState(presenceState === null);
+	/** Kept after the person leaves, so the dot can fade out in its last color. */
+	const [lastState, setLastState] = useState(presenceState);
+	if (presenceState && presenceState !== lastState) setLastState(presenceState);
 
-	// Bump flip tick when color state changes while the dot stays mounted.
 	useEffect(() => {
-		if (!presenceState) {
-			prevStateRef.current = null;
-			setIsStateFlipAnimating(false);
-			return;
-		}
-
 		const prev = prevStateRef.current;
 		prevStateRef.current = presenceState;
-
-		if (prev && prev !== presenceState && !reducedMotion) {
-			setStateFlipTick((tick) => tick + 1);
-			setIsStateFlipAnimating(true);
+		if (!prev || !presenceState || prev === presenceState || reducedMotion) {
+			return;
 		}
+		dotRef.current?.animate(DOT_POP_KEYFRAMES, {
+			duration: DOT_POP_MS,
+			easing: "ease-out",
+		});
 	}, [presenceState, reducedMotion]);
 
-	const shouldMicroPop =
-		!reducedMotion && isStateFlipAnimating && stateFlipTick > 0;
+	const shownState = presenceState ?? lastState;
+	if (!shownState) return null;
 
 	return (
-		<AnimatePresence initial={false}>
-			{presenceState ? (
-				<motion.span
-					key="patron-online-dot"
-					role="img"
-					aria-label={label}
-					initial={
-						reducedMotion
-							? false
-							: { opacity: 0, scale: 0.25, filter: "blur(4px)" }
-					}
-					animate={{
-						opacity: 1,
-						scale: shouldMicroPop ? [1, 1.12, 1] : 1,
-						filter: "blur(0px)",
-					}}
-					exit={
-						reducedMotion
-							? undefined
-							: { opacity: 0, scale: 0.25, filter: "blur(4px)" }
-					}
-					transition={
-						shouldMicroPop ? DOT_STATE_FLIP_TRANSITION : DOT_MOTION_TRANSITION
-					}
-					onAnimationComplete={() => {
-						if (isStateFlipAnimating) {
-							setIsStateFlipAnimating(false);
-						}
-					}}
-					className={cn(
-						"pointer-events-none absolute z-30",
-						presenceDotSurfaceClass(presenceState),
-						!reducedMotion && "transition-colors duration-150",
-						DOT_SIZE_CLASS[size],
-						DOT_POSITION_CLASS[size],
-						className,
-					)}
-				/>
-			) : null}
-		</AnimatePresence>
+		<span
+			ref={dotRef}
+			role="img"
+			aria-label={label}
+			aria-hidden={presenceState ? undefined : true}
+			className={cn(
+				"pointer-events-none absolute z-30 transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-none",
+				presenceDotSurfaceClass(shownState),
+				DOT_SIZE_CLASS[size],
+				DOT_POSITION_CLASS[size],
+				arrivesLater && "starting:scale-25 starting:opacity-0",
+				!presenceState && "scale-25 opacity-0",
+				className,
+			)}
+		>
+			<PresenceDotCutout state={shownState} />
+		</span>
 	);
 }

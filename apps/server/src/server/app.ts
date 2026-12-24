@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { Elysia } from "elysia";
 import { registerServerCacheHooks } from "../lib/register-server-cache-hooks";
 import { adminAssetsRoute } from "../routes/admin-assets";
+import { analyticsRoute } from "../routes/analytics";
 import { authProvidersRoute } from "../routes/auth-providers";
 import { achievementsRoute, badgesRoute } from "../routes/badges";
 import { challengesRoute } from "../routes/challenges";
@@ -20,18 +21,23 @@ import { followsRoute } from "../routes/follows";
 import { gameWishlistRoute } from "../routes/game-wishlist";
 import { gamesRoute } from "../routes/games";
 import { importRoute } from "../routes/import";
+import { jobsRoute } from "../routes/jobs";
 import { journalRoute } from "../routes/journal";
 import { leaderboardRoute } from "../routes/leaderboard";
+import { linkMatchRoute } from "../routes/link-match";
 import { listsRoute } from "../routes/lists";
 import { logsRoute } from "../routes/logs";
 import { meDataRoute } from "../routes/me-data";
 import { meDiscordRoute } from "../routes/me-discord";
 import { meSecurityRoute } from "../routes/me-security";
+import { meTimeZoneRoute } from "../routes/me-time-zone";
 import { membersRoute } from "../routes/members";
 import { monthRecapRoute } from "../routes/month-recap";
 import { moviesRoute } from "../routes/movies";
+import { musicRoutes } from "../routes/music-routes";
 import { newsRoute } from "../routes/news";
 import { notificationsRoute } from "../routes/notifications";
+import { onboardingRoute } from "../routes/onboarding";
 import { peopleRoute } from "../routes/people";
 import { planFeaturesRoute } from "../routes/plan-features";
 import { plansPublicRoute } from "../routes/plans-public";
@@ -45,15 +51,18 @@ import { realtimePresenceRoute } from "../routes/realtime-presence";
 import { recommendationsRoute } from "../routes/recommendations";
 import { referralsRoute } from "../routes/referrals";
 import { reviewsRoute } from "../routes/reviews";
+import { roadmapRoute } from "../routes/roadmap";
 import { staffRoute } from "../routes/staff";
 import { staffFeedbackRoute } from "../routes/staff-feedback";
+import { staffRoadmapRoute } from "../routes/staff-roadmap";
 import { streaksRoute } from "../routes/streaks";
 import { tasteRoute } from "../routes/taste";
 import { todayRoute } from "../routes/today";
 import { tvRoute } from "../routes/tv";
 import { tvWatchRoute } from "../routes/tv-watch";
+import { waitlistRoute } from "../routes/waitlist";
 import { watchlistRoute } from "../routes/watchlist";
-import { mapElysiaErrorStatus } from "./app-on-error";
+import { handleAppError } from "./app-on-error";
 
 registerServerCacheHooks();
 
@@ -69,6 +78,9 @@ registerServerCacheHooks();
  */
 // `aot: false` disables Elysia's `new Function()` codegen optimizer, which
 // Cloudflare Workers forbid ("Code generation from strings disallowed").
+// The route chain is longer than TypeScript's instantiation limit (TS2589). The
+// error is only about depth, and web builds type-check this file, so it is silenced.
+// @ts-expect-error TS2589
 export const app = new Elysia({ aot: false })
 	.use(
 		cors({
@@ -138,11 +150,13 @@ export const app = new Elysia({ aot: false })
 	.use(moviesRoute)
 	.use(gamesRoute)
 	.use(gameWishlistRoute)
+	.use(musicRoutes)
 	.use(tvRoute)
 	.use(tvWatchRoute)
 	.use(peopleRoute)
 	.use(logsRoute)
 	.use(reviewsRoute)
+	.use(linkMatchRoute)
 	.use(quotesRoute)
 	.use(watchlistRoute)
 	.use(listsRoute)
@@ -157,6 +171,7 @@ export const app = new Elysia({ aot: false })
 	.use(meDataRoute)
 	.use(meDiscordRoute)
 	.use(meSecurityRoute)
+	.use(meTimeZoneRoute)
 	.use(companionRoute)
 	.use(followsRoute)
 	.use(feedRoute)
@@ -171,28 +186,26 @@ export const app = new Elysia({ aot: false })
 	.use(newsRoute)
 	.use(journalRoute)
 	.use(chatRoute)
-	.use(closeUpRoute)
 	.use(notificationsRoute)
+	.use(onboardingRoute)
 	.use(realtimePresenceRoute)
 	.use(realtimeConnectRoute)
+	.use(analyticsRoute)
 	.use(staffRoute)
 	.use(staffFeedbackRoute)
+	.use(roadmapRoute)
+	.use(staffRoadmapRoute)
 	.use(adminAssetsRoute)
+	.use(jobsRoute)
+	.use(closeUpRoute)
 	.use(planFeaturesRoute)
 	.use(plansPublicRoute)
 	.use(authProvidersRoute)
 	.use(devotedRequestRoute)
 	.use(referralsRoute)
+	.use(waitlistRoute)
 	.use(polarWebhookRoute)
-	.onError(({ error, code, set }) => {
-		console.error(`[server] error code=${code}`, error);
-		// Map Elysia codes to HTTP status so clients do not treat NOT_FOUND as 200 OK.
-		set.status = mapElysiaErrorStatus(code);
-		return {
-			error: error instanceof Error ? error.message : String(error),
-			code,
-		};
-	});
+	.onError(handleAppError);
 
 export type App = typeof app;
 

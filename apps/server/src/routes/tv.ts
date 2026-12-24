@@ -12,7 +12,10 @@ import {
 	shouldBlockAdultDetail,
 } from "../lib/adult-content-policy";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
+import { BoundedTtlCache } from "../lib/bounded-ttl-cache";
 import { resolveDiscoverStreamingProviderScope } from "../lib/discover-streaming-provider-scope";
+import { fetchFamiliarFaces } from "../lib/familiar-faces";
+import { franchiseSeenKeys, resolveFranchise } from "../lib/franchise-resolve";
 import {
 	buildHeroArtworkSlides,
 	buildScreenshotSlides,
@@ -47,7 +50,13 @@ import {
 import { type TmdbTvSummary, tmdbApi, tmdbImg } from "../lib/tmdb";
 import { parseCommaIntList } from "../lib/tmdb-discover-params";
 import { getTmdbLanguageForUser } from "../lib/tmdb-poster-language";
+import {
+	createAirTimesReader,
+	parseAirTimeIds,
+	type TvAirTime,
+} from "../lib/tv-air-times";
 import { ensureTvCached } from "../lib/tv-cache";
+import { getEpisodeRatings } from "../lib/tv-episode-ratings";
 import {
 	getTvSeasonDetailCached,
 	getTvSeasonsCached,
@@ -55,6 +64,12 @@ import {
 import { resolveTvTitleLogoPath } from "../lib/tv-title-logo-resolve";
 import { resolveTvTrailer } from "../lib/tv-trailer-resolve";
 import { tvListingEngagementRoutes } from "./listing-engagement";
+
+const AIR_TIMES_TTL_MS = 3 * 60 * 60 * 1000;
+const readAirTimes = createAirTimesReader(
+	(id) => tmdbApi.tvAirSchedule(id),
+	new BoundedTtlCache<TvAirTime>(AIR_TIMES_TTL_MS, 2000),
+);
 
 /** Returned when `TMDB_API_KEY` is missing so the UI can explain empty rails. */
 const TMDB_UNCONFIGURED = {
@@ -247,6 +262,16 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 		},
 		{ query: t.Object({ page: t.Optional(t.String()) }) },
 	)
+	// Next episode and season count for a page of shows — the search dialog's tiles.
+	.get(
+		"/air-times",
+		async ({ query }) => ({
+			airTimes: env.TMDB_API_KEY
+				? await readAirTimes(parseAirTimeIds(query.ids))
+				: {},
+		}),
+		{ query: t.Object({ ids: t.Optional(t.String({ maxLength: 400 })) }) },
+	)
 	.get(
 		"/on-the-air",
 		async ({ query, user }) => {
@@ -319,6 +344,8 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 				companyRaw && Number.isFinite(Number(companyRaw))
 					? Math.floor(Number(companyRaw))
 					: undefined;
+			const networkId = Math.floor(Number(query.network?.trim()));
+			const withNetworks = networkId > 0 ? networkId : undefined;
 			const sortRaw = (query.sort ?? "").trim();
 			const sortBy = DISCOVER_TV_SORT_WHITELIST.has(sortRaw)
 				? sortRaw
@@ -401,6 +428,7 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 				withGenres: withGenres.length > 0 ? withGenres : undefined,
 				withKeywords: withKeywords.length > 0 ? withKeywords : undefined,
 				withCompanies,
+				withNetworks,
 				sortBy,
 				firstAirDateGte,
 				firstAirDateLte,
@@ -438,6 +466,7 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 					genre: withGenres.length > 0 ? withGenres : null,
 					keywords: withKeywords.length > 0 ? withKeywords : null,
 					company: withCompanies ?? null,
+					network: withNetworks ?? null,
 					sort: sortBy,
 					air_date_gte: firstAirDateGte ?? null,
 					air_date_lte: firstAirDateLte ?? null,
@@ -460,6 +489,8 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 				q: t.Optional(t.String()),
 				keywords: t.Optional(t.String()),
 				company: t.Optional(t.String()),
+				/** TMDb network id (`with_networks`), e.g. HBO = 49. */
+				network: t.Optional(t.String()),
 				sort: t.Optional(t.String()),
 				air_date_gte: t.Optional(t.String()),
 				monetization: t.Optional(t.String()),
@@ -631,6 +662,38 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 		if (!Number.isFinite(id) || id <= 0) return status(400, "Invalid id");
 		const overview = await resolveTvHeroOverview(id);
 		return { overview };
+	})
+	/** Cast and directors the viewer already knows from their own diary. */
+	.get("/:id/familiar-faces", async ({ params, status, user }) => {
+		const id = Number(params.id);
+		if (!Number.isInteger(id) || id <= 0) return status(400, "Invalid id");
+		if (!user) return { people: [] };
+		try {
+			return await fetchFamiliarFaces(user.id, "tv", id);
+		} catch (err) {
+			console.error("[tv] familiar faces failed", err);
+			return status(502, "Couldn't load familiar faces");
+		}
+	})
+	/** Every episode's TMDb score, for the episode guide. */
+	.get("/:id/episode-ratings", async ({ params, status, user }) => {
+		const id = Number(params.id);
+		if (!Number.isInteger(id) || id <= 0) return status(400, "Invalid id");
+		try {
+			const language = await getTmdbLanguageForUser(user?.id);
+			return await getEpisodeRatings(id, language);
+		} catch (err) {
+			console.error("[tv] episode ratings failed", err);
+			return status(502, "Couldn't load episode ratings");
+		}
+	})
+	/** Franchise / watch-order groups — public; `seenKeys` only when signed in. */
+	.get("/:id/franchise", async ({ params, status, user }) => {
+		const id = Number(params.id);
+		if (!Number.isInteger(id) || id <= 0) return status(400, "Invalid id");
+		const franchise = await resolveFranchise("tv", id);
+		const seenKeys = user ? await franchiseSeenKeys(user.id, franchise) : [];
+		return { ...franchise, seenKeys };
 	})
 	// TV series detail — cache row first, then block adult titles when patron pref is off.
 	.get(

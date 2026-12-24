@@ -1,10 +1,16 @@
 export const PROFILE_PREF_PROFILE_ACCENT = "profileAccent" as const;
 export const PROFILE_PREF_BANNER_FRAME = "bannerFrame" as const;
 
+/** Keep ids and hex values in step with the server copy (`apps/server/src/lib/profile-appearance.ts`). */
 export const PROFILE_ACCENT_PRESETS = {
-	desert: { label: "Desert", hex: "#c45c26" },
-	copper: { label: "Copper", hex: "#b75928" },
-	rose: { label: "Rose", hex: "#c45c2a" },
+	coral: { label: "Coral", hex: "#d9533f" },
+	amber: { label: "Amber", hex: "#c98a1b" },
+	moss: { label: "Moss", hex: "#7a9a3a" },
+	jade: { label: "Jade", hex: "#2f9e77" },
+	lagoon: { label: "Lagoon", hex: "#2596ad" },
+	cobalt: { label: "Cobalt", hex: "#4a72d8" },
+	violet: { label: "Violet", hex: "#8a5fd6" },
+	rose: { label: "Rose", hex: "#cf4f86" },
 	slate: { label: "Slate", hex: "#8b9aab" },
 } as const;
 
@@ -25,6 +31,22 @@ export function isProfileAccentId(value: unknown): value is ProfileAccentId {
 	return typeof value === "string" && value in PROFILE_ACCENT_PRESETS;
 }
 
+/** A color the patron mixed, always written `#rrggbb`. */
+export type CustomProfileAccent = `#${string}`;
+export type ProfileAccent = ProfileAccentId | CustomProfileAccent;
+
+const CUSTOM_ACCENT = /^#[0-9a-f]{6}$/i;
+
+export function isCustomProfileAccent(
+	value: unknown,
+): value is CustomProfileAccent {
+	return typeof value === "string" && CUSTOM_ACCENT.test(value);
+}
+
+export function isProfileAccent(value: unknown): value is ProfileAccent {
+	return isProfileAccentId(value) || isCustomProfileAccent(value);
+}
+
 export function isProfileBannerFrameId(
 	value: unknown,
 ): value is ProfileBannerFrameId {
@@ -33,10 +55,10 @@ export function isProfileBannerFrameId(
 
 export function readProfileAccentPref(
 	preferences: Record<string, unknown> | null | undefined,
-): ProfileAccentId | null {
+): ProfileAccent | null {
 	if (preferences == null) return null;
 	const raw = preferences[PROFILE_PREF_PROFILE_ACCENT];
-	return isProfileAccentId(raw) ? raw : null;
+	return isProfileAccent(raw) ? raw : null;
 }
 
 export function readProfileBannerFramePref(
@@ -47,14 +69,26 @@ export function readProfileBannerFramePref(
 	return isProfileBannerFrameId(raw) ? raw : "none";
 }
 
-export function profileAccentHex(id: ProfileAccentId): string {
-	return PROFILE_ACCENT_PRESETS[id].hex;
+export function profileAccentHex(accent: ProfileAccent): string {
+	return isCustomProfileAccent(accent)
+		? accent
+		: PROFILE_ACCENT_PRESETS[accent].hex;
 }
 
-/** When legacy profiles only stored `accentColor`, map hex back to a preset for Settings. */
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/** The accent a patron has set, ready for CSS; null when unset or not a hex color. */
+export function resolveProfileAccentColor(
+	accentColor: string | null | undefined,
+): string | null {
+	const value = accentColor?.trim() ?? "";
+	return HEX_COLOR.test(value) ? value : null;
+}
+
+/** When legacy profiles only stored `accentColor`, map hex back to a preset, or keep it as a custom color. */
 export function inferProfileAccentFromHex(
 	hex: string | null | undefined,
-): ProfileAccentId | null {
+): ProfileAccent | null {
 	const normalized = hex?.trim().toLowerCase();
 	if (!normalized) return null;
 	for (const [id, def] of Object.entries(PROFILE_ACCENT_PRESETS) as [
@@ -63,7 +97,7 @@ export function inferProfileAccentFromHex(
 	][]) {
 		if (def.hex.toLowerCase() === normalized) return id;
 	}
-	return null;
+	return isCustomProfileAccent(normalized) ? normalized : null;
 }
 
 /** Public profile hero — banner frame styling without extra borders on the page shell. */

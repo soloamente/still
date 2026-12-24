@@ -129,19 +129,23 @@ export function useInfinitePager<T, C>(opts: {
 
 	const showSentinel = footerState !== "exhausted";
 
+	// Observes afresh after every append: a new observer always reports once, so a
+	// list whose end is still in range keeps loading.
 	useEffect(() => {
+		void items;
 		if (!showSentinel) return;
 		const el = sentinelRef.current;
 		if (!el) return;
 		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry?.isIntersecting) void loadMoreRef.current();
+			(entries) => {
+				// Newest last: a busy page gets "left" and "came back" in one delivery.
+				if (entries.at(-1)?.isIntersecting) void loadMoreRef.current();
 			},
 			{ root: null, rootMargin: `${SCROLL_MARGIN_PX}px`, threshold: 0 },
 		);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [showSentinel]);
+	}, [showSentinel, items]);
 
 	useEffect(() => {
 		queueMicrotask(() => peek());

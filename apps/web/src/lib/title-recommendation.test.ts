@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+	openedRecommendationSchema,
 	parseRecommendationNotificationPayload,
+	parseSealedRecommendationPayload,
 	RECOMMEND_REASON_OPTIONS,
 	recommendSendErrorMessage,
 	recommendSuggestionMeta,
@@ -111,5 +113,48 @@ describe("RECOMMEND_REASON_OPTIONS", () => {
 		expect(RECOMMEND_REASON_OPTIONS.map((o) => o.id)).not.toContain(
 			"because_you_liked",
 		);
+	});
+});
+
+describe("sealed recommendations", () => {
+	const payload = {
+		sealed: true,
+		recommendationId: "rec_1",
+		fromUserId: "a",
+		fromName: "Mia",
+	};
+
+	test("a sealed row says who it is from", () => {
+		expect(parseSealedRecommendationPayload(payload)).toEqual({
+			recommendationId: "rec_1",
+			fromUserId: "a",
+			fromName: "Mia",
+		});
+	});
+
+	test("opened and older rows aren't sealed", () => {
+		expect(
+			parseSealedRecommendationPayload({ ...payload, sealed: false }),
+		).toBeNull();
+		expect(
+			parseSealedRecommendationPayload({ ...payload, sealed: undefined }),
+		).toBeNull();
+	});
+
+	test("what comes out only links inside Sense", () => {
+		const opened = {
+			mediaKind: "movie",
+			href: "/movies/603?recommend=rec_1",
+			title: null,
+			posterPath: null,
+			detail: null,
+		};
+		expect(openedRecommendationSchema.safeParse(opened).success).toBe(true);
+		expect(
+			openedRecommendationSchema.safeParse({
+				...opened,
+				href: "https://elsewhere.com",
+			}).success,
+		).toBe(false);
 	});
 });

@@ -4,7 +4,6 @@ import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-
 import { DISCORD_ACTIVITY_ART_OUTLINE_CLASSNAME } from "@/lib/discord-activity-display";
 import { DISCORD_ACTIVITY_POLL_MS } from "@/lib/discord-activity-poll";
 import { discordActivitySelfScreenReaderLabel } from "@/lib/discord-activity-self-copy";
@@ -12,6 +11,7 @@ import {
 	fetchProfileDiscordActivityClient,
 	type ProfileDiscordActivity,
 } from "@/lib/fetch-profile-discord-activity-client";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Poll interval while the account menu stays open. */
 const ACCOUNT_MENU_DISCORD_ACTIVITY_POLL_MS = DISCORD_ACTIVITY_POLL_MS;
@@ -107,7 +107,8 @@ export function AccountMenuDiscordActivity({
 					)}
 				>
 					<Image
-						src={imageUrl}
+						src={tmdbCorsSrc(imageUrl)}
+						crossOrigin={tmdbCrossOrigin(imageUrl)}
 						alt=""
 						fill
 						sizes="48px"

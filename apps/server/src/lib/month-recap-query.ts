@@ -14,7 +14,12 @@ import {
 	type MembersLeaderboardEntry,
 } from "./members-leaderboard-query";
 
-export type MonthRecapCategoryId = "films" | "tv" | "reviews";
+export type MonthRecapCategoryId =
+	| "films"
+	| "tv"
+	| "episodes"
+	| "games"
+	| "reviews";
 
 export type MonthRecapEntry = {
 	rank: number;
@@ -49,13 +54,27 @@ type MonthRecapCategoryInput = {
 	entries: MonthRecapEntry[];
 };
 
-/** Drop empty leaderboards — month recap skips slides with no qualifying patrons. */
+/**
+ * Keep patrons who actually logged something (Community ranks list everyone,
+ * 0 included). When that leaves an even board, add the next patron at 0 so the
+ * podium has an odd number of columns and 1st sits in the middle. Categories
+ * with nobody active are dropped — the recap skips those cards.
+ */
 export function buildMonthRecapCategories(
 	inputs: MonthRecapCategoryInput[],
 ): MonthRecapCategory[] {
 	return inputs
-		.filter((category) => category.entries.length > 0)
-		.map(({ id, title, entries }) => ({ id, title, entries }));
+		.map(({ id, title, entries }) => {
+			const ordered = [...entries].sort((a, b) => a.rank - b.rank);
+			const active = ordered.filter((entry) => entry.count > 0);
+			const firstIdle = ordered.find((entry) => entry.count <= 0);
+			const balanced =
+				active.length > 0 && active.length % 2 === 0 && firstIdle
+					? [...active, firstIdle]
+					: active;
+			return { id, title, entries: balanced };
+		})
+		.filter((category) => category.entries.length > 0);
 }
 
 function mapLeaderboardEntries(
@@ -75,7 +94,8 @@ function mapLeaderboardEntries(
 	}));
 }
 
-const MONTH_RECAP_TOP_N = 3;
+/** Bar podium on each recap card: #1 centered, then 2nd/3rd… fanning out. */
+const MONTH_RECAP_TOP_N = 9;
 
 /**
  * Global winners for the calendar month before `now` in the patron timezone.
@@ -99,9 +119,11 @@ export async function fetchMonthRecap(opts: {
 		now: opts.now,
 	};
 
-	const [films, tv, reviews] = await Promise.all([
+	const [films, tv, episodes, games, reviews] = await Promise.all([
 		fetchLeaderboard({ kind: "films", ...fetchBase }),
 		fetchLeaderboard({ kind: "tv", ...fetchBase }),
+		fetchLeaderboard({ kind: "episodes", ...fetchBase }),
+		fetchLeaderboard({ kind: "games", ...fetchBase }),
 		fetchMembersLeaderboard({
 			sort: "reviews",
 			...fetchBase,
@@ -119,6 +141,16 @@ export async function fetchMonthRecap(opts: {
 			id: "tv",
 			title: "Most TV watched",
 			entries: mapLeaderboardEntries(tv.entries),
+		},
+		{
+			id: "episodes",
+			title: "Most episodes watched",
+			entries: mapLeaderboardEntries(episodes.entries),
+		},
+		{
+			id: "games",
+			title: "Most games finished",
+			entries: mapLeaderboardEntries(games.entries),
 		},
 		{
 			id: "reviews",

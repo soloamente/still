@@ -1,0 +1,37 @@
+/*
+ * Copy a model wrote (a translated review). The words arrive in full colour
+ * (see use-text-refocus.ts) and settle into this faint wash, which stays for as
+ * long as the generated copy is on screen.
+ */
+:root {
+	--generated-1: oklch(0.7 0.16 250);
+	--generated-2: oklch(0.68 0.19 300);
+	--generated-3: oklch(0.72 0.18 350);
+	/* How much of the hue is left once the words have settled. */
+	--generated-rest: 38%;
+	/* …and while they arrive. */
+	--generated-fresh: 88%;
+}
+
+[data-generated] {
+	background-image: linear-gradient(
+		90deg,
+		color-mix(in oklab, var(--generated-1) var(--generated-rest), var(--foreground)),
+		color-mix(in oklab, var(--generated-2) var(--generated-rest), var(--foreground)),
+		color-mix(in oklab, var(--generated-3) var(--generated-rest), var(--foreground))
+	);
+	background-clip: text;
+	-webkit-text-fill-color: transparent;
+}
+
+/* Links keep their own colour, so hover still shows. */
+[data-generated] a {
+	-webkit-text-fill-color: currentColor;
+}
+
+@media (forced-colors: active) {
+	[data-generated] {
+		background-image: none;
+		-webkit-text-fill-color: currentColor;
+	}
+}

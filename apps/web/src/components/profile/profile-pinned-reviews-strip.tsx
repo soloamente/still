@@ -4,6 +4,7 @@ import { cn } from "@still/ui/lib/utils";
 
 import { ProfilePinnedReviewCard } from "@/components/profile/profile-pinned-review-card";
 import type { ProfileReviewRow } from "@/components/profile/profile-reviews-panel";
+import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import { profilePosterUrlFromPath } from "@/lib/profile-filmography-map";
 
 function normalizePublishedAt(value: unknown): string {
@@ -15,7 +16,7 @@ function normalizePublishedAt(value: unknown): string {
 }
 
 function toPinnedReviewProps(row: ProfileReviewRow) {
-	const { review, movie } = row;
+	const { review, movie, game } = row;
 	return {
 		id: review.id,
 		userId: review.userId,
@@ -36,7 +37,15 @@ function toPinnedReviewProps(row: ProfileReviewRow) {
 					href: `/movies/${movie.tmdbId}`,
 					listingKind: "movie" as const,
 				}
-			: undefined,
+			: game
+				? {
+						title: game.title,
+						posterUrl: game.coverUrl
+							? igdbPosterDisplayUrl(game.coverUrl)
+							: null,
+						href: `/games/${game.igdbId}`,
+					}
+				: undefined,
 	};
 }
 

@@ -7,6 +7,7 @@ import type { CastCrewSearchHit } from "@/lib/cast-crew-search-query";
 import { castCrewMetaLine } from "@/lib/cast-crew-search-query";
 import { CatalogSearchTooltipContent } from "@/lib/catalog-search-tooltip-portal";
 import { searchDialogKeyboardFocusActive } from "@/lib/search-dialog-keyboard-focus";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** One TMDb person row in the unified search dialog "Cast & Crew" section. */
 export function SearchDialogCastCrewRow({
@@ -47,7 +48,8 @@ export function SearchDialogCastCrewRow({
 							{hit.profileUrl ? (
 								// biome-ignore lint/performance/noImgElement: remote TMDb host, small avatar
 								<img
-									src={hit.profileUrl}
+									src={tmdbCorsSrc(hit.profileUrl)}
+									crossOrigin={tmdbCrossOrigin(hit.profileUrl)}
 									alt=""
 									width={44}
 									height={44}

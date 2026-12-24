@@ -1,9 +1,14 @@
 import type { ShowcaseItem, ShowcaseTvLogScope, TvLogScope } from "@still/db";
-import { db, log, movie, review, tv } from "@still/db";
+import { db, game, log, movie, review, tv } from "@still/db";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
-/** Patron-curated identity strip on profile hero (max 4 slots). */
+/** Patron-curated identity strip on profile hero (max 4 slots per profile side). */
 export const MAX_SHOWCASE_ITEMS = 4;
+
+/** Games-side spotlight slots are counted apart from the film/TV ones. */
+export function isGameShowcaseItem(item: Pick<ShowcaseItem, "kind">): boolean {
+	return item.kind === "game";
+}
 
 export type ResolvedShowcaseTile = {
 	kind: ShowcaseItem["kind"];
@@ -25,6 +30,7 @@ type ShowcaseTvItem = Extract<ShowcaseItem, { kind: "tv" }>;
 export function showcaseItemKey(item: ShowcaseItem): string {
 	if (item.kind === "review") return `review:${item.id}`;
 	if (item.kind === "movie") return `movie:${item.id}`;
+	if (item.kind === "game") return `game:${item.id}`;
 	const scope = item.logScope ?? "show";
 	if (scope === "show") return `tv:${item.id}:show`;
 	if (scope === "season")
@@ -98,7 +104,8 @@ export function parseShowcaseItems(raw: unknown): ShowcaseItem[] {
 	if (!Array.isArray(raw)) {
 		throw new Error("showcase must be an array");
 	}
-	if (raw.length > MAX_SHOWCASE_ITEMS) {
+	// 4 film/TV/review slots + 4 game slots.
+	if (raw.length > MAX_SHOWCASE_ITEMS * 2) {
 		throw new Error("showcase max 4 items");
 	}
 
@@ -146,6 +153,18 @@ export function parseShowcaseItems(raw: unknown): ShowcaseItem[] {
 			continue;
 		}
 
+		if (kind === "game") {
+			if (typeof id !== "number" || !Number.isFinite(id)) {
+				throw new Error("invalid listing id");
+			}
+			const item: ShowcaseItem = { kind: "game", id };
+			const key = showcaseItemKey(item);
+			if (seen.has(key)) throw new Error("duplicate showcase item");
+			seen.add(key);
+			out.push(item);
+			continue;
+		}
+
 		if (kind === "review") {
 			if (typeof id !== "string" || id.trim().length < 4) {
 				throw new Error("invalid review id");
@@ -159,6 +178,14 @@ export function parseShowcaseItems(raw: unknown): ShowcaseItem[] {
 		}
 
 		throw new Error("invalid showcase kind");
+	}
+
+	const gameCount = out.filter(isGameShowcaseItem).length;
+	if (
+		gameCount > MAX_SHOWCASE_ITEMS ||
+		out.length - gameCount > MAX_SHOWCASE_ITEMS
+	) {
+		throw new Error("showcase max 4 items");
 	}
 
 	return out;
@@ -221,6 +248,21 @@ async function patronHasDiaryForShowcaseItem(
 ): Promise<boolean> {
 	if (item.kind === "review") return true;
 
+	if (item.kind === "game") {
+		const [row] = await db
+			.select({ id: log.id })
+			.from(log)
+			.where(
+				and(
+					eq(log.userId, userId),
+					isNull(log.removedAt),
+					eq(log.gameId, item.id),
+				),
+			)
+			.limit(1);
+		return Boolean(row);
+	}
+
 	if (item.kind === "movie") {
 		const [row] = await db
 			.select({ id: log.id })
@@ -276,6 +318,19 @@ export async function validateShowcaseItemsForUser(
 	}
 
 	if (items.length === 0) return { ok: true, items: [] };
+
+	const gameIds = items
+		.filter((item) => item.kind === "game")
+		.map((item) => item.id);
+	if (gameIds.length > 0) {
+		const rows = await db
+			.select({ id: game.igdbId })
+			.from(game)
+			.where(inArray(game.igdbId, gameIds));
+		if (rows.length !== gameIds.length) {
+			return { ok: false, status: 400, error: "Unknown game in showcase" };
+		}
+	}
 
 	const movieIds = items
 		.filter((item) => item.kind === "movie")
@@ -337,7 +392,10 @@ export async function validateShowcaseItemsForUser(
 			return {
 				ok: false,
 				status: 400,
-				error: "Showcase films and shows must be in your diary",
+				error:
+					item.kind === "game"
+						? "Showcase games must be in your diary"
+						: "Showcase films and shows must be in your diary",
 			};
 		}
 	}
@@ -350,11 +408,20 @@ export async function hydrateShowcaseTiles(
 	rawItems: unknown,
 	favoriteMovieIds: number[],
 ): Promise<ResolvedShowcaseTile[]> {
-	const items = migrateLegacyFavoriteMovies(
-		Array.isArray(rawItems) ? (rawItems as ShowcaseItem[]) : [],
-		favoriteMovieIds,
-	);
+	const stored = Array.isArray(rawItems) ? (rawItems as ShowcaseItem[]) : [];
+	// Legacy favorite films fill the film/TV side only — game slots don't count.
+	const items = [
+		...migrateLegacyFavoriteMovies(
+			stored.filter((item) => !isGameShowcaseItem(item)),
+			favoriteMovieIds,
+		),
+		...stored.filter(isGameShowcaseItem),
+	];
 	if (items.length === 0) return [];
+
+	const gameIds = items
+		.filter((item) => item.kind === "game")
+		.map((item) => item.id);
 
 	const movieIds = items
 		.filter((item) => item.kind === "movie")
@@ -366,7 +433,7 @@ export async function hydrateShowcaseTiles(
 		.filter((item) => item.kind === "review")
 		.map((item) => item.id);
 
-	const [movieRows, tvRows, reviewRows] = await Promise.all([
+	const [movieRows, tvRows, reviewRows, gameRows] = await Promise.all([
 		movieIds.length > 0
 			? db
 					.select({
@@ -406,7 +473,18 @@ export async function hydrateShowcaseTiles(
 						),
 					)
 			: Promise.resolve([]),
+		gameIds.length > 0
+			? db
+					.select({
+						id: game.igdbId,
+						title: game.title,
+						coverUrl: game.coverUrl,
+					})
+					.from(game)
+					.where(inArray(game.igdbId, gameIds))
+			: Promise.resolve([]),
 	]);
+	const gameById = new Map(gameRows.map((row) => [row.id, row]));
 
 	const movieById = new Map(movieRows.map((row) => [row.id, row]));
 	const tvById = new Map(tvRows.map((row) => [row.id, row]));
@@ -415,6 +493,24 @@ export async function hydrateShowcaseTiles(
 	const tiles: ResolvedShowcaseTile[] = [];
 
 	for (const item of items) {
+		if (item.kind === "game") {
+			const row = gameById.get(item.id);
+			if (!row) continue;
+			tiles.push({
+				kind: "game",
+				id: row.id,
+				title: row.title,
+				// Absolute IGDB cover URL (film tiles carry a TMDb path here).
+				posterPath: row.coverUrl,
+				reviewHeadline: null,
+				tvScopeLabel: null,
+				logScope: null,
+				seasonNumber: null,
+				episodeNumber: null,
+			});
+			continue;
+		}
+
 		if (item.kind === "movie") {
 			const row = movieById.get(item.id);
 			if (!row) continue;

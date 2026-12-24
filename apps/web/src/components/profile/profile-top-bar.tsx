@@ -5,24 +5,37 @@ import IconShareOut from "@still/ui/icons/share-out";
 import { cn } from "@still/ui/lib/utils";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import {
 	DetailMotionButton,
 	DetailMotionLink,
 } from "@/components/movie/detail-motion-pressable";
 import { useProfileReturn } from "@/components/profile/use-profile-return";
+import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
+import type { ProfileCategory } from "@/lib/profile-category";
+import { toast } from "@/lib/toast";
+
+const CATEGORY_OPTIONS: readonly { id: ProfileCategory; label: string }[] = [
+	{ id: "screen", label: "Movies & TV" },
+	{ id: "games", label: "Games" },
+];
 
 /**
- * Profile sticky header — same shell as `MovieDetailTopBar` (back pill, title, share).
+ * Profile sticky header — same shell as `MovieDetailTopBar` (back pill, title, share),
+ * plus the **Movies & TV · Games** category pill beside the display name.
  */
 export function ProfileTopBar({
 	displayName,
 	sharePath,
+	category,
+	onCategoryChange,
 }: {
 	displayName: string;
 	/** Path + query to copy (e.g. `/profile/adgv?tab=movies`). */
 	sharePath: string;
+	/** Left out where there is nothing to switch between (a private profile). */
+	category?: ProfileCategory;
+	onCategoryChange?: (category: ProfileCategory) => void;
 }) {
 	const back = useProfileReturn();
 	const [isScrolled, setIsScrolled] = useState(false);
@@ -54,7 +67,6 @@ export function ProfileTopBar({
 		try {
 			await navigator.clipboard.writeText(href);
 			setShareCopied(true);
-			toast.success("Link copied");
 			window.setTimeout(() => setShareCopied(false), 1600);
 		} catch {
 			toast.error("Couldn't copy link");
@@ -74,31 +86,54 @@ export function ProfileTopBar({
 				<div className="flex min-w-0 justify-start">
 					<DetailMotionLink
 						href={back.href}
-						className={cn(pill, "max-w-full pl-3")}
+						aria-label={back.label}
+						className={cn(
+							pill,
+							// Icon-only square below `sm` so the name + category pill fit.
+							"max-w-full max-sm:size-10 max-sm:justify-center max-sm:p-0 sm:pl-3",
+						)}
 					>
 						<IconShareIn size="20px" className="shrink-0 opacity-90" />
-						<span className="truncate">{back.label}</span>
+						<span className="truncate max-sm:sr-only">{back.label}</span>
 					</DetailMotionLink>
 				</div>
-				<div className="flex min-w-0 justify-center overflow-hidden px-1">
+				<div className="flex min-w-0 items-center justify-center gap-2 px-1">
+					{/* Name shrinks and ellipsizes first; the category pill never shrinks. */}
 					<p
-						className="w-full min-w-0 truncate text-center font-medium text-foreground text-sm"
+						className="min-w-0 truncate font-medium text-foreground text-sm"
 						title={displayName}
 					>
 						{displayName}
 					</p>
+					{category && onCategoryChange ? (
+						<SegmentedPillToolbar
+							layoutId="profile-category-pill"
+							aria-label="Profile category"
+							value={category}
+							onChange={onCategoryChange}
+							options={CATEGORY_OPTIONS}
+							compact
+							optionClassName="whitespace-nowrap px-2.5 sm:px-3.5"
+							className="w-fit max-w-none shrink-0 flex-nowrap"
+						/>
+					) : null}
 				</div>
 				<div className="flex min-w-0 items-center justify-end gap-2">
 					<DetailMotionButton
 						type="button"
-						className={cn(pill, "pr-3")}
+						className={cn(
+							pill,
+							"max-sm:size-10 max-sm:justify-center max-sm:p-0 sm:pr-3",
+						)}
 						onClick={() => void handleShare()}
 						aria-label={
 							shareCopied ? "Link copied" : `Copy link for ${displayName}`
 						}
 						iconSwapKey={shareCopied ? "copied" : "share"}
 					>
-						{shareCopied ? "Copied" : "Share"}
+						<span className="max-sm:sr-only">
+							{shareCopied ? "Copied" : "Share"}
+						</span>
 						{shareCopied ? (
 							<Check className="size-4 shrink-0 opacity-90" aria-hidden />
 						) : (

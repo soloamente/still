@@ -36,7 +36,7 @@ describe("mapIgdbGame", () => {
 			year: 2020,
 			summary: "A fixture summary.",
 			coverUrl:
-				"https://images.igdb.com/igdb/image/upload/t_cover_big/co1234.jpg",
+				"https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co1234.jpg",
 			popularity: 42.5,
 			adultsOnly: true,
 			platforms: ["pc", "playstation"],
@@ -65,6 +65,54 @@ describe("mapIgdbGame", () => {
 		expect(detailPayload.timeToBeat).not.toHaveProperty("mainAndExtras");
 	});
 
+	test("maps genres and studio logos, publisher first", () => {
+		const { columns, detailPayload } = mapIgdbGame({
+			...fullIgdbFixture,
+			genres: [
+				{ name: "Shooter" },
+				{ name: "  " },
+				{ name: "Shooter" },
+				{ name: "Simulation" },
+			],
+			involved_companies: [
+				{
+					company: { name: "Fixture Dev", logo: { image_id: "devlogo" } },
+					developer: true,
+				},
+				{
+					company: { name: "Fixture Pub", logo: { image_id: "publogo" } },
+					publisher: true,
+				},
+			],
+		});
+
+		expect(detailPayload.genres).toEqual(["Shooter", "Simulation"]);
+		expect(detailPayload.studios).toEqual([
+			{
+				name: "Fixture Pub",
+				logoUrl:
+					"https://images.igdb.com/igdb/image/upload/t_logo_med/publogo.png",
+			},
+			{
+				name: "Fixture Dev",
+				logoUrl:
+					"https://images.igdb.com/igdb/image/upload/t_logo_med/devlogo.png",
+			},
+		]);
+		expect(columns.developer).toBe("Fixture Dev");
+		expect(columns.publisher).toBe("Fixture Pub");
+	});
+
+	test("stores empty genres when IGDB omits them and keeps nameless logos null", () => {
+		const { detailPayload } = mapIgdbGame(fullIgdbFixture);
+
+		expect(detailPayload.genres).toEqual([]);
+		expect(detailPayload.studios).toEqual([
+			{ name: "Fixture Pub", logoUrl: null },
+			{ name: "Fixture Dev", logoUrl: null },
+		]);
+	});
+
 	test("editions with version_parent are not browseable", () => {
 		const { columns } = mapIgdbGame({
 			...fullIgdbFixture,
@@ -72,5 +120,20 @@ describe("mapIgdbGame", () => {
 		});
 
 		expect(columns.browseable).toBe(false);
+	});
+
+	test("reads current IGDB platform objects and rating counts", () => {
+		const { columns } = mapIgdbGame({
+			id: 1020,
+			name: "Grand Theft Auto V",
+			total_rating_count: 6057,
+			platforms: [
+				{ id: 6, platform_family: null },
+				{ id: 48, platform_family: { name: "PlayStation" } },
+			],
+		});
+
+		expect(columns.popularity).toBe(6057);
+		expect(columns.platforms).toEqual(["pc", "playstation"]);
 	});
 });

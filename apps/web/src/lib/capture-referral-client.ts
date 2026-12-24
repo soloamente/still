@@ -52,6 +52,6 @@ export async function captureReferralClient(
 		ok: false,
 		message:
 			(reason && REFERRAL_CAPTURE_MESSAGES[reason]) ||
-			"Could not apply that invite code.",
+			"Couldn't apply that invite code.",
 	};
 }

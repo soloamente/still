@@ -1,13 +1,10 @@
 "use client";
 
-import { Button } from "@still/ui/components/button";
-import { useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CommunityActivityInfinite } from "@/components/home/community-activity-infinite";
 import {
-	CommunityActivityFeedShell,
+	CommunityFeedShell,
 	CommunityListsFeedShell,
-	CommunityReviewsFeedShell,
 } from "@/components/home/community-feed-shell";
 import { CommunityListsInfinite } from "@/components/home/community-lists-infinite";
 import { CommunityRanksSkeleton } from "@/components/home/community-ranks-skeleton";
@@ -17,7 +14,6 @@ import { HomeCommunityLeaderboard } from "@/components/home/home-community-leade
 import { useHomeCommunityLobbyParams } from "@/components/home/home-community-lobby-params-context";
 import { HomeCommunityLobbyScroll } from "@/components/home/home-community-lobby-scroll";
 import { MembersLeaderboard } from "@/components/members/members-leaderboard";
-import { APP_NAME } from "@/lib/app-brand";
 import { parseHomeCommunityActivityScope } from "@/lib/home-community-activity-scope";
 import type { CommunityFeedSeed } from "@/lib/home-community-core-fetch";
 import {
@@ -27,7 +23,6 @@ import {
 	isHomeLeaderboardFeed,
 	isMembersRankKind,
 } from "@/lib/home-community-feed";
-import { HOME_COMMUNITY_LOBBY_EMPTY_CENTER_CLASSNAME } from "@/lib/home-community-lobby-layout";
 import { parseHomeCommunityReviewSort } from "@/lib/home-community-review-sort";
 import {
 	type HomeLeaderboardPeriod,
@@ -37,76 +32,55 @@ import type { LeaderboardPayload } from "@/lib/home-leaderboard-types";
 import { buildHomeLobbyHref } from "@/lib/home-lobby-url";
 import type { MembersLeaderboardPayload } from "@/lib/members-leaderboard-types";
 
-function HomeCommunityLobbyRanksFallback({
-	periodLabel,
-	signedIn,
-}: {
-	periodLabel: string;
-	signedIn: boolean;
-}) {
-	const {
-		leaderboardsLoading,
-		leaderboardsFailed,
-		retryLeaderboards,
-		leaderboard,
-	} = useHomeCommunityLobbyParams();
+const BROWSE_MOVIES = {
+	href: buildHomeLobbyHref({ browse: "movies", sort: "popular" }),
+	label: "Browse movies",
+};
 
-	if (leaderboardsLoading && leaderboard == null) {
-		return (
-			<HomeCommunityLobbyScroll contentKey="ranks-loading">
-				<CommunityRanksSkeleton />
-			</HomeCommunityLobbyScroll>
-		);
-	}
+/** " this week", or nothing for all time. */
+function periodSuffix(period: HomeLeaderboardPeriod): string {
+	return period === "all"
+		? ""
+		: ` this ${leaderboardPeriodLabel(period).toLowerCase()}`;
+}
 
+/** A tab whose request failed. Trying again reloads the page's data in place. */
+function CommunityLoadFailed({ what }: { what: string }) {
+	const router = useRouter();
 	return (
-		<HomeCommunityLobbyScroll contentKey="ranks-empty">
-			<div className={HOME_COMMUNITY_LOBBY_EMPTY_CENTER_CLASSNAME}>
-				<HomeCommunityEmpty
-					title={
-						leaderboardsFailed
-							? "Unable to load rankings"
-							: "No rankings this period"
-					}
-					description={
-						leaderboardsFailed
-							? "Check your connection and try again."
-							: `No film or TV diary logs ${periodLabel === "all time" ? "yet" : `this ${periodLabel}`}.`
-					}
-					primaryHref={
-						leaderboardsFailed ? undefined : "/home?browse=community&sort=lists"
-					}
-					primaryLabel={leaderboardsFailed ? undefined : "Browse lists"}
-					secondaryHref={signedIn ? "/diary" : "/sign-in"}
-					secondaryLabel={signedIn ? "Your diary" : "Sign in"}
-				/>
-				{leaderboardsFailed ? (
-					<Button
-						type="button"
-						variant="secondary"
-						className="mt-4"
-						onClick={retryLeaderboards}
-					>
-						Try again
-					</Button>
-				) : null}
-			</div>
+		<HomeCommunityLobbyScroll>
+			<HomeCommunityEmpty
+				title={`Couldn't load ${what}`}
+				description="Check your connection, then try again."
+				onRetry={() => router.refresh()}
+			/>
 		</HomeCommunityLobbyScroll>
 	);
 }
 
-function HomeCommunityLobbyEmpty({ children }: { children: ReactNode }) {
+/** A film, show or episode board before it arrives, or when it didn't. */
+function CommunityRanksPending() {
+	const { leaderboardsFailed, retryLeaderboards } =
+		useHomeCommunityLobbyParams();
+
 	return (
 		<HomeCommunityLobbyScroll>
-			<div className={HOME_COMMUNITY_LOBBY_EMPTY_CENTER_CLASSNAME}>
-				{children}
-			</div>
+			{leaderboardsFailed ? (
+				<HomeCommunityEmpty
+					title="Couldn't load the ranks"
+					description="Check your connection, then try again."
+					onRetry={retryLeaderboards}
+				/>
+			) : (
+				<CommunityRanksSkeleton />
+			)}
 		</HomeCommunityLobbyScroll>
 	);
 }
 
 /**
- * Community browse body on `/home` — lists poster wall, review stack, or activity feed.
+ * Community browse body on `/home`: ranks, the lists shelf, the reviews wall or
+ * the activity timeline.
  */
 export function HomeCommunityLobby({
 	feed,
@@ -129,7 +103,7 @@ export function HomeCommunityLobby({
 	signedIn: boolean;
 	viewerUserId: string | null;
 }) {
-	const periodLabel = leaderboardPeriodLabel(period).toLowerCase();
+	const within = periodSuffix(period);
 	const searchParams = useSearchParams();
 	const reviewSort = parseHomeCommunityReviewSort(
 		searchParams.get("reviewSort"),
@@ -151,16 +125,12 @@ export function HomeCommunityLobby({
 		}
 
 		if (!leaderboard || !isFilmTvRankKind(rankKind)) {
-			return (
-				<HomeCommunityLobbyRanksFallback
-					periodLabel={periodLabel}
-					signedIn={signedIn}
-				/>
-			);
+			return <CommunityRanksPending />;
 		}
 		return (
 			<HomeCommunityLobbyScroll contentKey={`ranks-${rankKind}-${period}`}>
 				<HomeCommunityLeaderboard
+					key={`${rankKind}-${period}`}
 					kind={rankKind}
 					data={leaderboard}
 					viewerUserId={viewerUserId}
@@ -170,21 +140,22 @@ export function HomeCommunityLobby({
 	}
 
 	if (feed === "lists") {
+		if (seed.failedParts.includes("lists")) {
+			return <CommunityLoadFailed what="lists" />;
+		}
 		if (seed.listSeeds.length === 0) {
 			return (
-				<HomeCommunityLobbyEmpty>
+				<HomeCommunityLobbyScroll>
 					<HomeCommunityEmpty
-						title={`No public lists ${period === "all" ? "yet" : `this ${periodLabel}`}`}
-						description="When members publish lists in this window, they show up here — curated lanes, top tens, and shared canons."
-						primaryHref={signedIn ? "/lists/new" : "/sign-up"}
-						primaryLabel={signedIn ? "Create a list" : `Join ${APP_NAME}`}
-						secondaryHref={buildHomeLobbyHref({
-							browse: "movies",
-							sort: "popular",
-						})}
-						secondaryLabel="Browse movies"
+						title={`No public lists${within || " yet"}`}
+						description="Public lists show up here when someone makes or updates one."
+						action={
+							signedIn
+								? { href: "/lists/new", label: "Create a list" }
+								: { href: "/sign-up", label: "Create account" }
+						}
 					/>
-				</HomeCommunityLobbyEmpty>
+				</HomeCommunityLobbyScroll>
 			);
 		}
 		return (
@@ -205,34 +176,25 @@ export function HomeCommunityLobby({
 
 	if (feed === "reviews") {
 		const reviewRows = mostLikedReviews ? seed.topRatedReviews : seed.reviews;
-		const reviewsEmpty = reviewRows.length === 0;
-		if (reviewsEmpty) {
+		if (seed.failedParts.includes(mostLikedReviews ? "topRated" : "reviews")) {
+			return <CommunityLoadFailed what="reviews" />;
+		}
+		if (reviewRows.length === 0) {
 			return (
-				<HomeCommunityLobbyEmpty>
+				<HomeCommunityLobbyScroll>
 					<HomeCommunityEmpty
-						title={
-							mostLikedReviews
-								? `No top rated reviews ${period === "all" ? "yet" : `this ${periodLabel}`}`
-								: `No published reviews ${period === "all" ? "yet" : `this ${periodLabel}`}`
-						}
-						description={
-							mostLikedReviews
-								? "Reviews with the most likes and replies in this window rise to the top."
-								: "New reviews from the community appear here once members publish from a title page."
-						}
-						primaryHref={buildHomeLobbyHref({
-							browse: "movies",
-							sort: "popular",
-						})}
-						primaryLabel="Browse movies"
-						secondaryHref="/diary"
-						secondaryLabel="Your diary"
+						title={`No reviews${within || " yet"}`}
+						description="Watch something, then write the first one from its page."
+						action={BROWSE_MOVIES}
 					/>
-				</HomeCommunityLobbyEmpty>
+				</HomeCommunityLobbyScroll>
 			);
 		}
 		return (
-			<CommunityReviewsFeedShell period={period} reviewSort={reviewSort}>
+			<CommunityFeedShell
+				heading={`${mostLikedReviews ? "Top rated" : "Latest"} reviews${within}`}
+				className="mx-auto w-full max-w-6xl pt-2"
+			>
 				<CommunityReviewsInfinite
 					seeds={reviewRows}
 					initialCursor={
@@ -243,89 +205,65 @@ export function HomeCommunityLobby({
 					period={period}
 					reviewSort={reviewSort}
 				/>
-			</CommunityReviewsFeedShell>
+			</CommunityFeedShell>
 		);
 	}
 
-	if (feed === "activity") {
-		const activityScope = parseHomeCommunityActivityScope(
-			searchParams.get("activityScope"),
-		);
-		const isDiscoverScope = !signedIn || activityScope === "discover";
-		const activityRows = isDiscoverScope
-			? seed.discoverActivityItems
-			: seed.activityItems;
-		const hasDiscoverFallback =
-			signedIn && !isDiscoverScope && seed.discoverActivityItems.length > 0;
+	const activityScope = parseHomeCommunityActivityScope(
+		searchParams.get("activityScope"),
+	);
+	const isDiscoverScope = !signedIn || activityScope === "discover";
+	const activityRows = isDiscoverScope
+		? seed.discoverActivityItems
+		: seed.activityItems;
 
-		if (activityRows.length === 0) {
-			return (
-				<HomeCommunityLobbyEmpty>
-					<HomeCommunityEmpty
-						title={
-							!signedIn
-								? "Sign in for your following feed"
-								: isDiscoverScope
-									? period === "all"
-										? "No public activity yet"
-										: `No public activity this ${periodLabel}`
-									: period === "all"
-										? "No activity from people you follow"
-										: `No activity from people you follow this ${periodLabel}`
-						}
-						description={
-							!signedIn
-								? "Logs, reviews, and lists from people you follow show up here. Browse public highlights on Discover without signing in."
-								: isDiscoverScope
-									? "Public logs, reviews, and lists from the community appear here for this window."
-									: "Follow members whose taste you trust — their logs and lists will show up here when they post."
-						}
-						primaryHref={
-							!signedIn
-								? "/sign-in"
-								: buildHomeLobbyHref({
-										browse: "community",
-										sort: "ranks",
-										rankKind: "reviews",
-									})
-						}
-						primaryLabel={!signedIn ? "Sign in" : "Discover members"}
-						secondaryHref={
-							hasDiscoverFallback
-								? buildHomeLobbyHref({
-										browse: "community",
-										sort: "activity",
-										period,
-										activityScope: "discover",
-									})
-								: buildHomeLobbyHref({
-										browse: "movies",
-										sort: "popular",
-									})
-						}
-						secondaryLabel={
-							hasDiscoverFallback ? "Browse public activity" : "Browse movies"
-						}
-					/>
-				</HomeCommunityLobbyEmpty>
-			);
-		}
+	if (seed.failedParts.includes(isDiscoverScope ? "discover" : "following")) {
+		return <CommunityLoadFailed what="activity" />;
+	}
 
+	if (activityRows.length === 0) {
 		return (
-			<CommunityActivityFeedShell
-				period={period}
-				signedIn={signedIn}
-				isDiscoverScope={isDiscoverScope}
-			>
-				<CommunityActivityInfinite
-					seeds={activityRows}
-					initialCursor={seed.initialActivityCursor}
-					period={period}
-					paginate={!isDiscoverScope && signedIn}
-				/>
-			</CommunityActivityFeedShell>
+			<HomeCommunityLobbyScroll>
+				{isDiscoverScope ? (
+					<HomeCommunityEmpty
+						title={`No public activity${within || " yet"}`}
+						description="Public logs, reviews and lists show up here."
+						action={BROWSE_MOVIES}
+					/>
+				) : (
+					<HomeCommunityEmpty
+						title={`Nothing from people you follow${within || " yet"}`}
+						description="Their logs, reviews and lists show up here. Discover has everyone else's."
+						action={{
+							href: buildHomeLobbyHref({
+								browse: "community",
+								sort: "activity",
+								period,
+								activityScope: "discover",
+							}),
+							label: "Open Discover",
+						}}
+					/>
+				)}
+			</HomeCommunityLobbyScroll>
 		);
 	}
 
-	return null;
+	return (
+		<CommunityFeedShell
+			heading={
+				isDiscoverScope
+					? `Public activity${within}`
+					: `Activity from people you follow${within}`
+			}
+			className="mx-auto w-full max-w-5xl pt-2"
+		>
+			<CommunityActivityInfinite
+				seeds={activityRows}
+				initialCursor={seed.initialActivityCursor}
+				period={period}
+				paginate={!isDiscoverScope}
+			/>
+		</CommunityFeedShell>
+	);
 }

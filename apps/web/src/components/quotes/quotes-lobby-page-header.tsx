@@ -2,7 +2,8 @@ import { cn } from "@still/ui/lib/utils";
 
 import type { QuotesLobbyView } from "@/lib/quotes-lobby";
 
-const QUOTES_LOBBY_PAGE_HEADER_COPY: Record<
+/** Shared with the full-quote reader drawer so the sheet matches the lobby page hierarchy. */
+export const QUOTES_LOBBY_PAGE_HEADER_COPY: Record<
 	QuotesLobbyView,
 	{ title: string; subtitle: string }
 > = {

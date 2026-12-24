@@ -192,7 +192,7 @@ async function fetchReviewLedgerItems(args: {
 			.select({
 				reviewId: review.id,
 				userId: review.userId,
-				movieId: review.movieId,
+				movieId: movie.tmdbId,
 				reviewTitle: review.title,
 				reviewBody: review.body,
 				rating: review.rating,
@@ -225,7 +225,7 @@ async function fetchReviewLedgerItems(args: {
 			.groupBy(
 				review.id,
 				review.userId,
-				review.movieId,
+				movie.tmdbId,
 				review.title,
 				review.body,
 				review.rating,
@@ -261,7 +261,7 @@ async function fetchReviewLedgerItems(args: {
 		.select({
 			reviewId: review.id,
 			userId: review.userId,
-			movieId: review.movieId,
+			movieId: movie.tmdbId,
 			reviewTitle: review.title,
 			reviewBody: review.body,
 			rating: review.rating,

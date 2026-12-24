@@ -89,7 +89,7 @@ export function WatchlistPlatformRow() {
 				/>
 				<div
 					ref={scrollRef}
-					data-lenis-prevent-wheel
+					data-lenis-prevent-horizontal
 					className={cn(
 						HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
 						"items-center gap-2.5 py-1",

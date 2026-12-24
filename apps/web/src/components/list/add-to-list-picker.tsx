@@ -5,11 +5,11 @@ import { cn } from "@still/ui/lib/utils";
 import { Check, LayoutGrid, Loader2, Plus } from "lucide-react";
 import Image from "next/image";
 import { useMemo, useState } from "react";
-
 import { SearchPillField } from "@/components/ui/search-pill-field";
 import type { ListBoardRow } from "@/lib/list-board-row";
 import { resolveListCoverImageSrc } from "@/lib/list-cover-image";
 import { formatListMetaLine } from "@/lib/list-meta-line";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Resolve a TMDb still URL from a DB path fragment (same as `ListRowStrip`). */
 function tmdbPosterSrc(path: string | null): string | null {
@@ -30,7 +30,8 @@ function ListPickerThumb({ list }: { list: ListBoardRow }) {
 		<div className="relative size-11 shrink-0 overflow-hidden rounded-xl bg-muted/35 shadow-sm">
 			{src ? (
 				<Image
-					src={src}
+					src={tmdbCorsSrc(src)}
+					crossOrigin={tmdbCrossOrigin(src)}
 					alt=""
 					fill
 					sizes="44px"

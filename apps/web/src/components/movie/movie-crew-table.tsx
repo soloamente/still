@@ -56,6 +56,7 @@ export function MovieCrewTable({
 												name: p.name,
 												profilePath: null,
 												roleHint: row.job,
+												roleKind: "crew",
 											})
 										}
 									>

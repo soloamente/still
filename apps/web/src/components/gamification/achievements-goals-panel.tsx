@@ -10,12 +10,12 @@ import { cn } from "@still/ui/lib/utils";
 import { Flame } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
-
 import {
 	ACHIEVEMENT_HEPTAGON_CLASS,
 	HEPTAGON_CLIP,
 } from "@/components/gamification/milestone-badge-glyph";
 import { formatDate } from "@/lib/format";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 export type AchievementCatalogRow = {
 	id: string;
@@ -92,7 +92,8 @@ function AchievementGlyph({
 		>
 			{achievement.iconUrl ? (
 				<Image
-					src={achievement.iconUrl}
+					src={tmdbCorsSrc(achievement.iconUrl)}
+					crossOrigin={tmdbCrossOrigin(achievement.iconUrl)}
 					alt=""
 					width={28}
 					height={28}
@@ -275,7 +276,7 @@ export function AchievementsGoalsPanel({
 				</span>
 			</p>
 
-			<TooltipProvider delay={280} closeDelay={80}>
+			<TooltipProvider>
 				{inProgress.length > 0 ? (
 					<section className="space-y-4">
 						<h3 className="text-center font-medium text-[11px] text-muted-foreground tracking-wide">

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Placeholder: profile activity">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26262f"/><stop offset="1" stop-color="#16161b"/></linearGradient>
+    <linearGradient id="banner" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3b3b52"/><stop offset="1" stop-color="#2c2c3a"/></linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect x="260" y="100" width="1080" height="700" rx="48" fill="#222228"/>
+  <rect x="260" y="100" width="1080" height="260" rx="48" fill="url(#banner)"/>
+  <rect x="260" y="300" width="1080" height="60" fill="#222228"/>
+  <circle cx="800" cy="360" r="92" fill="#222228"/>
+  <circle cx="800" cy="360" r="76" fill="#45455a"/>
+  <rect x="680" y="476" width="240" height="24" rx="12" fill="#55555f"/>
+  <rect x="730" y="514" width="140" height="16" rx="8" fill="#3c3c46"/>
+  <rect x="520" y="580" width="560" height="140" rx="32" fill="#2b2b33"/>
+  <rect x="552" y="612" width="76" height="76" rx="18" fill="#4b4b66"/>
+  <rect x="656" y="622" width="220" height="18" rx="9" fill="#5a5a66"/>
+  <rect x="656" y="654" width="320" height="14" rx="7" fill="#40404a"/>
+  <rect x="656" y="684" width="260" height="8" rx="4" fill="#3a3a44"/>
+  <rect x="656" y="684" width="150" height="8" rx="4" fill="#e9e9ef"/>
+</svg>

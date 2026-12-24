@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { ConfirmEmailCodeEmail } from "./confirm-email-code";
 import { DeleteAccountEmail } from "./delete-account";
 import { renderAuthEmail } from "./render-email";
 import { ResetPasswordEmail } from "./reset-password";
@@ -25,6 +26,17 @@ describe("auth email templates", () => {
 		expect(text).toContain(url);
 		expect(text.toLowerCase()).toContain("permanently");
 		expect(text).toContain("24 hours");
+	});
+
+	test("confirm-email code shows the code and never mentions signing in", async () => {
+		const { html, text } = await renderAuthEmail(
+			ConfirmEmailCodeEmail({ code: "482913" }),
+			"Your Sense code",
+		);
+		expect(html).toContain("482913");
+		expect(text).toContain("10 minutes");
+		expect(text.toLowerCase()).not.toContain("sign-in");
+		expect(html).not.toContain("Paste this link");
 	});
 
 	test("sign-in code shows the code and 10 minutes, with no link", async () => {

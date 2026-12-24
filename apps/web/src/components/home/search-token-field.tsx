@@ -11,6 +11,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	type KeyboardEvent,
 	useCallback,
+	useEffect,
 	useId,
 	useMemo,
 	useRef,
@@ -22,17 +23,23 @@ import { SearchDialogStudioLogo } from "@/components/home/search-dialog-studio-l
 import { SearchTagPill } from "@/components/home/search-tag-pill";
 import { WatchlistProviderCircleLogo } from "@/components/watchlist/watchlist-provider-circle-logo";
 import {
+	acceptsSearchCompletion,
+	searchCompletionSuffix,
+} from "@/lib/search-completion";
+import {
 	moveSearchDialogEmptyBrowseFocus,
 	type SearchDialogEmptyBrowseSection,
 } from "@/lib/search-dialog-empty-browse-keyboard";
 import {
 	moveSearchDialogResultFocus,
+	type SearchDialogResultArrow,
 	searchDialogResultArrowFromKey,
 } from "@/lib/search-dialog-result-keyboard";
 import type { SearchDialogStreamingProvider } from "@/lib/search-dialog-streaming-providers";
 import { searchDialogStudioHasLogo } from "@/lib/search-dialog-studio-logo";
 import type { SearchDialogStudio } from "@/lib/search-dialog-studios";
 import {
+	rankPeopleTabSuggestions,
 	rankTagSuggestions,
 	type SearchDialogGenre,
 	type SearchTag,
@@ -41,6 +48,8 @@ import {
 	type TagSuggestion,
 	upsertTag,
 } from "@/lib/search-query-tags";
+import { replaceFieldRange } from "@/lib/textarea-edit";
+import { useUrgentText } from "@/lib/use-urgent-text";
 
 export type SearchTokenFieldProps = {
 	tags: SearchTag[];
@@ -51,6 +60,12 @@ export type SearchTokenFieldProps = {
 	streamingProviders?: SearchDialogStreamingProvider[];
 	genres: SearchDialogGenre[];
 	listingKind: "movie" | "tv";
+	/** People tab — names are typed here, so film filters are not suggested. */
+	peopleTab?: boolean;
+	/** Titles or people already loaded, in list order; the first fit is finished. */
+	completionNames?: readonly string[];
+	/** Tab finishes a name while this is true, so Tab hints elsewhere must yield. */
+	onCompletionChange?: (isShowing: boolean) => void;
 	onSubmit?: () => void;
 	/** Tab with no suggestion open — cycle Movies / Shows (Figma header chip). */
 	onTabCycleListingKind?: () => void;
@@ -68,10 +83,20 @@ export type SearchTokenFieldProps = {
 		gridColumns: number;
 		/** Stacked rails + lists when ⌘K browse is empty. */
 		emptyBrowseSections?: readonly SearchDialogEmptyBrowseSection[];
+		/** Takes over the arrow keys where tiles differ in size (People). */
+		moveFocus?: (
+			focusedIndex: number | null,
+			direction: SearchDialogResultArrow,
+		) => number;
 		onFocusIndexChange: (index: number | null) => void;
 		onPickFocused: () => void;
 	};
 };
+
+const NO_NAMES: readonly string[] = [];
+
+/** Screen readers hear a completion once typing pauses, not on every letter. */
+const COMPLETION_ANNOUNCE_DELAY_MS = 700;
 
 /** Shared metrics so inline ghost completion lines up with the combobox input. */
 const SEARCH_QUERY_INPUT_CLASS = cn(
@@ -149,12 +174,15 @@ function SuggestionKindIcon({
 export function SearchTokenField({
 	tags,
 	onTagsChange,
-	inputValue,
+	inputValue: ownerValue,
 	onInputValueChange,
 	studios,
 	streamingProviders = [],
 	genres,
 	listingKind,
+	peopleTab = false,
+	completionNames = NO_NAMES,
+	onCompletionChange,
 	onSubmit,
 	onTabCycleListingKind,
 	hideTags = false,
@@ -167,30 +195,93 @@ export function SearchTokenField({
 	const listboxId = useId();
 	const tabHintId = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
-	const [highlightIndex, setHighlightIndex] = useState(0);
+	/** Set by the arrow keys only, so Enter never adds a filter nobody chose. */
+	const {
+		text: inputValue,
+		changeText,
+		settle,
+	} = useUrgentText(ownerValue, onInputValueChange);
+	// Settling redraws the owner, which hands down a fresh submit.
+	const submitRef = useRef(onSubmit);
+	submitRef.current = onSubmit;
+	const [highlightIndex, setHighlightIndex] = useState<number | null>(null);
+	const [composing, setComposing] = useState(false);
+	const [caretAtEnd, setCaretAtEnd] = useState(true);
+	const [announcement, setAnnouncement] = useState("");
 	const [panelOpen, setPanelOpen] = useState(false);
 
 	const suggestions = useMemo(
 		() =>
-			rankTagSuggestions(
-				inputValue,
-				studios,
-				genres,
-				listingKind,
-				tags,
-				streamingProviders,
-			),
-		[inputValue, studios, genres, listingKind, tags, streamingProviders],
+			peopleTab
+				? rankPeopleTabSuggestions(inputValue, tags)
+				: rankTagSuggestions(
+						inputValue,
+						studios,
+						genres,
+						listingKind,
+						tags,
+						streamingProviders,
+					),
+		[
+			inputValue,
+			studios,
+			genres,
+			listingKind,
+			peopleTab,
+			tags,
+			streamingProviders,
+		],
 	);
 
 	const showPanel = panelOpen && suggestions.length > 0;
-	const topSuggestion = suggestions[highlightIndex] ?? suggestions[0] ?? null;
+	const topSuggestion = suggestions[highlightIndex ?? 0] ?? null;
+	const tagGhost =
+		showPanel && topSuggestion
+			? inlineGhostSuffix(inputValue, topSuggestion.label)
+			: "";
+	const choosing =
+		highlightIndex != null || resultKeyboard?.focusedIndex != null;
+	// "horror" is a whole filter already: Tab adds it, not "Horror Express".
+	const typedWholeTag =
+		topSuggestion?.label.toLowerCase() === inputValue.trim().toLowerCase();
+	const nameGhost =
+		tagGhost || typedWholeTag || choosing || composing || !caretAtEnd
+			? ""
+			: searchCompletionSuffix(inputValue, completionNames);
+	const ghostSuffix = composing ? "" : tagGhost || nameGhost;
+
+	useEffect(() => {
+		if (!nameGhost) {
+			setAnnouncement("");
+			return;
+		}
+		const timer = setTimeout(
+			() =>
+				setAnnouncement(
+					`${inputValue}${nameGhost}. Press Tab to finish the name.`,
+				),
+			COMPLETION_ANNOUNCE_DELAY_MS,
+		);
+		return () => clearTimeout(timer);
+	}, [inputValue, nameGhost]);
+
+	const hasNameGhost = nameGhost !== "";
+	useEffect(() => {
+		onCompletionChange?.(hasNameGhost);
+	}, [hasNameGhost, onCompletionChange]);
+
+	const acceptNameGhost = () => {
+		const input = inputRef.current;
+		if (!input || !nameGhost) return;
+		const end = input.value.length;
+		replaceFieldRange(input, { start: end, end }, nameGhost);
+	};
 
 	const commitSuggestion = useCallback(
 		(suggestion: TagSuggestion) => {
 			onTagsChange(upsertTag(tags, suggestionToTag(suggestion)));
 			onInputValueChange("");
-			setHighlightIndex(0);
+			setHighlightIndex(null);
 			setPanelOpen(false);
 			requestAnimationFrame(() => inputRef.current?.focus());
 		},
@@ -198,6 +289,28 @@ export function SearchTokenField({
 	);
 
 	const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+		// Enter, Tab and the arrows belong to the Japanese, Chinese or Korean
+		// keyboard until the word is settled.
+		if (event.nativeEvent.isComposing) return;
+
+		const field = event.currentTarget;
+		if (
+			nameGhost &&
+			acceptsSearchCompletion({
+				key: event.key,
+				hasModifier:
+					event.shiftKey || event.altKey || event.ctrlKey || event.metaKey,
+				isComposing: event.nativeEvent.isComposing,
+				caretAtEnd:
+					field.selectionStart === field.value.length &&
+					field.selectionEnd === field.value.length,
+			})
+		) {
+			event.preventDefault();
+			acceptNameGhost();
+			return;
+		}
+
 		if (event.key === "Tab" && !event.shiftKey && showPanel && topSuggestion) {
 			event.preventDefault();
 			commitSuggestion(topSuggestion);
@@ -226,14 +339,14 @@ export function SearchTokenField({
 		if (event.key === "ArrowDown" && suggestions.length > 0) {
 			event.preventDefault();
 			setPanelOpen(true);
-			setHighlightIndex((i) => (i + 1) % suggestions.length);
+			setHighlightIndex((i) => (i == null ? 0 : (i + 1) % suggestions.length));
 			return;
 		}
 
 		if (event.key === "ArrowUp" && suggestions.length > 0) {
 			event.preventDefault();
 			setPanelOpen(true);
-			setHighlightIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+			setHighlightIndex((i) => (i ? i - 1 : suggestions.length - 1));
 			return;
 		}
 
@@ -247,8 +360,9 @@ export function SearchTokenField({
 			event.preventDefault();
 			setPanelOpen(false);
 			const emptySections = resultKeyboard.emptyBrowseSections;
-			const nextIndex =
-				emptySections && emptySections.length > 0
+			const nextIndex = resultKeyboard.moveFocus
+				? resultKeyboard.moveFocus(resultKeyboard.focusedIndex, resultArrow)
+				: emptySections && emptySections.length > 0
 					? moveSearchDialogEmptyBrowseFocus(
 							resultKeyboard.focusedIndex,
 							emptySections,
@@ -266,7 +380,7 @@ export function SearchTokenField({
 		}
 
 		if (event.key === "Enter") {
-			if (showPanel && topSuggestion) {
+			if (showPanel && topSuggestion && highlightIndex != null) {
 				event.preventDefault();
 				commitSuggestion(topSuggestion);
 				return;
@@ -283,7 +397,8 @@ export function SearchTokenField({
 			// Enter commits the catalogue query — Tab alone inserts suggestion pills.
 			event.preventDefault();
 			setPanelOpen(false);
-			onSubmit?.();
+			settle();
+			submitRef.current?.();
 			return;
 		}
 
@@ -291,13 +406,6 @@ export function SearchTokenField({
 			onTagsChange(tags.slice(0, -1));
 		}
 	};
-
-	const ghostSuffix = useMemo(() => {
-		if (!topSuggestion || inputValue.length === 0) return "";
-		return inlineGhostSuffix(inputValue, topSuggestion.label);
-	}, [topSuggestion, inputValue]);
-
-	const showGhost = Boolean(ghostSuffix && showPanel);
 
 	return (
 		<div
@@ -307,8 +415,10 @@ export function SearchTokenField({
 			)}
 		>
 			<p id={tabHintId} className="sr-only">
-				Type to filter. Press Tab to accept the highlighted suggestion. Press
-				Enter to search.
+				Type to filter. Press Tab to accept a suggestion. Press Enter to search.
+			</p>
+			<p className="sr-only" aria-live="polite">
+				{announcement}
 			</p>
 			<div
 				className={cn(
@@ -360,17 +470,29 @@ export function SearchTokenField({
 							hideTags ? "min-h-[27px]" : "min-h-10",
 						)}
 					>
-						{showGhost ? (
+						{ghostSuffix ? (
 							<p
 								aria-hidden
 								className={cn(
 									SEARCH_QUERY_INPUT_CLASS,
-									"pointer-events-none z-0 self-center whitespace-pre text-foreground",
+									"pointer-events-none z-20 self-center truncate whitespace-pre text-foreground",
 									hideTags && "text-[18px] leading-[21px] md:text-[18px]",
 								)}
 							>
 								<span className="invisible">{inputValue}</span>
-								<span className="text-muted-foreground/45">{ghostSuffix}</span>
+								{/* Phones have no Tab key, so a touch on the grey text takes it. */}
+								<button
+									type="button"
+									tabIndex={-1}
+									className={cn(
+										"text-muted-foreground/45",
+										nameGhost && "[@media(pointer:coarse)]:pointer-events-auto",
+									)}
+									onMouseDown={(event) => event.preventDefault()}
+									onClick={acceptNameGhost}
+								>
+									{ghostSuffix}
+								</button>
 							</p>
 						) : null}
 						<input
@@ -382,12 +504,14 @@ export function SearchTokenField({
 							value={inputValue}
 							autoComplete="off"
 							spellCheck={false}
-							aria-autocomplete="list"
+							aria-autocomplete="both"
 							aria-expanded={showPanel}
 							aria-controls={showPanel ? listboxId : undefined}
 							aria-haspopup="listbox"
 							aria-activedescendant={
-								showPanel ? `${listboxId}-option-${highlightIndex}` : undefined
+								showPanel && highlightIndex != null
+									? `${listboxId}-option-${highlightIndex}`
+									: undefined
 							}
 							aria-describedby={tabHintId}
 							placeholder={tags.length === 0 ? placeholder : undefined}
@@ -399,10 +523,20 @@ export function SearchTokenField({
 								inputClassName,
 							)}
 							onChange={(e) => {
-								onInputValueChange(e.target.value);
-								setHighlightIndex(0);
+								changeText(e.target.value);
+								setHighlightIndex(null);
 								setPanelOpen(true);
+								setCaretAtEnd(e.target.selectionEnd === e.target.value.length);
 							}}
+							onSelect={(e) => {
+								const { selectionStart, selectionEnd, value } = e.currentTarget;
+								setCaretAtEnd(
+									selectionStart === value.length &&
+										selectionEnd === value.length,
+								);
+							}}
+							onCompositionStart={() => setComposing(true)}
+							onCompositionEnd={() => setComposing(false)}
 							onFocus={() => {
 								if (suggestions.length > 0) setPanelOpen(true);
 							}}
@@ -486,7 +620,6 @@ export function SearchTokenField({
 											)}
 											onMouseDown={(e) => e.preventDefault()}
 											onClick={() => commitSuggestion(suggestion)}
-											onMouseEnter={() => setHighlightIndex(index)}
 										>
 											{suggestion.kind === "studio" &&
 											searchDialogStudioHasLogo(
@@ -534,7 +667,7 @@ export function SearchTokenField({
 													{suggestionKindLabel(suggestion)}
 												</span>
 											</span>
-											{index === 0 ? (
+											{!nameGhost && index === (highlightIndex ?? 0) ? (
 												<kbd className="hidden shrink-0 rounded-lg bg-background px-2 py-1 font-medium text-[10px] text-muted-foreground tabular-nums shadow-sm sm:inline">
 													Tab
 												</kbd>

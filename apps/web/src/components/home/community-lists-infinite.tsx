@@ -3,17 +3,12 @@
 import { cn } from "@still/ui/lib/utils";
 import { useCallback } from "react";
 
-import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import { CommunityInfiniteFooter } from "@/components/home/community-infinite-footer";
 import { ListLobbyPoster } from "@/components/list/list-lobby-poster";
+import { COMMUNITY_LIST_GRID_CLASSNAME } from "@/lib/home-community-lobby-layout";
 import type { HomeLeaderboardPeriod } from "@/lib/home-leaderboard-period";
 import { readViewerTimeZone } from "@/lib/home-leaderboard-period";
-import {
-	HOME_LOBBY_CATALOGUE_GRID_CLASSNAME,
-	HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
-	HOME_LOBBY_CATALOGUE_POSTER_GRID_MONOCHROME_CLASSNAME,
-	HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
-} from "@/lib/home-lobby-catalogue-layout";
+import { HOME_LOBBY_CATALOGUE_POSTER_GRID_MONOCHROME_CLASSNAME } from "@/lib/home-lobby-catalogue-layout";
 import { toListBoardRow } from "@/lib/list-board-row";
 import {
 	type ListLobbySeed,
@@ -66,9 +61,10 @@ export function CommunityListsInfinite({
 
 	return (
 		<>
-			<CataloguePosterGroup
+			{/* Shelf cards with the curator underneath — same card as `/lists`. */}
+			<div
 				className={cn(
-					HOME_LOBBY_CATALOGUE_GRID_CLASSNAME,
+					COMMUNITY_LIST_GRID_CLASSNAME,
 					monochromePeersOnHover &&
 						HOME_LOBBY_CATALOGUE_POSTER_GRID_MONOCHROME_CLASSNAME,
 				)}
@@ -78,11 +74,11 @@ export function CommunityListsInfinite({
 						key={list.id}
 						list={list}
 						priority={index < 6}
-						className={HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME}
-						frameClassName={HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME}
+						layout="shelf"
+						showCurator
 					/>
 				))}
-			</CataloguePosterGroup>
+			</div>
 			<CommunityInfiniteFooter
 				footerState={footerState}
 				sentinelRef={sentinelRef}

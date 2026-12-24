@@ -1,14 +1,22 @@
 import IconHeartFilled from "@still/ui/icons/heart-filled";
 import { cn } from "@still/ui/lib/utils";
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { DevelopingImage } from "@/components/media/developing-image";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
+import {
+	POSTER_FOIL_FRAME_CLASSNAME,
+	PosterFoil,
+} from "@/components/media/poster-foil";
 import { PosterSampledScrim } from "@/components/movie/poster-sampled-scrim";
 import { WatchlistNowOnLabel } from "@/components/watchlist/watchlist-now-on-label";
 import { cataloguePosterHoverShellClassName } from "@/lib/catalogue-poster-hover";
 import { igdbPosterDisplayUrl, isIgdbCdnUrl } from "@/lib/igdb-image-url";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /** `lift` = slight Y translate (default). `elevation` = transitions.dev group lift + stack above neighbors. */
 export type MoviePosterHoverEffect = "lift" | "elevation";
@@ -74,6 +82,8 @@ export function MoviePoster({
 	radialMenuTrigger = false,
 	/** React transition types for the link's navigation (e.g. the poster → hero morph). */
 	linkTransitionTypes,
+	/** Metallic sheen for a title rated 10. Say the score in the caption or label. */
+	foil = false,
 }: {
 	linkTransitionTypes?: string[];
 	movieId: number;
@@ -104,6 +114,7 @@ export function MoviePoster({
 	posterBadge?: ReactNode;
 	accessibleLabelSuffix?: string;
 	radialMenuTrigger?: boolean;
+	foil?: boolean;
 }) {
 	/** Default `md` stretches with grid tracks so ultra-wide shells don’t strand tiny thumbnails. */
 	const dim =
@@ -129,6 +140,7 @@ export function MoviePoster({
 			? "(max-width: 768px) 100vw, (max-width: 1536px) 360px, 420px"
 			: "(max-width: 640px) 38vw, (max-width: 1024px) 28vw, (max-width: 1536px) 220px, 260px";
 
+	const showFoil = foil && Boolean(posterUrl);
 	const isElevation = hoverEffect === "elevation";
 	const isAvatarGroupItem = avatarGroupItem ?? isElevation;
 	const detailHref =
@@ -160,6 +172,7 @@ export function MoviePoster({
 			"shadow-[inset_0_0_0_1px_rgba(0,0,0,0.5)] ring-1 ring-pure-white/12 ring-inset",
 		heroFrame,
 		dim,
+		showFoil && POSTER_FOIL_FRAME_CLASSNAME,
 		frameClassName,
 	);
 
@@ -168,20 +181,20 @@ export function MoviePoster({
 			{/* `poster-art` lets elevation lobby grids target this frame for `:has()`-driven sibling grayscale. */}
 			<div className={frameShellClassName}>
 				{posterUrl ? (
-					<Image
+					<DevelopingImage
 						src={
 							isIgdbCdnUrl(posterUrl)
 								? igdbPosterDisplayUrl(posterUrl)
-								: posterUrl
+								: tmdbCorsSrc(posterUrl)
 						}
 						alt={title}
-						fill
 						sizes={imageSizes}
 						className="object-cover"
 						priority={priority}
 						// TMDb already ships sized assets — skip Vercel Image Optimization.
 						// IGDB covers are pre-sized the same way.
 						unoptimized={isTmdbCdnUrl(posterUrl) || isIgdbCdnUrl(posterUrl)}
+						crossOrigin={tmdbCrossOrigin(posterUrl)}
 						// Block native image ghost-drag so lobby rails / reorder can grab-scroll.
 						draggable={false}
 					/>
@@ -196,6 +209,7 @@ export function MoviePoster({
 						className={emptyArtworkClassName}
 					/>
 				)}
+				{showFoil ? <PosterFoil /> : null}
 				{posterBadge ? (
 					<div className="pointer-events-none absolute top-2 right-2 z-10">
 						{posterBadge}
@@ -334,6 +348,7 @@ function PosterCaptionScrim({
 				posterUrl={posterUrl}
 				contentAlign={captionAlign === "start" ? "start" : "center"}
 				hideOnHover={sampledScrimHideOnHover}
+				isTwoLine={Boolean(subline)}
 			>
 				<PosterCaptionCopy
 					caption={caption}

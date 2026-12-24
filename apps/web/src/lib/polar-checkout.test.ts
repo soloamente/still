@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { canManagePolarBilling, pricingTierCtaLabel } from "./polar-billing";
+import { canManagePolarBilling } from "./polar-billing";
 
 describe("canManagePolarBilling", () => {
 	test("true when Polar subscription id is present", () => {
@@ -31,15 +31,5 @@ describe("canManagePolarBilling", () => {
 				subscriptionStatus: null,
 			}),
 		).toBe(false);
-	});
-});
-
-describe("pricingTierCtaLabel", () => {
-	test("upgrade when target tier ranks higher", () => {
-		expect(pricingTierCtaLabel("immersed", "attuned")).toBe("Upgrade");
-	});
-
-	test("switch plan when target tier ranks lower", () => {
-		expect(pricingTierCtaLabel("attuned", "immersed")).toBe("Switch plan");
 	});
 });

@@ -5,7 +5,6 @@ import { Film, Tv } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-
 import { QuoteAttribution } from "@/components/quote/quote-attribution";
 import { VisibilityChip } from "@/components/review/visibility-chip";
 import { api } from "@/lib/api";
@@ -17,6 +16,7 @@ import {
 import { QUOTE_PINS_CHANGED_EVENT } from "@/lib/quote-pins-events";
 import type { SavedQuoteLobbyItem } from "@/lib/quote-saved-types";
 import { savedQuoteListingHref } from "@/lib/quotes-lobby";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 function ProfileSavedQuoteCard({
 	item,
@@ -43,7 +43,8 @@ function ProfileSavedQuoteCard({
 			>
 				{item.listing.posterUrl ? (
 					<Image
-						src={item.listing.posterUrl}
+						src={tmdbCorsSrc(item.listing.posterUrl)}
+						crossOrigin={tmdbCrossOrigin(item.listing.posterUrl)}
 						alt=""
 						fill
 						sizes="72px"

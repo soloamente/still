@@ -6,12 +6,12 @@ import { Loader2 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 type StudioGame = {
 	igdbId: number;
@@ -110,7 +110,7 @@ export function GameStudioSheet({
 			<div className="px-4 pb-10 sm:px-6">
 				{failed && games.length === 0 ? (
 					<p className="py-16 text-center text-muted-foreground text-sm">
-						Could not load this studio's games. Try again later.
+						Couldn't load this studio's games. Try again later.
 					</p>
 				) : null}
 				{!failed && !loading && games.length === 0 ? (
@@ -133,7 +133,10 @@ export function GameStudioSheet({
 										<div className="relative aspect-2/3 w-full overflow-hidden rounded-2xl bg-background transition-transform duration-200 ease-out group-hover:-translate-y-1">
 											{game.coverUrl ? (
 												<Image
-													src={igdbPosterDisplayUrl(game.coverUrl)}
+													src={tmdbCorsSrc(igdbPosterDisplayUrl(game.coverUrl))}
+													crossOrigin={tmdbCrossOrigin(
+														igdbPosterDisplayUrl(game.coverUrl),
+													)}
 													alt=""
 													fill
 													sizes="(max-width: 640px) 33vw, 160px"

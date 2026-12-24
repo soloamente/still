@@ -1,6 +1,7 @@
-import type { PlanTierId } from "@still/plans";
+import { type PlanTierId, planFeatureRoadmapId, tierRank } from "@still/plans";
 
 import type { PublicPlanFeature, PublicPlanTier } from "./fetch-public-plans";
+import type { Roadmap, RoadmapStatus } from "./roadmap";
 
 /** Catalogue order — used to diff each card against the tier below. */
 export const PRICING_TIER_ORDER: readonly PlanTierId[] = [
@@ -10,8 +11,8 @@ export const PRICING_TIER_ORDER: readonly PlanTierId[] = [
 	"devoted",
 ] as const;
 
-/** Recommended paid tier — Mobbin-style "Popular" highlight on cards + compare table. */
-export const PRICING_POPULAR_TIER_ID: PlanTierId = "immersed";
+/** The plan we suggest. Not "popular": we have no numbers behind that. */
+export const PRICING_PICK_TIER_ID: PlanTierId = "immersed";
 
 export type PricingComparisonSection = {
 	id: PlanTierId;
@@ -33,7 +34,7 @@ export function previousPricingTierId(tierId: string): PlanTierId | null {
 /**
  * Features to list on a tier card — Still shows its foundation rows; paid tiers
  * pair with {@link pricingTierIncludesFeatureLabel} and only surface features
- * whose catalogue minimum tier is this column (Mobbin "All X features" + deltas).
+ * whose catalogue minimum tier is this column.
  */
 export function incrementalPricingFeatures(
 	tier: PublicPlanTier,
@@ -52,7 +53,7 @@ export function incrementalPricingFeatures(
 		.sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-/** Mobbin-style rollup row — "All Immersed features". */
+/** First row of a paid plan's list: "Everything in Attuned". */
 export function pricingTierIncludesFeatureLabel(
 	tier: PublicPlanTier,
 	allTiers: PublicPlanTier[],
@@ -63,7 +64,7 @@ export function pricingTierIncludesFeatureLabel(
 	const previousTier = allTiers.find((row) => row.id === previousId);
 	if (!previousTier) return null;
 
-	return `All ${previousTier.name} features`;
+	return `Everything in ${previousTier.name}`;
 }
 
 /** Whether a catalogue row is included on a given tier column. */
@@ -124,7 +125,76 @@ export function buildPricingComparisonSections(
 	}).filter((section) => section.features.length > 0);
 }
 
-/** Annual vs monthly savings when both prices exist (Mobbin "Save 33%" copy). */
+/** The same plans with only the features a person can use today. */
+export function plansAvailableNow(tiers: PublicPlanTier[]): PublicPlanTier[] {
+	return tiers.map((tier) => ({
+		...tier,
+		features: tier.features.filter(
+			(feature) => feature.buildStatus !== "planned",
+		),
+	}));
+}
+
+export type ComingFeature = {
+	id: string;
+	name: string;
+	description: string;
+	planId: PlanTierId;
+	status: RoadmapStatus;
+	/** Opens its own entry, or the whole roadmap when it has none. */
+	href: string;
+};
+
+/** What each plan will get later, with its place on the public roadmap. */
+export function comingFeatures(
+	tiers: PublicPlanTier[],
+	roadmap: Roadmap | null,
+): ComingFeature[] {
+	return buildPricingComparisonSections(tiers).flatMap((section) =>
+		section.features
+			.filter((feature) => feature.buildStatus === "planned")
+			.map((feature) => {
+				const id = planFeatureRoadmapId(featureIdentity(feature));
+				const entry = roadmap?.items.find(
+					(item) => item.id === id || item.mergedIds.includes(id),
+				);
+				return {
+					id,
+					name: feature.name,
+					description: feature.description,
+					planId: section.id,
+					status: entry?.status ?? "planned",
+					href: entry
+						? `/roadmap?item=${encodeURIComponent(entry.id)}`
+						: "/roadmap",
+				};
+			}),
+	);
+}
+
+export type PlanAction = "current" | "included" | "sign-up" | "subscribe";
+
+/** What the button on a plan does for the person looking at it. */
+export function planAction(input: {
+	planId: PlanTierId;
+	viewerPlanId: PlanTierId | null;
+	canManageBilling: boolean;
+}): PlanAction {
+	const { planId, viewerPlanId, canManageBilling } = input;
+	if (planId === viewerPlanId) return "current";
+	if (planId === "still") return viewerPlanId ? "included" : "sign-up";
+	// Someone on a gifted plan would pay for less than they already have.
+	if (
+		viewerPlanId &&
+		!canManageBilling &&
+		tierRank(planId) < tierRank(viewerPlanId)
+	) {
+		return "included";
+	}
+	return "subscribe";
+}
+
+/** Annual vs monthly savings when both prices exist. */
 export function pricingAnnualSavingsPercent(
 	tier: PublicPlanTier,
 ): number | null {

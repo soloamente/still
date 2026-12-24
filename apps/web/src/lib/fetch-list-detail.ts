@@ -23,6 +23,8 @@ export type ListDetailRecord = ListDetailItemsRecord & {
 	coverMovieId: number | null;
 	coverTvId?: number | null;
 	coverImageUrl: string | null;
+	/** Premium title art storage ref (owner sees it via the proxied image route). */
+	wordmarkImageUrl?: string | null;
 	isPublic: boolean;
 	isRanked: boolean;
 	isCollaborative?: boolean;

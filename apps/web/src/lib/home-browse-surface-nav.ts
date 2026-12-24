@@ -32,7 +32,11 @@ export function buildBrowseSurfaceNavigateHref(
 		input.persisted ?? readHomeLobbyPersisted() ?? emptyHomeLobbyPersisted();
 
 	if (!input.isHomeLobby) {
-		return buildHomeHrefFromPersisted(persisted, next);
+		// **Movies** covers films and series: reopen whichever grid was browsed last,
+		// so leaving a series page lands back on the series it came from.
+		const surface =
+			next === "movies" && persisted.lastBrowseSurface === "tv" ? "tv" : next;
+		return buildHomeHrefFromPersisted(persisted, surface);
 	}
 
 	if (next === "community") {

@@ -15,10 +15,10 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
 import { Drawer } from "vaul";
 
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
+import { CountryFlagIcon } from "@/components/ui/country-flag-icon";
 import { StillPopoverSelect } from "@/components/ui/still-popover-select";
 import { api } from "@/lib/api";
 import {
@@ -38,11 +38,16 @@ import {
 } from "@/lib/detail-vaul-drawer";
 import { setWatchRegionPromptActive } from "@/lib/first-run-prompt-keys";
 import { PROFILE_PREF_CATALOG_TMDB_WATCH_REGION } from "@/lib/profile-preferences";
+import { toast } from "@/lib/toast";
 
 const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
 
 const REGION_SELECT_OPTIONS = CATALOG_WATCH_REGION_OPTIONS.map(
-	({ value, label }) => ({ value, label }),
+	({ value, label }) => ({
+		value,
+		label,
+		icon: <CountryFlagIcon countryCode={value} size={20} className="size-5" />,
+	}),
 );
 
 /**
@@ -149,7 +154,7 @@ export function CatalogWatchRegionPrompt({
 			onClose?.(true);
 		} catch (err) {
 			console.error(err);
-			toast.error("Could not save — try Account settings.");
+			toast.error("Couldn't save your region. Try again.");
 		} finally {
 			setPending(null);
 		}
@@ -214,7 +219,7 @@ export function CatalogWatchRegionPrompt({
 						disabled={pending !== null}
 						value={country}
 						onChange={(event) => setCountry(event.target.value)}
-						className="h-11 w-full rounded-2xl bg-background px-4 text-base text-foreground outline-none"
+						className="h-11 w-full rounded-2xl bg-background px-4 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
 					>
 						{REGION_SELECT_OPTIONS.map((option) => (
 							<option key={option.value} value={option.value}>

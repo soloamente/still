@@ -1,706 +1,457 @@
 "use client";
 
-import { Button } from "@still/ui/components/button";
 import { cn } from "@still/ui/lib/utils";
-import { ArrowUpRight, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowUpRight, ChevronLeft } from "lucide-react";
+import { MetalFx, resumeShared } from "metal-fx";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useId,
 	useRef,
 	useState,
-	useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-
-import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
-import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
-import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
-import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
-import {
-	getAppMobileVaulServerSnapshot,
-	getAppMobileVaulSnapshot,
-	subscribeAppMobileVaul,
-} from "@/lib/app-mobile-vaul";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
-import {
-	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-	DETAIL_MOTION_PRESSABLE_CLASS,
-} from "@/lib/detail-action-motion";
-import { whatsNewReleasePillLabel } from "@/lib/product-changelog";
-import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
+import { DETAIL_MOTION_PRESSABLE_CLASS } from "@/lib/detail-action-motion";
+import { getProductChangelogRelease } from "@/lib/product-changelog";
+import { profilePatronAvatarImageUrl } from "@/lib/profile-avatar";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
+import { useLockDrawerScroll } from "@/lib/use-lock-drawer-scroll";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
+import { useWebGlEffectsAvailable } from "@/lib/use-web-gl-effects-available";
 import type {
+	WhatsNewContributor,
+	WhatsNewOverview,
 	WhatsNewRelease,
 	WhatsNewSlide,
 	WhatsNewSlideMedia,
 } from "@/lib/whats-new-releases";
+import {
+	introSettleMs,
+	isTypingTarget,
+	StackCard,
+	stackPeekPx,
+} from "./card-stack";
+import { WHATS_NEW_STACK_TUNING } from "./whats-new-stack-tuning";
+import { WhatsNewVisual } from "./whats-new-visuals";
 
-const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
+/**
+ * Smooth black scrim — reuses the app modal layer (z-index, portal contract) but
+ * drops its blur: this dialog wants a plain fade, not the sheet progressive blur.
+ */
+/**
+ * Fixed card height on desktop so a release's copy length never resizes the
+ * dialog: 405px content + the card's 8px padding = the 421px front card.
+ */
+const WHATS_NEW_CARD_CONTENT_CLASS =
+	"flex min-h-0 flex-1 flex-col gap-2 md:min-h-[405px] md:flex-row";
 
-const footerNavButtonClass = cn(
-	"h-auto min-h-9 shrink-0 rounded-full px-3.5 py-1.5 font-medium text-xs sm:text-sm",
+const OVERLAY_CLASS = cn(
+	APP_MODAL_OVERLAY_CLASS,
+	"place-items-center px-3 py-6 backdrop-blur-none sm:px-6",
+);
+
+const pillButtonClass = cn(
+	"inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 font-medium text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-foreground/60 sm:gap-2 sm:px-5",
 	DETAIL_MOTION_PRESSABLE_CLASS,
 );
-
-/** Changelog CTA — canvas pill on card; last step only. */
-const fullReleasePillClass = cn(
-	footerNavButtonClass,
-	"inline-flex w-fit gap-1.5 bg-background text-muted-foreground",
-	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+const secondaryButtonClass = cn(
+	pillButtonClass,
+	"bg-background text-foreground [@media(hover:hover)]:hover:bg-background/70",
+);
+const primaryButtonClass = cn(
+	pillButtonClass,
+	"bg-foreground text-background [@media(hover:hover)]:hover:bg-foreground/90",
 );
 
-/** Mobile tab bar routes — Vaul drawer below Tailwind `md`. */
-function useMobileWhatsNewVaul() {
-	return useSyncExternalStore(
-		subscribeAppMobileVaul,
-		getAppMobileVaulSnapshot,
-		getAppMobileVaulServerSnapshot,
-	);
+/** `Update v0.3.4` — falls back to the release date when the changelog has no version. */
+function updatePillLabel(releaseId: string): string | null {
+	const entry = getProductChangelogRelease(releaseId);
+	const version = entry?.versionLabel?.trim();
+	if (!version) return entry?.dateLabel ?? null;
+	return `Update ${version.startsWith("v") ? version : `v${version}`}`;
 }
 
-/** Release date/version kicker — same track as home filter chips. */
-function WhatsNewReleasePill({ label }: { label: string }) {
+function MutedPill({ children }: { children: ReactNode }) {
 	return (
-		<span className="mb-3 inline-flex min-h-7 w-fit items-center rounded-full bg-background px-3.5 py-1 font-medium text-[11px] text-muted-foreground tabular-nums tracking-wide">
-			{label}
+		<span className="inline-flex h-7 shrink-0 items-center rounded-full bg-background px-3 font-medium text-muted-foreground text-xs tabular-nums">
+			{children}
 		</span>
 	);
 }
 
-/** Autoplaying teaser — muted + playsInline for iOS autoplay policy. */
-function WhatsNewVideoPanel({
-	src,
-	ariaLabel,
-	variant = "desktop",
+const VERSION_PILL_CLASS =
+	"inline-flex h-7 shrink-0 items-center rounded-full px-3 font-medium text-black text-xs tabular-nums";
+
+/**
+ * Release version pill — white plate with an animated silver metal-fx edge
+ * when WebGL can run (needs the lost-context fix in `patches/metal-fx@1.0.4.patch`).
+ */
+function VersionPill({ children }: { children: ReactNode }) {
+	const webGlAvailable = useWebGlEffectsAvailable();
+	const reducedMotion = usePrefersReducedMotion();
+	const animated = webGlAvailable && !reducedMotion;
+
+	// Same as the account-menu Upgrade button: kick the shared RAF so the
+	// shader keeps moving inside the portaled dialog instead of freezing.
+	useEffect(() => {
+		if (!animated) return;
+		resumeShared();
+		let frame2 = 0;
+		const frame1 = window.requestAnimationFrame(() => {
+			resumeShared();
+			frame2 = window.requestAnimationFrame(() => resumeShared());
+		});
+		return () => {
+			window.cancelAnimationFrame(frame1);
+			window.cancelAnimationFrame(frame2);
+		};
+	}, [animated]);
+
+	if (!animated) {
+		return (
+			<span className={cn(VERSION_PILL_CLASS, "bg-white")}>{children}</span>
+		);
+	}
+	return (
+		<MetalFx
+			preset="silver"
+			variant="button"
+			theme="light"
+			paused={false}
+			// Paint the shader across the whole 28px pill (not a 1px ring) so the
+			// light plate shows a soft moving chrome edge instead of a hard border.
+			ringCssPx={14}
+			className="account-menu-metal-fx visible! inline-flex shrink-0 rounded-full"
+		>
+			<span className={VERSION_PILL_CLASS}>{children}</span>
+		</MetalFx>
+	);
+}
+
+function ContributorChip({
+	contributor,
+	onNavigate,
 }: {
-	src: string;
-	ariaLabel: string;
-	variant?: "desktop" | "mobile";
+	contributor: WhatsNewContributor;
+	onNavigate: () => void;
+}) {
+	const [portraitFailed, setPortraitFailed] = useState(false);
+	return (
+		<Link
+			href={`/profile/${encodeURIComponent(contributor.handle)}`}
+			onClick={onNavigate}
+			className="inline-flex h-7 items-center gap-1.5 rounded-full bg-background py-1 pr-2.5 pl-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 [@media(hover:hover)]:hover:bg-background/70"
+		>
+			<span className="relative grid size-5 shrink-0 place-items-center overflow-hidden rounded-full bg-muted font-semibold text-[9px] text-foreground uppercase">
+				{portraitFailed ? (
+					contributor.name.slice(0, 1)
+				) : (
+					// biome-ignore lint/performance/noImgElement: proxied avatar, 20px chip
+					<img
+						src={tmdbCorsSrc(profilePatronAvatarImageUrl(contributor.handle))}
+						crossOrigin={tmdbCrossOrigin(
+							profilePatronAvatarImageUrl(contributor.handle),
+						)}
+						alt=""
+						className="size-full object-cover"
+						onError={() => setPortraitFailed(true)}
+						// The error can fire before hydration attaches onError — catch it on mount.
+						ref={(img) => {
+							if (img?.complete && img.naturalWidth === 0)
+								setPortraitFailed(true);
+						}}
+					/>
+				)}
+			</span>
+			<span className="font-medium text-foreground">{contributor.name}</span>
+			<span className="text-muted-foreground">{contributor.role}</span>
+		</Link>
+	);
+}
+
+/** Front card — release summary, contributors, topic pills. */
+function OverviewCardBody({
+	overview,
+	pillLabel,
+	slideCount,
+	titleId,
+	descriptionId,
+	onClose,
+	onExplore,
+}: {
+	overview: WhatsNewOverview;
+	pillLabel: string | null;
+	slideCount: number;
+	titleId: string;
+	descriptionId: string;
+	onClose: () => void;
+	onExplore: () => void;
+}) {
+	const contributors = overview.contributors ?? [];
+	return (
+		<>
+			<div className="flex min-w-0 flex-col p-4 sm:p-5 md:flex-1">
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+					{pillLabel ? <VersionPill>{pillLabel}</VersionPill> : null}
+					<h2
+						id={titleId}
+						className="text-balance font-semibold text-foreground text-lg tracking-tight"
+					>
+						{overview.title}
+					</h2>
+				</div>
+				<p
+					id={descriptionId}
+					className="mt-5 max-w-sm text-pretty text-foreground/90 text-sm leading-snug"
+				>
+					{overview.body}
+				</p>
+				{contributors.length > 0 ? (
+					<div className="mt-8 md:mt-auto md:pt-10">
+						<p className="text-foreground text-sm">Contributors</p>
+						<div className="mt-3 flex flex-wrap gap-1.5">
+							{contributors.map((contributor) => (
+								<ContributorChip
+									key={contributor.handle}
+									contributor={contributor}
+									onNavigate={onClose}
+								/>
+							))}
+						</div>
+					</div>
+				) : null}
+				<div
+					className={cn(
+						"mt-6 grid gap-2",
+						slideCount > 0 ? "grid-cols-2" : "grid-cols-1",
+						contributors.length === 0 && "md:mt-auto",
+					)}
+				>
+					<button
+						type="button"
+						className={secondaryButtonClass}
+						onClick={onClose}
+					>
+						Close
+					</button>
+					{slideCount > 0 ? (
+						<button
+							type="button"
+							data-card-stack-primary
+							className={primaryButtonClass}
+							onClick={onExplore}
+						>
+							Explore
+							<span className="text-background/50">
+								{slideCount} {slideCount === 1 ? "slide" : "slides"}
+							</span>
+						</button>
+					) : null}
+				</div>
+			</div>
+			<ul className="flex min-h-24 flex-1 flex-wrap content-start gap-2 rounded-[1.5rem] bg-foreground/[0.04] p-3 sm:p-4 md:w-[48%] md:flex-none md:flex-col md:flex-nowrap md:items-end md:gap-2.5">
+				{overview.topics.map((topic) => (
+					<li
+						key={topic}
+						className="rounded-full bg-foreground/25 px-4 py-1.5 text-base text-foreground md:text-xl"
+					>
+						{topic}
+					</li>
+				))}
+			</ul>
+		</>
+	);
+}
+
+function SlideMedia({
+	media,
+	playing,
+}: {
+	media: WhatsNewSlideMedia;
+	playing: boolean;
 }) {
 	const videoRef = useRef<HTMLVideoElement>(null);
 
 	useEffect(() => {
 		const video = videoRef.current;
 		if (!video) return;
-		void video.play().catch(() => {
-			// Ignore play rejection when the browser blocks autoplay.
-		});
-	}, [src]);
+		if (playing) {
+			void video.play().catch(() => {
+				// Autoplay blocked — the first frame stays.
+			});
+		} else {
+			video.pause();
+		}
+	}, [playing]);
 
-	return (
-		<div
-			className={cn(
-				"relative overflow-hidden rounded-2xl bg-background",
-				variant === "mobile"
-					? "mx-auto flex w-fit max-w-full justify-center"
-					: "flex h-full min-h-[220px] w-full flex-col md:min-h-0",
-			)}
-		>
-			<video
-				ref={videoRef}
-				className={cn(
-					variant === "mobile"
-						? "block h-auto max-h-[min(54svh,520px)] w-auto max-w-full object-contain"
-						: "size-full object-cover",
-				)}
-				src={src}
-				autoPlay
-				muted
-				playsInline
-				loop
-				preload="auto"
-				aria-label={ariaLabel}
-			/>
-		</div>
-	);
-}
-
-function mediaStableKey(media: WhatsNewSlideMedia | undefined): string {
-	if (!media) return "none";
-	return media.kind === "video" ? `video:${media.src}` : `image:${media.src}`;
-}
-
-function WhatsNewMediaPanel({
-	media,
-	variant,
-}: {
-	media: WhatsNewSlideMedia;
-	variant: "desktop" | "mobile";
-}) {
-	if (media.kind === "video") {
+	if (media.kind === "visual") {
 		return (
-			<WhatsNewVideoPanel
-				src={media.src}
+			<WhatsNewVisual
+				visual={media.visual}
 				ariaLabel={media.ariaLabel}
-				variant={variant}
+				playing={playing}
 			/>
 		);
 	}
-
-	return (
-		<div
-			className={cn(
-				"relative overflow-hidden rounded-2xl bg-background",
-				variant === "mobile"
-					? "mx-auto aspect-16/10 w-full max-w-md"
-					: "relative flex h-full min-h-[220px] w-full flex-col md:min-h-0",
-			)}
-		>
-			<Image
+	if (media.kind === "video") {
+		return (
+			<video
+				ref={videoRef}
+				className="absolute inset-0 size-full object-cover"
 				src={media.src}
-				alt={media.alt}
-				fill
-				className="object-cover"
-				sizes={
-					variant === "mobile"
-						? "(max-width: 768px) 100vw, 480px"
-						: "(max-width: 768px) 100vw, 520px"
-				}
-				unoptimized
+				muted
+				playsInline
+				loop
+				preload="metadata"
+				aria-label={media.ariaLabel}
 			/>
-		</div>
+		);
+	}
+	return (
+		<Image
+			src={tmdbCorsSrc(media.src)}
+			crossOrigin={tmdbCrossOrigin(media.src)}
+			alt={media.alt}
+			fill
+			className="object-cover"
+			sizes="(max-width: 768px) 100vw, 380px"
+			unoptimized
+		/>
 	);
 }
 
-function WhatsNewCopyBlock({
+/** Feature card behind the overview — copy left, media right. */
+function SlideCardBody({
 	slide,
-	releasePillLabel,
-	showReleasePill,
-	showFullReleaseCta,
+	index,
+	count,
+	isFront,
 	fullReleaseHref,
-	onCta,
-	titleId,
-	descriptionId,
-	layout,
+	onBack,
+	onNext,
+	onClose,
 }: {
 	slide: WhatsNewSlide;
-	releasePillLabel: string;
-	showReleasePill: boolean;
-	/** Changelog pill — only on the final step. */
-	showFullReleaseCta: boolean;
+	index: number;
+	count: number;
+	isFront: boolean;
 	fullReleaseHref: string;
-	onCta: () => void;
-	titleId: string;
-	descriptionId: string;
-	layout: "desktop" | "mobile";
+	onBack: () => void;
+	onNext: () => void;
+	onClose: () => void;
 }) {
-	const isMobile = layout === "mobile";
-	const bodyClass = cn(
-		"text-pretty text-muted-foreground leading-relaxed",
-		isMobile ? "text-base" : "text-sm sm:text-base",
-	);
+	const isLast = index === count - 1;
 	const paragraphs =
 		slide.bodyParagraphs && slide.bodyParagraphs.length > 0
 			? slide.bodyParagraphs
 			: [slide.description];
-	const thanks = slide.thanks;
 
 	return (
-		<div className="flex min-h-0 flex-col">
-			{showReleasePill ? (
-				<WhatsNewReleasePill label={releasePillLabel} />
-			) : null}
-			<h2
-				id={titleId}
-				className={cn(
-					"text-balance font-semibold text-foreground tracking-tight",
-					isMobile ? "text-2xl" : "text-xl sm:text-2xl",
-				)}
-			>
-				{slide.title}
-			</h2>
-			<div id={descriptionId} className={cn("mt-3 space-y-3", bodyClass)}>
-				{paragraphs.map((paragraph) => (
-					<p key={paragraph.slice(0, 48)}>{paragraph}</p>
-				))}
-				{thanks ? (
-					<p>
-						Thanks to{" "}
-						<Link
-							href={`/profile/${encodeURIComponent(thanks.handle)}`}
-							className="font-medium text-foreground underline-offset-2 hover:underline"
-							onClick={onCta}
+		<>
+			<div className="flex min-w-0 flex-col p-4 sm:p-5 md:flex-1">
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+					<MutedPill>
+						{index + 1} of {count}
+					</MutedPill>
+					<h3 className="text-balance font-semibold text-foreground text-lg tracking-tight">
+						{slide.title}
+					</h3>
+				</div>
+				<div className="mt-5 max-w-sm space-y-3 text-pretty text-foreground/90 text-sm leading-snug">
+					{paragraphs.map((paragraph) => (
+						<p key={paragraph.slice(0, 48)}>{paragraph}</p>
+					))}
+					{slide.thanks ? (
+						<p className="text-muted-foreground">
+							Thanks to{" "}
+							<Link
+								href={`/profile/${encodeURIComponent(slide.thanks.handle)}`}
+								className="font-medium text-foreground underline-offset-2 hover:underline"
+								onClick={onClose}
+							>
+								@{slide.thanks.handle}
+							</Link>{" "}
+							{slide.thanks.for}
+						</p>
+					) : null}
+				</div>
+				{slide.detailCard ? (
+					<div className="mt-4 max-w-sm rounded-2xl bg-background px-4 py-3 text-sm">
+						<p className="font-medium text-foreground">
+							{slide.detailCard.title}
+						</p>
+						<p className="mt-1 text-pretty text-muted-foreground leading-snug">
+							{slide.detailCard.body}
+						</p>
+					</div>
+				) : null}
+				{isLast ? (
+					// Last card: always offer the full release notes as the primary action.
+					<div className="mt-6 grid grid-cols-[auto_1fr_1.4fr] gap-2 md:mt-auto md:pt-6">
+						<button
+							type="button"
+							aria-label="Back"
+							className={cn(secondaryButtonClass, "w-11 px-0 sm:px-0")}
+							onClick={onBack}
 						>
-							@{thanks.handle}
-						</Link>{" "}
-						{thanks.for}
-					</p>
+							<ChevronLeft className="size-4" aria-hidden />
+						</button>
+						<button
+							type="button"
+							className={secondaryButtonClass}
+							onClick={onClose}
+						>
+							Done
+						</button>
+						<Link
+							href={fullReleaseHref}
+							data-card-stack-primary
+							className={primaryButtonClass}
+							onClick={onClose}
+						>
+							Full changelog
+							<ArrowUpRight className="size-4 opacity-60" aria-hidden />
+						</Link>
+					</div>
+				) : (
+					<div className="mt-6 grid grid-cols-2 gap-2 md:mt-auto md:pt-6">
+						<button
+							type="button"
+							className={secondaryButtonClass}
+							onClick={onBack}
+						>
+							Back
+						</button>
+						<button
+							type="button"
+							data-card-stack-primary
+							className={primaryButtonClass}
+							onClick={onNext}
+						>
+							Next
+						</button>
+					</div>
+				)}
+			</div>
+			{/* clip-path keeps the rounded corners on the video while the card is
+				transformed in 3D — overflow + border-radius alone drops them mid-animation. */}
+			<div className="relative min-h-48 flex-1 overflow-hidden rounded-[1.5rem] bg-background [clip-path:inset(0_round_1.5rem)] md:min-h-[320px] md:w-[48%] md:flex-none">
+				{slide.media ? (
+					<SlideMedia media={slide.media} playing={isFront} />
 				) : null}
 			</div>
-			{slide.detailCard ? (
-				<div className="mt-5 rounded-2xl bg-background px-4 py-3">
-					<p
-						className={cn(
-							"font-medium text-foreground",
-							isMobile ? "text-base" : "text-sm",
-						)}
-					>
-						{slide.detailCard.title}
-					</p>
-					<p
-						className={cn(
-							"mt-1 text-balance text-muted-foreground leading-relaxed",
-							isMobile ? "text-base" : "text-sm",
-						)}
-					>
-						{slide.detailCard.body}
-					</p>
-				</div>
-			) : null}
-			{showFullReleaseCta ? (
-				<div className="mt-5">
-					<DetailMotionButtonWrap>
-						<Button
-							render={<Link href={fullReleaseHref} />}
-							nativeButton={false}
-							variant="ghost"
-							size="pill"
-							className={fullReleasePillClass}
-							onClick={onCta}
-						>
-							See full release
-							<ArrowUpRight
-								className="size-3.5 shrink-0 opacity-80"
-								aria-hidden
-							/>
-						</Button>
-					</DetailMotionButtonWrap>
-				</div>
-			) : null}
-		</div>
-	);
-}
-
-function WhatsNewStepDots({
-	slides,
-	slideIndex,
-	onSelect,
-}: {
-	slides: WhatsNewSlide[];
-	slideIndex: number;
-	onSelect: (index: number) => void;
-}) {
-	if (slides.length <= 1) return null;
-
-	return (
-		<div
-			className="flex justify-center gap-1.5"
-			role="tablist"
-			aria-label="What's new slides"
-		>
-			{slides.map((s, index) => (
-				<button
-					key={s.title}
-					type="button"
-					role="tab"
-					aria-selected={index === slideIndex}
-					aria-label={`Slide ${index + 1} of ${slides.length}: ${s.title}`}
-					className={cn(
-						"min-h-10 min-w-10 rounded-full px-2 py-2 transition-colors duration-200 ease-out motion-reduce:transition-none",
-						index === slideIndex
-							? "text-foreground"
-							: "text-muted-foreground/60 [@media(hover:hover)]:hover:text-muted-foreground",
-					)}
-					onClick={() => onSelect(index)}
-				>
-					<span
-						className={cn(
-							"mx-auto block size-1.5 rounded-full transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none",
-							index === slideIndex
-								? "scale-125 bg-foreground"
-								: "bg-muted-foreground/50",
-						)}
-						aria-hidden
-					/>
-				</button>
-			))}
-		</div>
-	);
-}
-
-function WhatsNewFooterNav({
-	slideIndex,
-	isLastSlide,
-	onBack,
-	onNext,
-	onDismiss,
-	layout,
-}: {
-	slideIndex: number;
-	isLastSlide: boolean;
-	onBack: () => void;
-	onNext: () => void;
-	onDismiss: () => void;
-	layout: "desktop" | "mobile";
-}) {
-	const isMobile = layout === "mobile";
-	const mobileBtn = isMobile ? "min-h-12 px-5 py-4 text-base" : undefined;
-
-	return (
-		<div className="flex shrink-0 items-center justify-between gap-2">
-			{slideIndex > 0 ? (
-				<DetailMotionButtonWrap>
-					<Button
-						type="button"
-						variant="ghost"
-						size="pill"
-						className={cn(
-							footerNavButtonClass,
-							"gap-1 bg-background text-muted-foreground",
-							DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-							mobileBtn,
-						)}
-						onClick={onBack}
-					>
-						<ChevronLeft className="size-3.5" aria-hidden />
-						Back
-					</Button>
-				</DetailMotionButtonWrap>
-			) : (
-				<span aria-hidden className="size-0" />
-			)}
-
-			<DetailMotionButtonWrap>
-				{isLastSlide ? (
-					<Button
-						type="button"
-						variant="default"
-						size="pill"
-						className={cn(
-							footerNavButtonClass,
-							"bg-foreground font-semibold text-background",
-							mobileBtn,
-						)}
-						onClick={onDismiss}
-					>
-						Got it
-					</Button>
-				) : (
-					<Button
-						type="button"
-						variant="default"
-						size="pill"
-						className={cn(
-							footerNavButtonClass,
-							"gap-1 bg-foreground font-semibold text-background",
-							mobileBtn,
-						)}
-						onClick={onNext}
-					>
-						Next
-						<ChevronRight className="size-3.5" aria-hidden />
-					</Button>
-				)}
-			</DetailMotionButtonWrap>
-		</div>
-	);
-}
-
-function WhatsNewDrawer({
-	open,
-	release,
-	slide,
-	slideIndex,
-	isLastSlide,
-	releasePillLabel,
-	titleId,
-	descriptionId,
-	onDismiss,
-	onBack,
-	onNext,
-	onSelectSlide,
-}: {
-	open: boolean;
-	release: WhatsNewRelease;
-	slide: WhatsNewSlide;
-	slideIndex: number;
-	isLastSlide: boolean;
-	releasePillLabel: string;
-	titleId: string;
-	descriptionId: string;
-	onDismiss: () => void;
-	onBack: () => void;
-	onNext: () => void;
-	onSelectSlide: (index: number) => void;
-}) {
-	const reduceMotion = useReducedMotion();
-	const scrollRef = useRef<HTMLDivElement>(null);
-	const { showHeaderFade, showFooterFade } = useSheetScrollFades(
-		scrollRef,
-		open,
-	);
-	const slideTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.18, ease: PANEL_EASE };
-	const mediaKey = mediaStableKey(slide.media);
-
-	return (
-		<DetailVaulSheet
-			open={open}
-			onOpenChange={(next) => {
-				if (!next) onDismiss();
-			}}
-			appStack
-			// Stable label — per-slide titles live in the body so Vaul doesn't churn.
-			title="What's new"
-			description={slide.description}
-		>
-			<div className="flex min-h-0 w-full flex-1 flex-col">
-				<div className="relative isolate flex min-h-0 flex-1 flex-col">
-					<DetailDrawerScrollBody scrollRef={scrollRef}>
-						<div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-2 pb-6">
-							{/* Media stays mounted across steps that share the same src. */}
-							{slide.media ? (
-								<div className="flex flex-col">
-									<AnimatePresence mode="popLayout" initial={false}>
-										<motion.div
-											key={mediaKey}
-											initial={reduceMotion ? false : { opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={reduceMotion ? undefined : { opacity: 0 }}
-											transition={slideTransition}
-										>
-											<WhatsNewMediaPanel
-												media={slide.media}
-												variant="mobile"
-											/>
-										</motion.div>
-									</AnimatePresence>
-								</div>
-							) : null}
-							<AnimatePresence mode="popLayout" initial={false}>
-								<motion.div
-									key={slideIndex}
-									initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-									animate={{ opacity: 1, y: 0 }}
-									exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
-									transition={slideTransition}
-								>
-									<WhatsNewCopyBlock
-										slide={slide}
-										releasePillLabel={releasePillLabel}
-										showReleasePill={slideIndex === 0}
-										showFullReleaseCta={isLastSlide}
-										fullReleaseHref={release.fullReleaseHref}
-										onCta={onDismiss}
-										titleId={titleId}
-										descriptionId={descriptionId}
-										layout="mobile"
-									/>
-								</motion.div>
-							</AnimatePresence>
-							<WhatsNewStepDots
-								slides={release.slides}
-								slideIndex={slideIndex}
-								onSelect={onSelectSlide}
-							/>
-						</div>
-					</DetailDrawerScrollBody>
-					<SheetScrollScrims
-						showHeaderFade={showHeaderFade}
-						showFooterFade={showFooterFade}
-						footerTone="filmography"
-					/>
-				</div>
-				<div className="relative z-10 shrink-0 bg-card px-4 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-					<WhatsNewFooterNav
-						slideIndex={slideIndex}
-						isLastSlide={isLastSlide}
-						onBack={onBack}
-						onNext={onNext}
-						onDismiss={onDismiss}
-						layout="mobile"
-					/>
-				</div>
-			</div>
-		</DetailVaulSheet>
-	);
-}
-
-function WhatsNewModal({
-	open,
-	release,
-	slide,
-	slideIndex,
-	isLastSlide,
-	releasePillLabel,
-	titleId,
-	descriptionId,
-	onDismiss,
-	onBack,
-	onNext,
-	onSelectSlide,
-}: {
-	open: boolean;
-	release: WhatsNewRelease;
-	slide: WhatsNewSlide;
-	slideIndex: number;
-	isLastSlide: boolean;
-	releasePillLabel: string;
-	titleId: string;
-	descriptionId: string;
-	onDismiss: () => void;
-	onBack: () => void;
-	onNext: () => void;
-	onSelectSlide: (index: number) => void;
-}) {
-	const reduceMotion = useReducedMotion();
-	const [mounted, setMounted] = useState(false);
-
-	useEffect(() => {
-		setMounted(true);
-	}, []);
-
-	useEffect(() => {
-		if (!open) return;
-		const prev = document.body.style.overflow;
-		document.body.style.overflow = "hidden";
-		return () => {
-			document.body.style.overflow = prev;
-		};
-	}, [open]);
-
-	const backdropTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.18, ease: "easeOut" as const };
-	const panelTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.25, ease: PANEL_EASE };
-	const slideTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.18, ease: PANEL_EASE };
-	const mediaKey = mediaStableKey(slide.media);
-
-	if (!mounted) return null;
-
-	return createPortal(
-		<AnimatePresence initial={false}>
-			{open ? (
-				<motion.div
-					key="whats-new-backdrop"
-					initial={{ opacity: 0 }}
-					animate={{ opacity: 1 }}
-					exit={{ opacity: 0 }}
-					transition={backdropTransition}
-					className={cn(
-						APP_MODAL_OVERLAY_CLASS,
-						"place-items-center px-4 py-6",
-					)}
-					onClick={onDismiss}
-				>
-					<motion.div
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby={titleId}
-						aria-describedby={descriptionId}
-						initial={{ opacity: 0, scale: 0.96, y: 10 }}
-						animate={{ opacity: 1, scale: 1, y: 0 }}
-						exit={{ opacity: 0, scale: 0.96, y: 8 }}
-						transition={panelTransition}
-						onClick={(e) => e.stopPropagation()}
-						className={cn(
-							"relative flex max-h-[min(92svh,640px)] w-full max-w-4xl flex-col overflow-hidden rounded-[2rem] bg-card text-foreground md:max-h-[min(92svh,680px)]",
-							"is-open",
-						)}
-					>
-						<div className="absolute top-3 right-3 z-20 sm:top-4 sm:right-4">
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-pill"
-								onClick={onDismiss}
-								aria-label="Close what's new"
-								className="min-h-10 min-w-10 text-muted-foreground"
-							>
-								<X className="size-4" aria-hidden />
-							</Button>
-						</div>
-
-						<div className="flex min-h-0 flex-1 flex-col md:flex-row md:items-stretch">
-							<div className="flex min-h-0 flex-1 flex-col justify-between px-6 py-10 sm:px-8 md:max-w-[48%] md:py-8">
-								{/* Copy-only swap — keep the shell mounted so Next/Back never replay open. */}
-								<div className="relative min-h-0 flex-1">
-									<AnimatePresence mode="popLayout" initial={false}>
-										<motion.div
-											key={slideIndex}
-											initial={reduceMotion ? false : { opacity: 0, x: 8 }}
-											animate={{ opacity: 1, x: 0 }}
-											exit={reduceMotion ? undefined : { opacity: 0, x: -6 }}
-											transition={slideTransition}
-											className="flex min-h-0 flex-col"
-										>
-											<WhatsNewCopyBlock
-												slide={slide}
-												releasePillLabel={releasePillLabel}
-												showReleasePill={slideIndex === 0}
-												showFullReleaseCta={isLastSlide}
-												fullReleaseHref={release.fullReleaseHref}
-												onCta={onDismiss}
-												titleId={titleId}
-												descriptionId={descriptionId}
-												layout="desktop"
-											/>
-										</motion.div>
-									</AnimatePresence>
-								</div>
-
-								<div className="mt-6 flex flex-col gap-4 md:mt-0">
-									<WhatsNewStepDots
-										slides={release.slides}
-										slideIndex={slideIndex}
-										onSelect={onSelectSlide}
-									/>
-									<WhatsNewFooterNav
-										slideIndex={slideIndex}
-										isLastSlide={isLastSlide}
-										onBack={onBack}
-										onNext={onNext}
-										onDismiss={onDismiss}
-										layout="desktop"
-									/>
-								</div>
-							</div>
-
-							<div className="flex min-h-0 shrink-0 flex-col px-4 pb-6 md:max-w-[52%] md:flex-1 md:px-4 md:py-4 md:pb-4 md:pl-0">
-								{/* Key by media src — identical clips across steps stay mounted (no reload flash). */}
-								{slide.media ? (
-									<AnimatePresence mode="popLayout" initial={false}>
-										<motion.div
-											key={mediaKey}
-											initial={reduceMotion ? false : { opacity: 0 }}
-											animate={{ opacity: 1 }}
-											exit={reduceMotion ? undefined : { opacity: 0 }}
-											transition={slideTransition}
-											className="flex min-h-0 flex-1 flex-col"
-										>
-											<WhatsNewMediaPanel
-												media={slide.media}
-												variant="desktop"
-											/>
-										</motion.div>
-									</AnimatePresence>
-								) : (
-									<div
-										className="min-h-[220px] flex-1 rounded-2xl bg-background md:min-h-0"
-										aria-hidden
-									/>
-								)}
-							</div>
-						</div>
-					</motion.div>
-				</motion.div>
-			) : null}
-		</AnimatePresence>,
-		document.body,
+		</>
 	);
 }
 
 /**
- * One-time per release carousel — support-campaign split on desktop (copy left,
- * media right), Vaul drawer on mobile. Steps swap title/body/media together.
+ * One-time per release stacked dialog — overview card in front, each feature
+ * slide stacked behind it. Explore / Next bring the next card forward.
  */
 export function WhatsNewDialog({
 	open,
@@ -711,64 +462,181 @@ export function WhatsNewDialog({
 	release: WhatsNewRelease;
 	onDismiss: () => void;
 }) {
-	const isMobileVaul = useMobileWhatsNewVaul();
+	const reduceMotion = useReducedMotion() ?? false;
 	const titleId = useId();
 	const descriptionId = useId();
-	const [slideIndex, setSlideIndex] = useState(0);
+	const [mounted, setMounted] = useState(false);
+	const [active, setActive] = useState(0);
+	const [intro, setIntro] = useState(true);
+	const stackRef = useRef<HTMLDivElement>(null);
+	const tuning = WHATS_NEW_STACK_TUNING;
 
 	const slideCount = release.slides.length;
-	const slide = release.slides[slideIndex];
-	const isLastSlide = slideIndex >= slideCount - 1;
-	const releasePillLabel = whatsNewReleasePillLabel(release.id);
-
-	const handleDismiss = useCallback(() => {
-		onDismiss();
-		setSlideIndex(0);
-	}, [onDismiss]);
-
-	const goBack = useCallback(() => {
-		setSlideIndex((i) => Math.max(i - 1, 0));
-	}, []);
-
-	const goNext = useCallback(() => {
-		setSlideIndex((i) => Math.min(i + 1, slideCount - 1));
-	}, [slideCount]);
+	// Overview card plus one card per slide.
+	const cardCount = slideCount + 1;
+	// Room above the front card for every card stacked behind it.
+	const stackTopPx = Math.ceil(stackPeekPx(cardCount - 1, tuning)) + 4;
+	// Index 0 is the overview card; slides follow.
+	const lastIndex = slideCount;
+	const pillLabel = updatePillLabel(release.id);
 
 	useEffect(() => {
-		if (!open) setSlideIndex(0);
-	}, [open]);
+		setMounted(true);
+	}, []);
+
+	// Pause Lenis and lock the page — `body` overflow alone does not stop smooth scroll.
+	useLockDrawerScroll(open);
+
+	useEffect(() => {
+		if (!open) return;
+		setActive(0);
+		setIntro(true);
+		const id = window.setTimeout(
+			() => setIntro(false),
+			introSettleMs(cardCount, tuning),
+		);
+		return () => {
+			window.clearTimeout(id);
+			// Re-arm the intro stagger before the next open mounts the cards.
+			setIntro(true);
+		};
+	}, [open, cardCount]);
+
+	const goNext = useCallback(() => {
+		setActive((i) => Math.min(i + 1, lastIndex));
+	}, [lastIndex]);
+	const goBack = useCallback(() => {
+		setActive((i) => Math.max(i - 1, 0));
+	}, []);
 
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") handleDismiss();
-			if (e.key === "ArrowRight" && !isLastSlide) goNext();
-			if (e.key === "ArrowLeft" && slideIndex > 0) goBack();
+			if (isTypingTarget(e.target)) return;
+			if (e.key === "Escape") onDismiss();
+			else if (e.key === "ArrowRight") goNext();
+			else if (e.key === "ArrowLeft") goBack();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [open, handleDismiss, isLastSlide, slideIndex, goBack, goNext]);
+	}, [open, onDismiss, goNext, goBack]);
 
-	if (!slide) return null;
+	// Keep keyboard focus on the front card's primary action.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `active` re-runs this so focus follows the new front card
+	useEffect(() => {
+		if (!open) return;
+		const id = window.setTimeout(
+			() => {
+				stackRef.current
+					?.querySelector<HTMLElement>(
+						"[data-card-stack-front] [data-card-stack-primary]",
+					)
+					// Programmatic focus shouldn't paint the keyboard ring on open.
+					?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+			},
+			intro ? introSettleMs(cardCount, tuning) : 60,
+		);
+		return () => window.clearTimeout(id);
+	}, [open, active, intro, cardCount]);
 
-	const shared = {
-		open,
-		release,
-		slide,
-		slideIndex,
-		isLastSlide,
-		releasePillLabel,
-		titleId,
-		descriptionId,
-		onDismiss: handleDismiss,
-		onBack: goBack,
-		onNext: goNext,
-		onSelectSlide: setSlideIndex,
-	};
+	if (!mounted) return null;
 
-	if (isMobileVaul) {
-		return <WhatsNewDrawer {...shared} />;
-	}
+	const cards: { key: string; body: ReactNode }[] = [
+		{
+			key: "overview",
+			body: (
+				<OverviewCardBody
+					overview={release.overview}
+					pillLabel={pillLabel}
+					slideCount={slideCount}
+					titleId={titleId}
+					descriptionId={descriptionId}
+					onClose={onDismiss}
+					onExplore={goNext}
+				/>
+			),
+		},
+		...release.slides.map((slide, index) => ({
+			key: `slide-${slide.title}`,
+			body: (
+				<SlideCardBody
+					slide={slide}
+					index={index}
+					count={slideCount}
+					isFront={active === index + 1}
+					fullReleaseHref={release.fullReleaseHref}
+					onBack={goBack}
+					onNext={goNext}
+					onClose={onDismiss}
+				/>
+			),
+		})),
+	];
 
-	return <WhatsNewModal {...shared} />;
+	return createPortal(
+		<>
+			<AnimatePresence>
+				{open ? (
+					<motion.div
+						key="whats-new-overlay"
+						className={OVERLAY_CLASS}
+						style={{
+							backgroundColor: `rgb(0 0 0 / ${tuning.stack.overlayOpacity})`,
+						}}
+						initial={{ opacity: 0 }}
+						animate={{
+							opacity: 1,
+							transition: {
+								duration: tuning.intro.overlayFade,
+								ease: "easeOut",
+							},
+						}}
+						exit={{
+							opacity: 0,
+							transition: {
+								duration: tuning.intro.overlayFade,
+								ease: "easeIn",
+								// Fade the overlay once the last card has left.
+								delay: reduceMotion
+									? 0
+									: (cardCount - 1) * tuning.close.stagger + 0.12,
+							},
+						}}
+						onClick={onDismiss}
+					>
+						{/* biome-ignore lint/a11y/useKeyWithClickEvents: click only stops backdrop dismiss; keys handled on window */}
+						<div
+							ref={stackRef}
+							role="dialog"
+							aria-modal="true"
+							aria-labelledby={titleId}
+							aria-describedby={descriptionId}
+							className="grid w-full max-w-3xl font-sans"
+							style={{
+								paddingTop: stackTopPx,
+								perspective: tuning.stack.perspective,
+								perspectiveOrigin: `50% ${stackTopPx - tuning.stack.vanishAbove}px`,
+							}}
+							onClick={(e) => e.stopPropagation()}
+						>
+							{cards.map((card, index) => (
+								<StackCard
+									key={card.key}
+									depth={index - active}
+									cardCount={cards.length}
+									intro={intro}
+									reduceMotion={reduceMotion}
+									tuning={tuning}
+									contentClassName={WHATS_NEW_CARD_CONTENT_CLASS}
+								>
+									{card.body}
+								</StackCard>
+							))}
+						</div>
+					</motion.div>
+				) : null}
+			</AnimatePresence>
+		</>,
+		document.body,
+	);
 }

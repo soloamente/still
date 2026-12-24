@@ -6,6 +6,7 @@ import { cn } from "@still/ui/lib/utils";
 import { PatronPortraitWithAura } from "@/components/profile/patron-portrait-with-aura";
 import { inferAnimatedFromProfileUrl } from "@/lib/profile-media";
 import type { ProfileSearchRelationship } from "@/lib/profile-search-query";
+import { searchDialogKeyboardFocusActive } from "@/lib/search-dialog-keyboard-focus";
 import type { StaffRole } from "@/lib/staff-role-labels";
 
 function relationshipLabel(
@@ -28,6 +29,8 @@ export function SearchDialogPeopleRow({
 	staffRole = null,
 	relationship,
 	metaLine,
+	resultIndex,
+	keyboardFocused = false,
 	onSelect,
 }: {
 	handle: string;
@@ -39,32 +42,44 @@ export function SearchDialogPeopleRow({
 	relationship?: ProfileSearchRelationship;
 	/** Secondary line under @handle — taste match stats, etc. */
 	metaLine?: string | null;
+	/** Arrow-key position in the dialog's results. */
+	resultIndex?: number;
+	keyboardFocused?: boolean;
 	onSelect: () => void;
 }) {
 	const badge = relationshipLabel(relationship);
 
 	return (
-		<li>
+		<li
+			className={cn(
+				// One member fills the row; more sit side by side.
+				"min-w-0 flex-1 basis-60 rounded-2xl",
+				searchDialogKeyboardFocusActive(keyboardFocused),
+			)}
+		>
 			<button
 				type="button"
+				data-search-dialog-result-index={resultIndex}
 				onClick={onSelect}
 				className={cn(
-					"flex min-h-11 w-full items-center gap-3 rounded-2xl px-2 py-2 text-left transition-colors duration-200 ease-out motion-reduce:transition-none",
-					"[@media(hover:hover)]:hover:bg-background",
-					"focus-visible:bg-background focus-visible:outline-none",
+					"flex min-h-11 w-full items-center gap-3 rounded-2xl bg-card p-3 text-left outline-none",
+					"transition-[scale] duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none",
 				)}
 			>
-				<PatronPortraitWithAura
-					handle={handle}
-					avatarUrl={image}
-					name={displayName}
-					width={44}
-					height={44}
-					className="size-11 shrink-0 rounded-full"
-					isAnimated={inferAnimatedFromProfileUrl(image, avatarIsAnimated)}
-					planTier={planTier}
-					staffRole={staffRole}
-				/>
+				{/* Plan frames sit outside the photo; a fixed slot keeps names aligned. */}
+				<span className="flex size-11 shrink-0 items-center justify-center">
+					<PatronPortraitWithAura
+						handle={handle}
+						avatarUrl={image}
+						name={displayName}
+						width={44}
+						height={44}
+						className="size-11 shrink-0 rounded-full"
+						isAnimated={inferAnimatedFromProfileUrl(image, avatarIsAnimated)}
+						planTier={planTier}
+						staffRole={staffRole}
+					/>
+				</span>
 				<div className="min-w-0 flex-1">
 					<p className="truncate font-semibold text-foreground text-sm leading-snug">
 						{displayName}

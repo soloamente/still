@@ -14,8 +14,8 @@ describe("SenseLiquid presets", () => {
 	});
 
 	test("Move trail matches SliderThumb knobs", () => {
-		expect(SENSE_LIQUID_MOVE.springiness).toBe(0.5);
-		expect(SENSE_LIQUID_MOVE.trail).toBe(0.35);
+		expect(SENSE_LIQUID_MOVE.springiness).toBe(0.7);
+		expect(SENSE_LIQUID_MOVE.trail).toBe(0.3);
 	});
 
 	test("resolveSenseLiquidFill falls back without document", () => {

@@ -30,7 +30,11 @@ function isSearchTag(value: unknown): value is SearchTag {
 	}
 	if (k === "media") {
 		const m = value as Extract<SearchTag, { kind: "media" }>;
-		return m.listingKind === "movie" || m.listingKind === "tv";
+		return (
+			m.listingKind === "movie" ||
+			m.listingKind === "tv" ||
+			m.listingKind === "game"
+		);
 	}
 	if (k === "genre") {
 		const g = value as Extract<SearchTag, { kind: "genre" }>;
@@ -39,6 +43,14 @@ function isSearchTag(value: unknown): value is SearchTag {
 			typeof g.name === "string" &&
 			(g.listingKind === "movie" || g.listingKind === "tv")
 		);
+	}
+	if (k === "gameFacet") {
+		const f = value as Extract<SearchTag, { kind: "gameFacet" }>;
+		return typeof f.facet === "string" && typeof f.name === "string";
+	}
+	if (k === "musicFacet") {
+		const f = value as Extract<SearchTag, { kind: "musicFacet" }>;
+		return typeof f.facet === "string" && typeof f.name === "string";
 	}
 	if (k === "curated") {
 		const c = value as Extract<SearchTag, { kind: "curated" }>;

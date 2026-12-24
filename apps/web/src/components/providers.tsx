@@ -1,12 +1,13 @@
 "use client";
 
-import { Toaster } from "@still/ui/components/sonner";
 import { Suspense } from "react";
 import { RootHtmlClassSync } from "@/components/app/root-html-class-sync";
 import { RootHtmlFontClassProvider } from "@/components/app/root-html-font-class-context";
-import { StillToastBeamBootstrap } from "@/components/app/still-toast-beam-bootstrap";
+import { SenseToaster } from "@/components/app/sense-toaster";
+import { SiteTrafficBeacon } from "@/components/app/site-traffic-beacon";
 import { LenisProvider } from "@/components/lenis-provider";
 import { ReferralRefUrlListener } from "@/components/referrals/referral-ref-url-listener";
+import { PageWaveHost } from "@/components/ui/sense-distortion-wave";
 import {
 	APP_THEME_CLASS_ADAPTIVE,
 	APP_THEME_CLASS_EMBER,
@@ -16,7 +17,10 @@ import {
 	APP_THEME_CLASS_THEATER,
 	STILL_APP_THEME_STORAGE_KEY,
 } from "@/lib/app-themes";
+// Loaded here so it hears Back before the Next router does.
+import "@/lib/back-guard";
 
+import { TooltipProvider } from "@still/ui/components/tooltip";
 import { ThemeProvider } from "./theme-provider";
 
 /**
@@ -61,16 +65,21 @@ export default function Providers({
 				disableTransitionOnChange
 			>
 				{/* Lenis: opt-in smooth wheel via Settings; native scroll by default. */}
-				<LenisProvider>
-					<Suspense fallback={null}>
-						<ReferralRefUrlListener />
-					</Suspense>
-					<RootHtmlClassSync />
-					{children}
-				</LenisProvider>
-				{/* Patch toast.* → BorderBeam rotate + hue pulse; themed card pill underneath. */}
-				<StillToastBeamBootstrap />
-				<Toaster position="bottom-center" theme="system" />
+				<TooltipProvider>
+					<LenisProvider>
+						<Suspense fallback={null}>
+							<ReferralRefUrlListener />
+						</Suspense>
+						<RootHtmlClassSync />
+						{/* `usePathname()` reads the dynamic route — keep it out of the static shell. */}
+						<Suspense fallback={null}>
+							<SiteTrafficBeacon />
+						</Suspense>
+						<PageWaveHost />
+						{children}
+					</LenisProvider>
+					<SenseToaster />
+				</TooltipProvider>
 			</ThemeProvider>
 		</RootHtmlFontClassProvider>
 	);

@@ -19,10 +19,28 @@ import type { ListLobbySeed } from "@/lib/lists-lobby-order";
 export function ListsLobbyCatalogue({
 	seeds,
 	monochromePeersOnHover,
+	layout = "poster",
 }: {
 	seeds: ListLobbySeed[];
 	monochromePeersOnHover: boolean;
+	/** `shelf` — wide cover-rail cards, three across on desktop. */
+	layout?: "poster" | "shelf";
 }) {
+	if (layout === "shelf") {
+		return (
+			// Figma: ~400px cards, 5px apart — columns fill the width, cards scale via `cqw`.
+			<div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-1.5">
+				{seeds.map((list, index) => (
+					<ListLobbyPoster
+						key={list.id}
+						list={list}
+						priority={index < 6}
+						layout="shelf"
+					/>
+				))}
+			</div>
+		);
+	}
 	return (
 		<CataloguePosterGroup
 			className={cn(

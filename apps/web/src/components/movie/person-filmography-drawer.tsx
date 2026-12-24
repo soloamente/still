@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { create } from "zustand";
 
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
@@ -27,6 +28,8 @@ export const usePersonFilmography = create<Store>((set) => ({
 /** Global filmography sheet — arc cards and other detail surfaces open here. */
 export function PersonFilmographyDrawerRoot() {
 	const { isOpen, seed, close } = usePersonFilmography();
+	// Panel-reported: whether the name heading is on screen.
+	const [nameVisible, setNameVisible] = useState(true);
 
 	return (
 		<DetailVaulSheet
@@ -43,6 +46,7 @@ export function PersonFilmographyDrawerRoot() {
 					<PersonFilmographyDrawerLeading
 						name={seed.name}
 						profilePath={seed.profilePath}
+						visible={!nameVisible}
 					/>
 				) : null
 			}
@@ -51,12 +55,17 @@ export function PersonFilmographyDrawerRoot() {
 					<PersonFilmographyDrawerTrailing
 						personId={seed.personId}
 						personName={seed.name}
-						onClose={close}
 					/>
 				) : null
 			}
 		>
-			{seed ? <PersonFilmographyPanel seed={seed} active={isOpen} /> : null}
+			{seed ? (
+				<PersonFilmographyPanel
+					seed={seed}
+					active={isOpen}
+					onNameVisibleChange={setNameVisible}
+				/>
+			) : null}
 		</DetailVaulSheet>
 	);
 }

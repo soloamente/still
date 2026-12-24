@@ -9,7 +9,7 @@ import type {
 function asIsoString(value: unknown): string {
 	if (value instanceof Date) return value.toISOString();
 	if (typeof value === "string") return value;
-	throw new Error("Could not load feedback timestamps");
+	throw new Error("Couldn't load feedback timestamps");
 }
 
 function asNullableIsoString(value: unknown): string | null {
@@ -51,12 +51,12 @@ function normalizeFeedbackListItem(
 function normalizeFeedbackDetail(value: unknown): PatronFeedbackDetail {
 	const base = normalizeFeedbackListItem(value);
 	if (!base || typeof value !== "object") {
-		throw new Error("Could not load this feedback");
+		throw new Error("Couldn't load this feedback");
 	}
 	const item = value as Record<string, unknown>;
 	const repliesRaw = item.replies;
 	if (!Array.isArray(repliesRaw)) {
-		throw new Error("Could not load this feedback");
+		throw new Error("Couldn't load this feedback");
 	}
 	const replies = repliesRaw
 		.map((reply): PatronFeedbackDetail["replies"][number] | null => {
@@ -93,7 +93,7 @@ export async function fetchPatronFeedbackList(): Promise<
 	const res = await api.api.feedback.get();
 	if (res.error) {
 		throw new Error(
-			readApiError(res.error.value, "Could not load your feedback"),
+			readApiError(res.error.value, "Couldn't load your feedback"),
 		);
 	}
 	const items = res.data?.items;
@@ -110,11 +110,11 @@ export async function fetchPatronFeedbackDetail(
 	const res = await api.api.feedback({ id: feedbackId }).get();
 	if (res.error) {
 		throw new Error(
-			readApiError(res.error.value, "Could not load this feedback"),
+			readApiError(res.error.value, "Couldn't load this feedback"),
 		);
 	}
 	if (!res.data || typeof res.data !== "object") {
-		throw new Error("Could not load this feedback");
+		throw new Error("Couldn't load this feedback");
 	}
 	return normalizeFeedbackDetail(res.data);
 }
@@ -126,7 +126,7 @@ export async function markPatronFeedbackRead(
 	const res = await api.api.feedback({ id: feedbackId }).read.patch({});
 	if (res.error) {
 		throw new Error(
-			readApiError(res.error.value, "Could not update read state"),
+			readApiError(res.error.value, "Couldn't update read state"),
 		);
 	}
 }
@@ -143,11 +143,11 @@ export async function submitPatronFeedback(input: {
 		pageUrl: input.pageUrl,
 	});
 	if (res.error) {
-		throw new Error(readApiError(res.error.value, "Could not send feedback"));
+		throw new Error(readApiError(res.error.value, "Couldn't send feedback"));
 	}
 	const feedbackId = res.data?.feedbackId;
 	if (typeof feedbackId !== "string" || feedbackId.length === 0) {
-		throw new Error("Could not send feedback");
+		throw new Error("Couldn't send feedback");
 	}
 	return { feedbackId };
 }

@@ -30,26 +30,6 @@ import { formatTimeAgoLabel } from "@/lib/format";
 import type { HomeCommunityReviewRow } from "@/lib/home-community-core-fetch";
 import { shouldShowReviewBody } from "@/lib/review-audio-fields";
 
-function reviewRowToFeedPerson(review: HomeCommunityReviewRow): FeedPerson {
-	const author = review.author;
-	return {
-		user: author
-			? {
-					id: author.userId,
-					name: author.name,
-					image: author.image,
-				}
-			: null,
-		profile: author
-			? {
-					handle: author.handle,
-					displayName: author.name,
-					avatarIsAnimated: author.avatarIsAnimated,
-				}
-			: null,
-	};
-}
-
 function CommunityFeedStatPill({ children }: { children: ReactNode }) {
 	return <span className={COMMUNITY_FEED_META_PILL_CLASS}>{children}</span>;
 }
@@ -69,7 +49,7 @@ export function CommunityReviewFeedRow({
 	});
 	const listing = review.listing;
 	const showReviewBody = shouldShowReviewBody(review);
-	const person = reviewRowToFeedPerson(review);
+	const person = review.author;
 	const patronName =
 		person.profile?.displayName ?? person.user?.name ?? "Member";
 	const patronHandle = person.profile?.handle;
@@ -126,7 +106,7 @@ export function CommunityReviewFeedRow({
 						title={listing.title}
 						posterUrl={listing.posterUrl}
 						href={listing.href}
-						listingKind={listing.listingKind}
+						listingKind={listing.kind === "tv" ? "tv" : "movie"}
 						linkable={false}
 					/>
 				) : null}
@@ -139,7 +119,7 @@ export function CommunityReviewFeedRow({
 						) : null}
 						<ReviewActivityCopy
 							containsSpoilers={review.containsSpoilers}
-							movieId={review.movieId}
+							movieId={listing?.kind === "movie" ? listing.id : null}
 							reviewUserId={review.userId}
 							title={review.title}
 							body={showReviewBody ? review.body : ""}

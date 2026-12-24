@@ -6,7 +6,6 @@ import IconHeartFilled from "@still/ui/icons/heart-filled";
 import { cn } from "@still/ui/lib/utils";
 import { Heart, ThumbsDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
@@ -17,6 +16,7 @@ import {
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { toast } from "@/lib/toast";
 
 type Kind = "review" | "list" | "post";
 
@@ -160,6 +160,7 @@ export function ReactionsBar({
 						? api.api.lists({ id: targetId }).like
 						: api.api.posts({ id: targetId }).like;
 			const res = await route.post({});
+			if (res.error) throw res.error;
 			const data = res.data as
 				| ApiReviewReactionSnapshot
 				| { liked?: boolean }
@@ -187,7 +188,7 @@ export function ReactionsBar({
 			});
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update like");
+			toast.failed("Couldn't update like", () => toggleLike());
 		} finally {
 			setLikeBusy(false);
 		}
@@ -199,6 +200,7 @@ export function ReactionsBar({
 		setDislikeBusy(true);
 		try {
 			const res = await api.api.reviews({ id: targetId }).dislike.post({});
+			if (res.error) throw res.error;
 			const data = res.data as ApiReviewReactionSnapshot | null;
 			publish(
 				parseReviewReactionSnapshot(data, {
@@ -210,7 +212,7 @@ export function ReactionsBar({
 			);
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update dislike");
+			toast.failed("Couldn't update dislike", () => toggleDislike());
 		} finally {
 			setDislikeBusy(false);
 		}
@@ -337,7 +339,7 @@ export function ReactionsBar({
 					/>
 				</span>
 			</span>
-			{likes}
+			<span className="tabular-nums">{likes}</span>
 		</button>
 	);
 }

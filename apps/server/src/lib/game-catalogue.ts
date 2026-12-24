@@ -186,20 +186,27 @@ export function buildIgdbGameNameMatchQuery(input: {
 }
 
 /**
- * Main games credited to one IGDB company.
+ * Main games credited to one IGDB company, matching facet conditions, or both.
  * An empty query sorts by rating count. A title search keeps that company clause.
  * `companyId` must already be a curated integer — it is interpolated into the query.
  */
 export function buildIgdbGameStudioQuery(input: {
 	fields: string;
-	companyId: number;
+	companyId: number | null;
 	limit: number;
 	offset?: number;
 	q?: string;
+	/** Ready-made `where` parts from `gameSearchFacetConditions`. */
+	conditions?: readonly string[];
 }): string {
 	const offset = input.offset ?? 0;
-	const companyId = Math.floor(input.companyId);
-	const where = `${IGDB_MAIN_GAME_FILTER} & involved_companies.company = ${companyId}`;
+	const where = [
+		IGDB_MAIN_GAME_FILTER,
+		...(input.companyId != null
+			? [`involved_companies.company = ${Math.floor(input.companyId)}`]
+			: []),
+		...(input.conditions ?? []),
+	].join(" & ");
 	const tail = `limit ${input.limit}; offset ${offset};`;
 	const q = input.q?.trim() ?? "";
 	if (q) {

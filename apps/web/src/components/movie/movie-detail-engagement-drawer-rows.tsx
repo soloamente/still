@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { DiaryLogRatingLabel } from "@/components/diary/diary-log-rating-label";
-import { ACTIVITY_ROW_CLASS } from "@/components/feed/activity-item";
 import { FeedActivityFavoriteChip } from "@/components/feed/feed-activity-kind-badge";
 import { FeedListingThumb } from "@/components/feed/feed-listing-thumb";
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
@@ -20,6 +19,10 @@ import type {
 import { formatDistanceToNowStrict, formatTimeAgoLabel } from "@/lib/format";
 import { listBoardRowPosterUrl } from "@/lib/list-cover-image";
 import { inferAnimatedFromProfileUrl } from "@/lib/profile-media";
+
+/** Flat row on the drawer: poster, then who and what. */
+const ENGAGEMENT_ROW_CLASS =
+	"group flex items-start gap-6 rounded-2xl bg-background p-4 transition-colors duration-[var(--aker-duration)] ease-[var(--aker-ease)] [@media(hover:hover)]:hover:bg-foreground/5";
 
 /** Centered patron tile — display name, large portrait, timestamp. */
 const ENGAGEMENT_PATRON_TILE_CLASS =
@@ -101,7 +104,7 @@ function EngagementPatronStackedTile({
 }
 
 /** Patron rows with inline review/meta keep the horizontal feed layout. */
-const ENGAGEMENT_PATRON_ROW_CLASS = cn(ACTIVITY_ROW_CLASS, "gap-4");
+const ENGAGEMENT_PATRON_ROW_CLASS = cn(ENGAGEMENT_ROW_CLASS, "gap-4");
 
 function EngagementPatronAvatarLink({
 	item,
@@ -269,7 +272,7 @@ export function ListingEngagementListRow({
 	const listCountLabel = item.itemsCount === 1 ? "title" : "titles";
 
 	return (
-		<article className={ACTIVITY_ROW_CLASS}>
+		<article className={ENGAGEMENT_ROW_CLASS}>
 			<FeedListingThumb
 				layout="activity"
 				title={item.title}

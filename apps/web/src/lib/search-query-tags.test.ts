@@ -5,7 +5,9 @@ import {
 	deriveSearchState,
 	genreNameMatchesToken,
 	parseRecentStructuredQuery,
+	rankPeopleTabSuggestions,
 	rankTagSuggestions,
+	searchTagKey,
 	serializeStructuredQuery,
 	suggestionToTag,
 	upsertTag,
@@ -110,6 +112,53 @@ describe("rankTagSuggestions", () => {
 		const anime = rankTagSuggestions("ani", [], [], "movie", []);
 		expect(anime.some((s) => s.kind === "curated")).toBe(true);
 	});
+
+	test("puts Anime ahead of a channel whose name starts the same", () => {
+		const channel = {
+			id: 1,
+			name: "Anime Generation Amazon Channel",
+			logoUrl: null,
+		};
+		for (const typed of ["ani", "anim", "anime", "Anime "]) {
+			const suggestions = rankTagSuggestions(
+				typed,
+				[],
+				[],
+				"tv",
+				[],
+				[channel],
+			);
+			expect(suggestions.map((s) => s.label)).toEqual(["Anime", channel.name]);
+		}
+	});
+
+	test("still offers the channel once the text only fits the channel", () => {
+		const channel = {
+			id: 1,
+			name: "Anime Generation Amazon Channel",
+			logoUrl: null,
+		};
+		const suggestions = rankTagSuggestions(
+			"anime gen",
+			[],
+			[],
+			"tv",
+			[],
+			[channel],
+		);
+		expect(suggestions[0]?.label).toBe(channel.name);
+	});
+
+	test("puts a genre typed in full ahead of longer names", () => {
+		const suggestions = rankTagSuggestions(
+			"horror",
+			[{ id: 1, name: "Horror House Pictures", logoUrl: null }],
+			[{ id: 27, name: "Horror" }],
+			"movie",
+			[],
+		);
+		expect(suggestions[0]?.kind).toBe("genre");
+	});
 });
 
 describe("genreNameMatchesToken", () => {
@@ -194,6 +243,34 @@ describe("deriveSearchState", () => {
 		const state = deriveSearchState([{ kind: "media", listingKind: "tv" }]);
 		expect(state.listingKind).toBe("tv");
 		expect(state.resultMode).toBe("catalogue");
+	});
+});
+
+describe("deriveCatalogueFilterBundle studio catalogue", () => {
+	test("keeps a game studio off film search and a film studio off games", () => {
+		const gameStudio = {
+			kind: "studio" as const,
+			id: 70,
+			name: "Nintendo",
+			logoUrl: null,
+			catalogue: "game" as const,
+		};
+		const filmStudio = {
+			kind: "studio" as const,
+			id: 41077,
+			name: "A24",
+			logoUrl: null,
+		};
+		expect(deriveCatalogueFilterBundle([gameStudio], "game").studioId).toBe(70);
+		expect(
+			deriveCatalogueFilterBundle([gameStudio], "movie").studioId,
+		).toBeNull();
+		expect(
+			deriveCatalogueFilterBundle([filmStudio], "game").studioId,
+		).toBeNull();
+		expect(deriveCatalogueFilterBundle([filmStudio], "movie").studioId).toBe(
+			41077,
+		);
 	});
 });
 
@@ -306,5 +383,41 @@ describe("structured recent queries", () => {
 			expect.arrayContaining([{ kind: "media", listingKind: "game" }]),
 		);
 		expect(parsed.freeText).toBe("portal");
+	});
+});
+
+describe("rankPeopleTabSuggestions", () => {
+	test("does not offer film filters for a typed name", () => {
+		expect(
+			rankTagSuggestions("ani", [], [], "movie", []).length,
+		).toBeGreaterThan(0);
+		expect(rankPeopleTabSuggestions("ani", [])).toEqual([]);
+		expect(rankPeopleTabSuggestions("mo", [])).toEqual([]);
+	});
+
+	test("keeps the lists mode reachable", () => {
+		expect(rankPeopleTabSuggestions("lists", [])).toEqual([
+			{ kind: "lists", label: "Lists" },
+		]);
+	});
+});
+
+describe("network tags", () => {
+	const amc = {
+		kind: "studio",
+		id: 174,
+		name: "AMC",
+		logoUrl: null,
+		catalogue: "network",
+	} as const;
+
+	test("filter shows by network, never by a film company with the same id", () => {
+		const shows = deriveCatalogueFilterBundle([amc], "tv");
+		expect(shows.networkId).toBe(174);
+		expect(shows.studioId).toBeNull();
+		expect(deriveCatalogueFilterBundle([amc], "movie").networkId).toBeNull();
+	});
+	test("have their own key", () => {
+		expect(searchTagKey(amc)).toBe("network-174");
 	});
 });

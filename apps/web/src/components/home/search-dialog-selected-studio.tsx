@@ -10,10 +10,12 @@ export function SearchDialogSelectedStudioTile({
 	studioId,
 	name,
 	logoUrl,
+	isGameStudio = false,
 }: {
 	studioId: number;
 	name: string;
 	logoUrl: string | null;
+	isGameStudio?: boolean;
 }) {
 	return (
 		<div
@@ -25,6 +27,7 @@ export function SearchDialogSelectedStudioTile({
 				studioId={studioId}
 				studioName={name}
 				fallbackLogoUrl={logoUrl}
+				isGameStudio={isGameStudio}
 				variant="rail"
 				className="size-full min-h-0 min-w-0"
 			/>

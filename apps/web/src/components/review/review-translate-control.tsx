@@ -1,16 +1,18 @@
 "use client";
 
+import { SparkleGlyph18 } from "@still/ui/icons/nucleo-ui/SparkleGlyph18";
 import { cn } from "@still/ui/lib/utils";
 import { Loader2 } from "lucide-react";
 import { useEffectEvent, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { errorCopy } from "@/lib/error-copy";
 import {
 	fetchReviewTranslation,
 	type ReviewTranslationResult,
 } from "@/lib/fetch-review-translation";
 import { reviewLanguageDisplayName } from "@/lib/review-translation-language";
+import { toast } from "@/lib/toast";
 import { useReviewTranslationLanguage } from "@/lib/use-review-translation-language";
 
 export type ReviewTranslationView = {
@@ -27,11 +29,13 @@ type Props = {
 	enabled: boolean;
 	/** Called when the reader should swap to translated or original copy. */
 	onViewChange: (view: ReviewTranslationView | null) => void;
+	/** Called when a translation request starts and when it settles. */
+	onBusyChange?: (busy: boolean) => void;
 };
 
 /**
  * Full-read translate control for the review drawer.
- * Idle: "Translate to English". After success: "Translated from Japanese · Show original".
+ * Idle: "Translate to English". After success: "Translated by AI from Japanese · Show original".
  * Failures toast and leave the original text untouched.
  */
 export function ReviewTranslateControl({
@@ -40,6 +44,7 @@ export function ReviewTranslateControl({
 	sourceLanguage,
 	enabled,
 	onViewChange,
+	onBusyChange,
 }: Props) {
 	const targetLanguage = useReviewTranslationLanguage(enabled && canTranslate);
 	const [busy, setBusy] = useState(false);
@@ -76,6 +81,7 @@ export function ReviewTranslateControl({
 		}
 
 		setBusy(true);
+		onBusyChange?.(true);
 		try {
 			const result: ReviewTranslationResult = await fetchReviewTranslation({
 				reviewId,
@@ -88,14 +94,15 @@ export function ReviewTranslateControl({
 			}
 			applyTranslation({ title: result.title, body: result.body });
 		} catch (err) {
-			const message =
-				err instanceof Error
-					? err.message
-					: "Couldn't translate this review — try again.";
+			const message = errorCopy(
+				err,
+				"Couldn't translate this review — try again.",
+			);
 			toast.error(message);
 			// Leave original text in place — do not call onViewChange.
 		} finally {
 			setBusy(false);
+			onBusyChange?.(false);
 		}
 	}
 
@@ -109,8 +116,12 @@ export function ReviewTranslateControl({
 	if (showingTranslated && sourceName) {
 		return (
 			<div className="mb-6 flex justify-center">
-				<p className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1 rounded-full bg-background px-3.5 py-2 text-center text-muted-foreground text-sm">
-					<span>Translated from {sourceName}</span>
+				<p className="inline-flex min-h-10 max-w-full flex-wrap items-center justify-center gap-x-1 rounded-full bg-background px-3.5 py-2 text-center text-muted-foreground text-sm">
+					<SparkleGlyph18
+						className="mr-0.5 size-4 shrink-0 text-(--generated-2)"
+						aria-hidden
+					/>
+					<span>Translated by AI from {sourceName}</span>
 					<span aria-hidden>·</span>
 					<button
 						type="button"

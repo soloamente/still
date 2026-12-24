@@ -3,6 +3,7 @@ import { Elysia, t } from "elysia";
 
 import { context } from "../context";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
+import { createKnownWorkFiller } from "../lib/people-known-work";
 import {
 	mergeTrafficLedPeople,
 	rankPeopleBySearchTraffic,
@@ -12,6 +13,10 @@ import {
 	mapTmdbPersonToSearchRow,
 	withPersonFavoriteFlags,
 } from "../lib/people-search-row";
+import {
+	castCreditProminence,
+	crewCreditProminence,
+} from "../lib/person-credit-prominence";
 import {
 	addPersonFavorite,
 	getPersonFavoriteState,
@@ -36,6 +41,13 @@ function parsePopularMediaQuery(
 	if (raw === "movie" || raw === "tv" || raw === "people") return raw;
 	return null;
 }
+
+const fillKnownWork = createKnownWorkFiller((id, fetchOpts) =>
+	tmdbApi.personCredits(id, fetchOpts),
+);
+
+/** How many people the ⌘K People tab draws; only these get a credits lookup. */
+const PEOPLE_WALL_SIZE = 12;
 
 /** Same contract as movie search when `TMDB_API_KEY` is missing — the web UI can show setup hints. */
 const TMDB_UNCONFIGURED = {
@@ -185,8 +197,19 @@ export const peopleRoute = new Elysia({
 			const ranked = rankPeopleFavoritesFirst(merged, favoritedIds, (slice) => [
 				...slice,
 			]);
+			// The People tab shows each person's work; the Movies and Shows rail does not.
+			const people =
+				media === "people"
+					? [
+							...(await fillKnownWork(
+								ranked.slice(0, PEOPLE_WALL_SIZE),
+								fetchOpts,
+							)),
+							...ranked.slice(PEOPLE_WALL_SIZE),
+						]
+					: ranked;
 			return {
-				results: withPersonFavoriteFlags(ranked, favoritedIds),
+				results: withPersonFavoriteFlags(people, favoritedIds),
 				page: pageMeta.page,
 				total_pages: pageMeta.total_pages,
 				total_results: pageMeta.total_results,
@@ -365,6 +388,7 @@ export const peopleRoute = new Elysia({
 						posterPath: string | null;
 						releaseDate: string | null;
 						roles: string[];
+						prominence: number;
 					}
 				>();
 
@@ -375,6 +399,7 @@ export const peopleRoute = new Elysia({
 					posterPath: string | null,
 					releaseDate: string | null | undefined,
 					label: string,
+					prominence: number,
 				) => {
 					const mapKey = `${mediaKind}:${titleId}`;
 					let row = byTitle.get(mapKey);
@@ -388,10 +413,12 @@ export const peopleRoute = new Elysia({
 								? String(releaseDate).slice(0, 10)
 								: null,
 							roles: [],
+							prominence: 0,
 						};
 						byTitle.set(mapKey, row);
 					}
 					if (!row.roles.includes(label)) row.roles.push(label);
+					row.prominence = Math.max(row.prominence, prominence);
 				};
 
 				for (const c of movieCast) {
@@ -401,14 +428,30 @@ export const peopleRoute = new Elysia({
 					const label = c.character?.trim()
 						? `as ${c.character.trim()}`
 						: "Actor";
-					addPart("movie", c.id, title, c.poster_path, c.release_date, label);
+					addPart(
+						"movie",
+						c.id,
+						title,
+						c.poster_path,
+						c.release_date,
+						label,
+						castCreditProminence(c),
+					);
 				}
 				for (const c of movieCrew) {
 					if (!c.id) continue;
 					const title =
 						c.title?.trim() || c.original_title?.trim() || "Untitled";
 					const label = c.job?.trim() || "Crew";
-					addPart("movie", c.id, title, c.poster_path, c.release_date, label);
+					addPart(
+						"movie",
+						c.id,
+						title,
+						c.poster_path,
+						c.release_date,
+						label,
+						crewCreditProminence(c),
+					);
 				}
 				for (const c of tvCast) {
 					if (!c.id) continue;
@@ -416,13 +459,29 @@ export const peopleRoute = new Elysia({
 					const label = c.character?.trim()
 						? `as ${c.character.trim()}`
 						: "Actor";
-					addPart("tv", c.id, title, c.poster_path, c.first_air_date, label);
+					addPart(
+						"tv",
+						c.id,
+						title,
+						c.poster_path,
+						c.first_air_date,
+						label,
+						castCreditProminence(c),
+					);
 				}
 				for (const c of tvCrew) {
 					if (!c.id) continue;
 					const title = c.name?.trim() || c.original_name?.trim() || "Untitled";
 					const label = c.job?.trim() || "Crew";
-					addPart("tv", c.id, title, c.poster_path, c.first_air_date, label);
+					addPart(
+						"tv",
+						c.id,
+						title,
+						c.poster_path,
+						c.first_air_date,
+						label,
+						crewCreditProminence(c),
+					);
 				}
 
 				const filmography = [...byTitle.values()].sort((a, b) => {
@@ -464,6 +523,7 @@ export const peopleRoute = new Elysia({
 						releaseDate:
 							m.releaseDate != null ? String(m.releaseDate).slice(0, 10) : null,
 						roles: m.roles,
+						prominence: m.prominence,
 					})),
 				};
 			} catch (err) {

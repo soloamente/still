@@ -1,40 +1,70 @@
 "use client";
 
-import { cn } from "@still/ui/lib/utils";
+import { useLenis } from "lenis/react";
 import { usePathname } from "next/navigation";
-import { type ReactNode, ViewTransition } from "react";
-
-import { LISTING_DETAIL_BACKDROP_MASK_CLASS } from "@/components/detail/listing-detail-backdrop";
-import { LISTING_DETAIL_HERO_GEOMETRY_CLASS } from "@/components/detail/listing-detail-hero-art";
 import {
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	ViewTransition,
+} from "react";
+
+import {
+	claimListingHeroTile,
+	finishListingHeroCardForReturn,
+	holdListingHeroTile,
 	LISTING_HERO_SHARE_CLASS,
 	type ListingHeroKind,
 	listingHeroTransitionName,
+	releaseListingHeroTile,
+	rememberListingHeroTileTop,
+	revealListingHeroTileForReturn,
+	setOpenListingHero,
+	trackListingHeroCardOpen,
 	usePendingListingHero,
 } from "@/lib/listing-hero-transition";
 
 /**
- * Wraps a catalogue poster. Named only while it is the clicked tile instance,
- * so other tiles (including another copy of the same title) never join a
- * transition (`default="none"`) — duplicate names would abort it.
+ * Wraps a catalogue poster. Named only while it is the clicked tile, or the one
+ * tile that takes the open title on the way back, so other tiles (including
+ * another copy of the same title) never join a transition
+ * (`default="none"`) — duplicate names would abort it.
  */
 export function ListingHeroTileTransition({
+	kind,
+	id,
 	tileId,
+	canReceiveReturn = true,
 	children,
 }: {
+	kind: ListingHeroKind;
+	id: number;
 	/** `useId()` of the tile that renders this wrapper. */
 	tileId: string;
+	/** `false` in drawers over a detail page — see `claimListingHeroTile`. */
+	canReceiveReturn?: boolean;
 	children: ReactNode;
 }) {
-	const pending = usePendingListingHero();
-	const isActive = pending?.tileId === tileId;
+	const hero = usePendingListingHero();
+	const isActive = claimListingHeroTile(
+		hero,
+		kind,
+		id,
+		tileId,
+		canReceiveReturn,
+	);
+	// Re-take the claim on mount: a dev Strict Mode cleanup (or a discarded render)
+	// must not leave this named tile without its claim, or a second copy of the
+	// title would also take the name and React aborts the transition.
+	useEffect(() => {
+		if (!isActive) return;
+		holdListingHeroTile(kind, id, tileId);
+		return () => releaseListingHeroTile(kind, id, tileId);
+	}, [isActive, kind, id, tileId]);
 	return (
 		<ViewTransition
-			name={
-				isActive && pending
-					? listingHeroTransitionName(pending.kind, pending.id)
-					: undefined
-			}
+			name={isActive ? listingHeroTransitionName(kind, id) : undefined}
 			share={LISTING_HERO_SHARE_CLASS}
 			default="none"
 		>
@@ -44,49 +74,71 @@ export function ListingHeroTileTransition({
 }
 
 /**
- * Hero-sized stand-in inside the film/TV detail skeleton. The route commits
- * its skeleton first, so the clicked poster morphs into this frame right away;
- * the real backdrop takes the same name when the page streams in.
- * Renders nothing for direct loads (no clicked poster for this route).
+ * Way back into a lobby: put the named tile where it sat when clicked, inside
+ * the commit, so the card morphs onto a visible poster
+ * (`beginListingHeroReturn`); when the lobby leaves, record that spot.
+ *
+ * Call it in the tile component that owns `anchorRef`'s element — not in
+ * `ListingHeroTileTransition`, whose layout effects run before a parent
+ * element's ref is attached (and after it is detached).
  */
-export function ListingHeroLoadingArt() {
+export function useListingHeroTileAnchor(
+	kind: ListingHeroKind,
+	id: number,
+	tileId: string,
+	anchorRef: RefObject<Element | null>,
+	canReceiveReturn = true,
+): void {
+	const hero = usePendingListingHero();
+	const lenis = useLenis();
+	const isActive = claimListingHeroTile(
+		hero,
+		kind,
+		id,
+		tileId,
+		canReceiveReturn,
+	);
+	useLayoutEffect(() => {
+		if (!isActive) return;
+		const element = anchorRef.current;
+		if (element) {
+			revealListingHeroTileForReturn(kind, id, element, lenis ?? null);
+		}
+		return () => {
+			const leaving = anchorRef.current;
+			if (leaving) rememberListingHeroTileTop(kind, id, leaving);
+		};
+	}, [isActive, kind, id, anchorRef, lenis]);
+}
+
+/**
+ * Wraps the detail skeleton's card. The route commits its skeleton first, so
+ * the clicked poster morphs into this card right away. Named only on the
+ * route the poster opened — direct loads have no poster to morph from.
+ */
+export function ListingHeroPendingCardTransition({
+	children,
+}: {
+	children: ReactNode;
+}) {
 	const pending = usePendingListingHero();
 	const pathname = usePathname();
-	if (!pending?.posterUrl || pending.href !== pathname) return null;
-
+	const name =
+		pending && pending.href === pathname
+			? listingHeroTransitionName(pending.kind, pending.id)
+			: undefined;
 	return (
-		<ViewTransition
-			name={listingHeroTransitionName(pending.kind, pending.id)}
-			share={LISTING_HERO_SHARE_CLASS}
-			default="none"
-		>
-			<div
-				aria-hidden
-				className={cn(
-					// Same geometry vars as the real hero so the frame lands where the backdrop will.
-					LISTING_DETAIL_HERO_GEOMETRY_CLASS,
-					"pointer-events-none absolute inset-x-0 top-0 z-0 h-(--detail-hero-backdrop-h) overflow-hidden rounded-t-[inherit]",
-				)}
-			>
-				<div
-					className={cn("absolute inset-0", LISTING_DETAIL_BACKDROP_MASK_CLASS)}
-				>
-					{/* Same URL the tile already decoded — no second network fetch. */}
-					{/* biome-ignore lint/performance/noImgElement: plain img reuses the tile's decoded poster */}
-					<img
-						src={pending.posterUrl}
-						alt=""
-						decoding="sync"
-						className="size-full scale-110 object-cover object-[50%_25%] blur-xl"
-					/>
-				</div>
-			</div>
+		<ViewTransition name={name} share={LISTING_HERO_SHARE_CLASS} default="none">
+			{children}
 		</ViewTransition>
 	);
 }
 
-/** Wraps the real hero backdrop so it receives the stand-in's name. */
-export function ListingHeroBackdropTransition({
+/**
+ * Wraps the real detail card so it takes over the skeleton card's name, and
+ * records the open title so its lobby tile can take the name on the way back.
+ */
+export function ListingHeroCardTransition({
 	kind,
 	id,
 	children,
@@ -95,6 +147,19 @@ export function ListingHeroBackdropTransition({
 	id: number;
 	children: ReactNode;
 }) {
+	const lenis = useLenis();
+	useEffect(() => {
+		setOpenListingHero(kind, id);
+	}, [kind, id]);
+	// Count the open card so a lobby return can skip Next's scroll reset; on
+	// unmount (that return's commit) reset the scroll the tile then adjusts.
+	useLayoutEffect(() => {
+		trackListingHeroCardOpen(true);
+		return () => {
+			trackListingHeroCardOpen(false);
+			finishListingHeroCardForReturn(lenis ?? null);
+		};
+	}, [lenis]);
 	return (
 		<ViewTransition
 			name={listingHeroTransitionName(kind, id)}

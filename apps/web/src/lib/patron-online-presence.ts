@@ -1,10 +1,14 @@
+import type { PresenceDotState, PresenceStatus } from "@still/realtime";
+
 export type PatronPresenceRow = {
 	handle: string;
-	state: "active" | "away";
+	state: PresenceDotState;
 };
 
 export type PatronPresenceSnapshot = {
 	presence: PatronPresenceRow[];
+	/** The signed-in person's own chosen status. */
+	viewerStatus?: PresenceStatus;
 };
 
 /** Normalize handle keys for registry + API batching. */

@@ -3,7 +3,6 @@
 import { cn } from "@still/ui/lib/utils";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { LogRatingSlider } from "@/components/log/log-rating-slider";
 import {
@@ -20,6 +19,7 @@ import {
 } from "@/lib/log-rating";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
 import { patchLog } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 
 const PANEL_PILL_CLASSNAME = cn(
 	"inline-flex min-h-10 items-center justify-center rounded-full px-4 font-medium text-sm transition-[transform,opacity,color] duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none",

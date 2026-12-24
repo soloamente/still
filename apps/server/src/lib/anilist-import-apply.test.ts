@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { runWithEmptyDb } from "../test/empty-db";
 import {
 	anilistStatusToTvWatchStatus,
 	applyAnilistImport,
@@ -29,13 +30,15 @@ describe("applyAnilistImport", () => {
 			completedAt: "2024-01-01T00:00:00.000Z",
 		};
 
-		const result = await applyAnilistImport({
-			userId: "user_test",
-			entries: [entry],
-			language: "en-US",
-			resolveTvId: async () => 1399,
-			ensureTv: async () => false,
-		});
+		const result = await runWithEmptyDb(() =>
+			applyAnilistImport({
+				userId: "user_test",
+				entries: [entry],
+				language: "en-US",
+				resolveTvId: async () => 1399,
+				ensureTv: async () => false,
+			}),
+		);
 
 		expect(result.unmatched).toBe(1);
 		expect(result.imported).toBe(0);

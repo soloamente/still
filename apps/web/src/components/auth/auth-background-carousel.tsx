@@ -12,6 +12,7 @@ import {
 	type AuthPageBackdrop,
 	authBackdropUrl,
 } from "@/lib/auth-page-backgrounds";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 const AUTH_BACKDROP_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
@@ -186,7 +187,8 @@ export function AuthBackgroundCarousel({
 						fetchPriority={isActive ? "high" : "low"}
 						key={slide.path}
 						onError={() => dropSlide(slide.path)}
-						src={authBackdropUrl(slide.path)}
+						src={tmdbCorsSrc(authBackdropUrl(slide.path))}
+						crossOrigin={tmdbCrossOrigin(authBackdropUrl(slide.path))}
 						style={{
 							opacity: isActive ? 1 : 0,
 							filter: isActive

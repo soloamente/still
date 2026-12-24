@@ -3,6 +3,7 @@ import {
 	comment,
 	db,
 	eventLog,
+	game,
 	log,
 	movie,
 	profile,
@@ -16,6 +17,10 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { context } from "../context";
 import { putAudioAsset } from "../lib/audio-store";
+import {
+	COMMUNITY_GAME_COLUMNS,
+	COMMUNITY_MOVIE_COLUMNS,
+} from "../lib/community-listing-columns";
 import {
 	communityOffset,
 	parseCommunityPage,
@@ -41,6 +46,7 @@ import {
 	reviewPatchFieldsOnBodyEdit,
 	reviewPatchWhenSteamReviewMissing,
 } from "../lib/game-review-route";
+import { communityAuthorWhere } from "../lib/leaderboard-profile-eligibility";
 import {
 	areUsersMutualFollows,
 	deliverNotification,
@@ -51,6 +57,10 @@ import {
 } from "../lib/patron-avatar-badge";
 import { readAvatarIsAnimatedPref } from "../lib/profile-media";
 import { removePinnedReviewId } from "../lib/profile-pinned-reviews";
+import {
+	PUBLIC_PROFILE_COLUMNS,
+	PUBLIC_USER_COLUMNS,
+} from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import { publishRealtimeEvent } from "../lib/realtime-publish";
 import { cachedRead, cacheRedis } from "../lib/redis-cache";
@@ -73,6 +83,7 @@ import {
 import { movieReviewNotificationHref } from "../lib/review-notification-href";
 import { isValidReviewRatingStored } from "../lib/review-rating";
 import {
+	fetchViewerLikedReviewIds,
 	readReviewReactionSnapshot,
 	removeViewerReviewReaction,
 } from "../lib/review-reactions";
@@ -173,7 +184,7 @@ export const reviewsRoute = new Elysia({
 						.where(and(eq(log.id, logId), eq(log.userId, user.id)))
 						.limit(1);
 					rating = linkedLog?.rating ?? null;
-				} else {
+				} else if (body.movieId != null) {
 					const [latestLog] = await db
 						.select({ id: log.id, rating: log.rating })
 						.from(log)
@@ -767,7 +778,12 @@ export const reviewsRoute = new Elysia({
 			const limit = parseViralReviewsLimit(query.limit);
 			const { start, end } = resolveCommunityPeriodQuery(query);
 			const rows = await db
-				.select({ review, movie, user, profile })
+				.select({
+					review,
+					movie,
+					user: PUBLIC_USER_COLUMNS,
+					profile: PUBLIC_PROFILE_COLUMNS,
+				})
 				.from(review)
 				.leftJoin(movie, eq(review.movieId, movie.tmdbId))
 				.leftJoin(user, eq(review.userId, user.id))
@@ -816,8 +832,11 @@ export const reviewsRoute = new Elysia({
 					review,
 					movie,
 					log,
-					authorProfile: profile,
-					authorUser: user,
+					authorProfile: {
+						...PUBLIC_PROFILE_COLUMNS,
+						preferences: profile.preferences,
+					},
+					authorUser: PUBLIC_USER_COLUMNS,
 				})
 				.from(review)
 				.leftJoin(movie, eq(review.movieId, movie.tmdbId))
@@ -865,7 +884,11 @@ export const reviewsRoute = new Elysia({
 				.limit(40);
 			const handle = row.authorProfile?.handle?.trim();
 			const displayName = row.authorProfile?.displayName?.trim();
-			const screenshots = await fetchReviewMovieScreenshots(row.review.movieId);
+			// Game reviews have no film, so no stills to pick from.
+			const screenshots =
+				row.review.movieId == null
+					? []
+					: await fetchReviewMovieScreenshots(row.review.movieId);
 			const selectedStill = resolveReviewStillSlide(
 				screenshots,
 				row.review.stillSlideKey,
@@ -879,6 +902,12 @@ export const reviewsRoute = new Elysia({
 			);
 			return {
 				...row,
+				// `preferences` is read below for the avatar flag and never sent.
+				authorProfile: row.authorProfile && {
+					userId: row.authorProfile.userId,
+					handle: row.authorProfile.handle,
+					displayName: row.authorProfile.displayName,
+				},
 				author:
 					handle && displayName
 						? {
@@ -922,9 +951,20 @@ export const reviewsRoute = new Elysia({
 			const { start, end } = resolveCommunityPeriodQuery(query);
 			const orderEngagement = query.order === "engagement";
 			const rows = await db
-				.select({ review, movie, user, profile })
+				.select({
+					review,
+					movie: COMMUNITY_MOVIE_COLUMNS,
+					game: COMMUNITY_GAME_COLUMNS,
+					user: PUBLIC_USER_COLUMNS,
+					profile: {
+						...PUBLIC_PROFILE_COLUMNS,
+						// Read for the animated-portrait flag; never sent whole.
+						preferences: profile.preferences,
+					},
+				})
 				.from(review)
 				.leftJoin(movie, eq(review.movieId, movie.tmdbId))
+				.leftJoin(game, eq(review.gameId, game.igdbId))
 				.leftJoin(user, eq(review.userId, user.id))
 				.leftJoin(profile, eq(review.userId, profile.userId))
 				.where(
@@ -936,6 +976,7 @@ export const reviewsRoute = new Elysia({
 						),
 						isNull(review.removedAt),
 						withinCommunityPeriod(review.publishedAt, start, end),
+						communityAuthorWhere(currentUser?.id ?? null),
 					),
 				)
 				.orderBy(
@@ -949,7 +990,25 @@ export const reviewsRoute = new Elysia({
 				)
 				.limit(limit)
 				.offset(communityOffset(page, limit));
-			return rows;
+			const [likedIds, badges] = await Promise.all([
+				fetchViewerLikedReviewIds(
+					currentUser?.id ?? null,
+					rows.map((row) => row.review.id),
+				),
+				fetchPatronAvatarBadgeMaps([
+					...new Set(rows.map((row) => row.review.userId)),
+				]),
+			]);
+			return rows.map((row) => ({
+				...row,
+				profile: row.profile && {
+					handle: row.profile.handle,
+					displayName: row.profile.displayName,
+					avatarIsAnimated: readAvatarIsAnimatedPref(row.profile.preferences),
+					...patronAvatarBadgeFields(row.review.userId, badges),
+				},
+				viewerLiked: likedIds.has(row.review.id),
+			}));
 		},
 		{
 			query: t.Object({

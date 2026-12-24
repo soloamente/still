@@ -81,14 +81,14 @@ export function PatronMembersLedgerPanel({
 			.then((data) => {
 				if (cancelled) return;
 				if (!data) {
-					setError("Could not load contribution log.");
+					setError("Couldn't load contribution log.");
 					setPayload(null);
 					return;
 				}
 				setPayload(data);
 			})
 			.catch(() => {
-				if (!cancelled) setError("Could not load contribution log.");
+				if (!cancelled) setError("Couldn't load contribution log.");
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);

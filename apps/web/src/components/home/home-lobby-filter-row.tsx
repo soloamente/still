@@ -59,7 +59,7 @@ export function HomeLobbyFilterScrollRail({
 			<div
 				ref={scrollRef}
 				className={cn(HORIZONTAL_OVERFLOW_RAIL_CLASSNAME, "gap-0 pb-0")}
-				data-lenis-prevent-wheel
+				data-lenis-prevent-horizontal
 			>
 				{children}
 			</div>

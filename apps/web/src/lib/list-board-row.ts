@@ -13,6 +13,8 @@ export interface ListBoardRow {
 	coverMovieIds: number[];
 	coverPosterPaths: (string | null)[];
 	coverImageUrl?: string | null;
+	/** Premium title art storage ref — render via `listWordmarkImageProxyUrl`. */
+	wordmarkImageUrl?: string | null;
 	coverMovieId?: number | null;
 	updatedAt: string;
 	isPublic: boolean;
@@ -29,6 +31,8 @@ export interface ListBoardRow {
 	/** Set when `listRole` is `collaborator` — who owns the list. */
 	ownerHandle?: string;
 	ownerDisplayName?: string;
+	/** Raw owner `user.image` — presence check only; the avatar loads via the profile proxy. */
+	ownerImage?: string | null;
 }
 
 /** Coerce an API / JSON blob into a `ListBoardRow` (safe for mixed Eden payloads). */
@@ -65,6 +69,10 @@ export function toListBoardRow(raw: unknown): ListBoardRow {
 		coverMovieIds,
 		coverPosterPaths,
 		coverImageUrl: typeof r.coverImageUrl === "string" ? r.coverImageUrl : null,
+		wordmarkImageUrl:
+			typeof r.wordmarkImageUrl === "string" && r.wordmarkImageUrl.trim()
+				? r.wordmarkImageUrl
+				: null,
 		coverMovieId: typeof r.coverMovieId === "number" ? r.coverMovieId : null,
 		updatedAt: String(r.updatedAt ?? ""),
 		isPublic: Boolean(r.isPublic ?? true),
@@ -105,5 +113,6 @@ export function toListBoardRow(raw: unknown): ListBoardRow {
 				: typeof r.owner_display_name === "string"
 					? r.owner_display_name
 					: undefined,
+		ownerImage: typeof r.ownerImage === "string" ? r.ownerImage : null,
 	};
 }

@@ -5,7 +5,6 @@ import { cn } from "@still/ui/lib/utils";
 import { Pin, PinOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
@@ -18,6 +17,7 @@ import {
 	togglePinnedReviewId,
 } from "@/lib/profile-pinned-reviews";
 import { SHEET_PRIMARY_PILL_CLASS } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 
 /**
  * Owner-only control in the review reader — pin/unpin on profile (max 3).
@@ -69,35 +69,38 @@ export function ReviewPinToProfileButton({
 		};
 	}, [isOwner]);
 
-	const handleTogglePin = useCallback(async () => {
-		const next = togglePinnedReviewId(pinnedIds, reviewId);
-		if ("error" in next) {
-			toast.error(`You can pin up to ${MAX_PINNED_REVIEWS} reviews`);
-			return;
-		}
-		setBusy(true);
-		try {
-			const res = await api.api.profiles.me.pins.patch({ reviewIds: next });
-			if (res.error) {
-				const message =
-					typeof res.error.value === "string"
-						? res.error.value
-						: "Couldn't update pins";
-				toast.error(message);
+	const handleTogglePin = useCallback(
+		async function run() {
+			const next = togglePinnedReviewId(pinnedIds, reviewId);
+			if ("error" in next) {
+				toast.error(`You can pin up to ${MAX_PINNED_REVIEWS} reviews`);
 				return;
 			}
-			const saved =
-				(res.data as { pinnedReviewIds?: string[] } | null)?.pinnedReviewIds ??
-				next;
-			setPinnedIds(saved);
-			toast.success(isPinned ? "Unpinned from profile" : "Pinned to profile");
-			router.refresh();
-		} catch {
-			toast.error("Couldn't update pins");
-		} finally {
-			setBusy(false);
-		}
-	}, [isPinned, pinnedIds, reviewId, router]);
+			setBusy(true);
+			try {
+				const res = await api.api.profiles.me.pins.patch({ reviewIds: next });
+				if (res.error) {
+					const message =
+						typeof res.error.value === "string"
+							? res.error.value
+							: "Couldn't update pins";
+					toast.error(message);
+					return;
+				}
+				const saved =
+					(res.data as { pinnedReviewIds?: string[] } | null)
+						?.pinnedReviewIds ?? next;
+				setPinnedIds(saved);
+				toast.success(isPinned ? "Unpinned from profile" : "Pinned to profile");
+				router.refresh();
+			} catch {
+				toast.failed("Couldn't update pins", () => run());
+			} finally {
+				setBusy(false);
+			}
+		},
+		[isPinned, pinnedIds, reviewId, router],
+	);
 
 	if (!isOwner) return null;
 	if (!hasFeature("pinned_reviews")) return null;

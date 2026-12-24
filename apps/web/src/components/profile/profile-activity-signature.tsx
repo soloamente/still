@@ -536,7 +536,7 @@ export function ProfileActivitySignature({
 
 					<div
 						ref={scrollRef}
-						data-lenis-prevent-wheel
+						data-lenis-prevent-horizontal
 						className={cn(
 							"min-w-0 overflow-x-auto pb-1",
 							"scrollbar-none [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",

@@ -26,21 +26,25 @@ export const DETAIL_EDITORIAL_REVIEW_RAIL_EDGE_SPACER_CLASS =
 export const DETAIL_EDITORIAL_REVIEW_SLIDE_GAP_CLASS =
 	"ml-6 sm:ml-28 md:ml-36 lg:ml-40";
 
-export const DETAIL_EDITORIAL_STILL_SLIDE_WIDTH_CLASS = "w-[min(56rem,94cqw)]";
+/**
+ * Full-width stills rail: one large centered frame with the neighbours peeking
+ * in at the page edges (not a narrow card with wide gaps).
+ */
+export const DETAIL_EDITORIAL_STILL_SLIDE_WIDTH_CLASS =
+	"w-[min(80rem,88cqw)] md:w-[min(80rem,70cqw)]";
 
 /** Portrait / poster stills — narrower card so 2:3 frames match headshot/poster tags. */
 export const DETAIL_EDITORIAL_STILL_PORTRAIT_SLIDE_WIDTH_CLASS =
 	"w-[min(20rem,70cqw)]";
 
 export const DETAIL_EDITORIAL_STILL_RAIL_EDGE_SPACER_CLASS =
-	"w-[max(0px,calc((100cqw-min(56rem,94cqw))/2))]";
+	"w-[max(0px,calc((100cqw-min(80rem,88cqw))/2))] md:w-[max(0px,calc((100cqw-min(80rem,70cqw))/2))]";
 
 /** Edge pad when the end slide is a portrait card — matches portrait slide width. */
 export const DETAIL_EDITORIAL_STILL_PORTRAIT_RAIL_EDGE_SPACER_CLASS =
 	"w-[max(0px,calc((100cqw-min(20rem,70cqw))/2))]";
 
-export const DETAIL_EDITORIAL_STILL_SLIDE_GAP_CLASS =
-	"ml-6 sm:ml-28 md:ml-36 lg:ml-40";
+export const DETAIL_EDITORIAL_STILL_SLIDE_GAP_CLASS = "ml-2 sm:ml-3";
 
 /** Rail scrollport — `@container` parent for cqw slide math above. */
 export const DETAIL_EDITORIAL_RAIL_SCROLLPORT_CLASS = cn(

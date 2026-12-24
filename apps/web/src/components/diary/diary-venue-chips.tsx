@@ -23,7 +23,7 @@ import type { HomeVenue } from "@/lib/home-venue";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 const DIARY_VENUE_PICKER_OPTIONS = [
-	{ id: "theaters" as const, label: "In cinemas" },
+	{ id: "theaters" as const, label: "In theaters" },
 	{ id: "streaming" as const, label: "At home" },
 ] as const;
 
@@ -40,7 +40,7 @@ function diaryFiltersSummaryLabel(
 	year: number | null,
 	decade: number | null,
 ): string {
-	const venueLabel = venue === "theaters" ? "In cinemas" : "At home";
+	const venueLabel = venue === "theaters" ? "In theaters" : "At home";
 	if (year != null) return `${venueLabel} · ${year}`;
 	if (decade != null)
 		return `${venueLabel} · ${formatDiaryDecadeLabel(decade)}`;
@@ -75,7 +75,7 @@ function DiaryFiltersMenuScrims({
 }
 
 /**
- * `/diary` right rail — **In cinemas / At home** + filters popover (venue on
+ * `/diary` right rail — **In theaters / At home** + filters popover (venue on
  * mobile, watch year/decade). Venue uses instant `selectVenue` on desktop.
  */
 export function DiaryVenueChips() {
@@ -146,7 +146,7 @@ export function DiaryVenueChips() {
 						className="scrollbar-none max-h-[min(56vh,26rem)] min-h-0 overflow-y-auto overscroll-y-contain px-0.5 py-0.5"
 						data-lenis-prevent-wheel
 					>
-						{/* Mobile only — desktop patrons use the inline In cinemas / At home chips. */}
+						{/* Mobile only — desktop patrons use the inline In theaters / At home chips. */}
 						<div className="mb-4 sm:hidden">
 							{sectionLabel("Release window")}
 							<SegmentedPillToolbar
@@ -185,8 +185,6 @@ export function DiaryVenueChips() {
 							type="button"
 							aria-current={theatersActive ? "page" : undefined}
 							className={chipButton(theatersActive)}
-							title="Emphasise in-cinema context for filters and browse"
-							aria-label="In cinemas — stay on diary"
 							onClick={() => selectVenue("theaters")}
 						>
 							{theatersActive ? (
@@ -196,14 +194,12 @@ export function DiaryVenueChips() {
 									transition={pillTransition}
 								/>
 							) : null}
-							<span className="relative z-10">In cinemas</span>
+							<span className="relative z-10">In theaters</span>
 						</button>
 						<button
 							type="button"
 							aria-current={streamingActive ? "page" : undefined}
 							className={chipButton(streamingActive)}
-							title="Emphasise at-home streaming context for filters and browse"
-							aria-label="At home — stay on diary"
 							onClick={() => selectVenue("streaming")}
 						>
 							{streamingActive ? (
@@ -226,7 +222,6 @@ export function DiaryVenueChips() {
 						type="button"
 						className={HOME_LOBBY_FILTERS_TRIGGER_CLASSNAME}
 						aria-label={filtersAria}
-						title={filtersAria}
 					>
 						<IconSlider
 							size="1.125rem"

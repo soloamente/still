@@ -19,7 +19,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "@still/ui/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import {
 	itemIdsFromRows,
@@ -42,6 +41,7 @@ import {
 import { rankedListPosterLabels } from "@/lib/patron-log-poster-caption";
 import { profilePosterUrlFromPath } from "@/lib/profile-filmography-map";
 import { postListReorder } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 
 export type { RankedListReorderRow } from "@/components/list/list-detail-page-branching";
 export { itemIdsFromRows } from "@/components/list/list-detail-page-branching";
@@ -266,57 +266,39 @@ export function RankedListReorderGrid({
 				undoRowsRef.current = cloneRows(previousRows);
 				// Same-browser tabs may miss dev-bus SSE — fan out locally too.
 				broadcastListReordered(listId, payloadIds);
-				toast.success("Ranking updated", {
-					actionButtonStyle: { borderRadius: 9999 },
-					action: {
-						label: "Undo",
-						onClick: () => {
-							if (isSavingRef.current) return;
-							void (async () => {
-								const undoRows = undoRowsRef.current;
-								if (!undoRows || isSavingRef.current) return;
-								const currentRows = cloneRows(committedRowsRef.current);
-								setRows(undoRows);
-								setIsSaving(true);
-								const undoResponse = await postListReorder(
-									listId,
-									buildReorderPayloadIds({
-										reorderedVisibleIds: itemIdsFromRows(undoRows),
-										allItemIds: canonicalAllItemIds,
-									}),
-								);
-								if (undoResponse.ok) {
-									committedRowsRef.current = cloneRows(undoRows);
-									undoRowsRef.current = currentRows;
-									toast.success("Ranking restored");
-								} else {
-									setRows(currentRows);
-									committedRowsRef.current = currentRows;
-									toast.error("Couldn't undo ranking");
-								}
-								setIsSaving(false);
-							})();
-						},
+				toast.undoable("New order saved", {
+					undo: async () => {
+						const undoRows = undoRowsRef.current;
+						if (!undoRows || isSavingRef.current) {
+							throw new Error("Ranking is still saving");
+						}
+						const currentRows = cloneRows(committedRowsRef.current);
+						setRows(undoRows);
+						setIsSaving(true);
+						const undoResponse = await postListReorder(
+							listId,
+							buildReorderPayloadIds({
+								reorderedVisibleIds: itemIdsFromRows(undoRows),
+								allItemIds: canonicalAllItemIds,
+							}),
+						);
+						setIsSaving(false);
+						if (!undoResponse.ok) {
+							setRows(currentRows);
+							committedRowsRef.current = currentRows;
+							throw new Error("Ranking undo failed");
+						}
+						committedRowsRef.current = cloneRows(undoRows);
+						undoRowsRef.current = currentRows;
 					},
+					undone: "Previous order restored",
+					failed: "Couldn't restore the previous order. Drag it back instead.",
 				});
 			} else {
 				setRows(previousRows);
 				committedRowsRef.current = cloneRows(previousRows);
-				const errorDetail =
-					typeof response.error?.raw === "string"
-						? response.error.raw
-						: response.error?.raw &&
-								typeof response.error.raw === "object" &&
-								"detail" in response.error.raw &&
-								typeof (response.error.raw as { detail?: unknown }).detail ===
-									"string"
-							? ((response.error.raw as { detail?: string }).detail ?? "")
-							: "";
-				toast.error(
-					errorDetail
-						? `Couldn't save ranking (${response.status}): ${errorDetail}`
-						: `Couldn't save ranking (${response.status})`,
-				);
+				console.error("[ranked-list] reorder failed", response.error);
+				toast.error("Couldn't save the new order. Try again.");
 			}
 			setIsSaving(false);
 		},

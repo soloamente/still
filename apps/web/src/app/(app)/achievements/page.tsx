@@ -8,6 +8,7 @@ import type { ChallengeListItem } from "@/components/gamification/achievements-c
 import type { AchievementCatalogRow } from "@/components/gamification/achievements-goals-panel";
 import { AchievementsLobby } from "@/components/gamification/achievements-lobby";
 import { parseAchievementsLobbyTab } from "@/lib/achievements-lobby-tab";
+import type { CinemaCardData } from "@/lib/cinema-card/levels";
 import { serverApi } from "@/lib/server-api";
 import { fetchAchievementsChallengesCatalog } from "@/lib/still-api-fetch";
 
@@ -44,6 +45,7 @@ export default async function AchievementsPage({
 		achievementCatalogRes,
 		meAchRes,
 		challengesFetch,
+		cinemaCardRes,
 	] = await Promise.all([
 		api.api.profiles.me.get().catch(() => ({ data: null })),
 		api.api.badges.catalog.get().catch(() => ({ data: [] })),
@@ -51,6 +53,7 @@ export default async function AchievementsPage({
 		api.api.achievements.catalog.get().catch(() => ({ data: [] })),
 		api.api.achievements.me.get().catch(() => ({ data: [] })),
 		fetchAchievementsChallengesCatalog({ cookieHeader }),
+		api.api.badges.me["cinema-card"].get().catch(() => ({ data: null })),
 	]);
 
 	const profile = profileRes.data as {
@@ -94,6 +97,7 @@ export default async function AchievementsPage({
 			achievementCatalog={achievementCatalog}
 			userAchievements={userAchievements}
 			challenges={challenges}
+			cinemaCard={(cinemaCardRes.data as CinemaCardData | null) ?? null}
 		/>
 	);
 }

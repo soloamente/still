@@ -1,3 +1,4 @@
+import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import { profilePosterUrlFromPath } from "@/lib/profile-filmography-map";
 
 /** TV diary scope on a profile showcase tile. */
@@ -13,7 +14,14 @@ export type ShowcaseItem =
 			seasonNumber?: number;
 			episodeNumber?: number;
 	  }
-	| { kind: "review"; id: string };
+	| { kind: "review"; id: string }
+	/** Profile **Games** side spotlight slot (IGDB id). */
+	| { kind: "game"; id: number };
+
+/** Games-side spotlight slots are counted apart from the film/TV ones. */
+export function isGameShowcaseItem(item: Pick<ShowcaseItem, "kind">): boolean {
+	return item.kind === "game";
+}
 
 /** Patron-curated identity strip on profile hero (max 4 slots). */
 export const MAX_SHOWCASE_ITEMS = 4;
@@ -47,6 +55,7 @@ export function showcaseItemKey(
 ): string {
 	if (item.kind === "review") return `review:${item.id}`;
 	if (item.kind === "movie") return `movie:${item.id}`;
+	if (item.kind === "game") return `game:${item.id}`;
 	const scope = item.logScope ?? "show";
 	if (scope === "show") return `tv:${item.id}:show`;
 	if (scope === "season")
@@ -74,7 +83,13 @@ export function parseProfileShowcaseResolved(
 		if (!entry || typeof entry !== "object") continue;
 		const row = entry as Record<string, unknown>;
 		const kind = row.kind;
-		if (kind !== "movie" && kind !== "tv" && kind !== "review") continue;
+		if (
+			kind !== "movie" &&
+			kind !== "tv" &&
+			kind !== "review" &&
+			kind !== "game"
+		)
+			continue;
 		if (typeof row.title !== "string") continue;
 		const id = row.id;
 		if (kind === "review") {
@@ -138,6 +153,7 @@ export function tilesToShowcaseItems(
 				episodeNumber: tile.episodeNumber ?? undefined,
 			};
 		}
+		if (tile.kind === "game") return { kind: "game", id: Number(tile.id) };
 		return { kind: "movie", id: Number(tile.id) };
 	});
 }
@@ -150,7 +166,13 @@ export function parseShowcaseItemsFromProfile(raw: unknown): ShowcaseItem[] {
 		if (!entry || typeof entry !== "object") continue;
 		const row = entry as Record<string, unknown>;
 		const kind = row.kind;
-		if (kind !== "movie" && kind !== "tv" && kind !== "review") continue;
+		if (
+			kind !== "movie" &&
+			kind !== "tv" &&
+			kind !== "review" &&
+			kind !== "game"
+		)
+			continue;
 		const id = row.id;
 		if (kind === "review") {
 			if (typeof id !== "string" || !id.trim()) continue;
@@ -158,8 +180,8 @@ export function parseShowcaseItemsFromProfile(raw: unknown): ShowcaseItem[] {
 			continue;
 		}
 		if (typeof id !== "number" || !Number.isFinite(id)) continue;
-		if (kind === "movie") {
-			items.push({ kind: "movie", id });
+		if (kind === "movie" || kind === "game") {
+			items.push({ kind, id });
 			continue;
 		}
 		const logScope =
@@ -212,7 +234,11 @@ export function appendShowcaseItem(
 	items: readonly ShowcaseItem[],
 	item: ShowcaseItem,
 ): ShowcaseItem[] | { error: string } {
-	if (items.length >= MAX_SHOWCASE_ITEMS) {
+	// Each profile side (film/TV vs games) has its own four slots.
+	const sameSide = items.filter(
+		(row) => isGameShowcaseItem(row) === isGameShowcaseItem(item),
+	);
+	if (sameSide.length >= MAX_SHOWCASE_ITEMS) {
 		return { error: `You can showcase up to ${MAX_SHOWCASE_ITEMS} items` };
 	}
 	if (isShowcaseItemPresent(items, item)) {
@@ -223,6 +249,10 @@ export function appendShowcaseItem(
 
 /** Poster URL for a showcase tile (TMDb w342 — tile display size). */
 export function showcasePosterUrl(tile: ProfileShowcaseTile): string | null {
+	// Game tiles carry the absolute IGDB cover URL in `posterPath`.
+	if (tile.kind === "game") {
+		return tile.posterPath ? igdbPosterDisplayUrl(tile.posterPath) : null;
+	}
 	return profilePosterUrlFromPath(tile.posterPath);
 }
 
@@ -230,6 +260,7 @@ export function showcasePosterUrl(tile: ProfileShowcaseTile): string | null {
 export function showcaseListingHref(tile: ProfileShowcaseTile): string | null {
 	if (tile.kind === "movie") return `/movies/${tile.id}`;
 	if (tile.kind === "tv") return `/tv/${tile.id}`;
+	if (tile.kind === "game") return `/games/${tile.id}`;
 	return null;
 }
 
@@ -251,9 +282,9 @@ export function showcaseItemToTile(
 			episodeNumber: null,
 		};
 	}
-	if (item.kind === "movie") {
+	if (item.kind === "movie" || item.kind === "game") {
 		return {
-			kind: "movie",
+			kind: item.kind,
 			id: item.id,
 			title: hit.title,
 			posterPath: hit.posterPath,

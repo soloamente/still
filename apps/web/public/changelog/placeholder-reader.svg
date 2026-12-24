@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Placeholder: review reader">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2b2e"/><stop offset="1" stop-color="#18181a"/></linearGradient></defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect x="300" y="140" width="1000" height="820" rx="56" fill="#232325"/>
+  <rect x="740" y="166" width="120" height="10" rx="5" fill="#3a3a3d"/>
+  <circle cx="390" cy="246" r="30" fill="#3d3d41"/>
+  <rect x="436" y="226" width="180" height="18" rx="9" fill="#4a4a4e"/>
+  <rect x="436" y="254" width="110" height="14" rx="7" fill="#353538"/>
+  <rect x="1060" y="222" width="180" height="48" rx="24" fill="#f2f2f2"/>
+  <rect x="1094" y="240" width="112" height="12" rx="6" fill="#232325"/>
+  <rect x="360" y="330" width="820" height="18" rx="9" fill="#4a4a4e"/>
+  <rect x="360" y="366" width="760" height="18" rx="9" fill="#4a4a4e"/>
+  <rect x="360" y="402" width="800" height="18" rx="9" fill="#4a4a4e"/>
+  <rect x="360" y="438" width="540" height="18" rx="9" fill="#4a4a4e"/>
+  <rect x="360" y="500" width="780" height="18" rx="9" fill="#38383b"/>
+  <rect x="360" y="536" width="700" height="18" rx="9" fill="#38383b"/>
+  <rect x="360" y="572" width="610" height="18" rx="9" fill="#38383b"/>
+  <rect x="360" y="630" width="230" height="44" rx="22" fill="#2f2f32"/>
+  <rect x="380" y="642" width="26" height="20" rx="5" fill="#55555a"/>
+  <rect x="418" y="647" width="150" height="10" rx="5" fill="#5c5c60"/>
+</svg>

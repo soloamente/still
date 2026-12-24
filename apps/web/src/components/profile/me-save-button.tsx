@@ -1,7 +1,7 @@
 "use client";
 
+import { Loader4Glyph18 } from "@still/ui/icons/nucleo-ui/Loader4Glyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Loader2 } from "lucide-react";
 
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
 
@@ -43,7 +43,7 @@ export function MeSaveButton({
 			className={pill}
 		>
 			{loading ? (
-				<Loader2
+				<Loader4Glyph18
 					className={
 						size === "compact" ? "size-3 animate-spin" : "size-4 animate-spin"
 					}

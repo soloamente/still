@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import {
@@ -8,6 +8,7 @@ import {
 	type ListsLobbyKind,
 	parseListsLobbyKind,
 } from "@/lib/lists-lobby-kind";
+import { listsLobbyHrefForPath } from "@/lib/saved-page";
 
 const CHIPS: readonly { id: ListsLobbyKind; label: string; title: string }[] = [
 	{
@@ -26,6 +27,7 @@ const CHIPS: readonly { id: ListsLobbyKind; label: string; title: string }[] = [
 export function ListsCatalogKindChips() {
 	const searchParams = useSearchParams();
 	const router = useRouter();
+	const pathname = usePathname();
 	const kind = parseListsLobbyKind(searchParams.get("kind"));
 	const order = searchParams.get("order");
 
@@ -36,10 +38,13 @@ export function ListsCatalogKindChips() {
 			value={kind}
 			onChange={(next) => {
 				router.push(
-					buildListsLobbyHref({
-						kind: next,
-						order: order ?? undefined,
-					}),
+					listsLobbyHrefForPath(
+						buildListsLobbyHref({
+							kind: next,
+							order: order ?? undefined,
+						}),
+						pathname,
+					),
 					{ scroll: false },
 				);
 			}}

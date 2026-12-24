@@ -22,7 +22,6 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { toast } from "sonner";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useAddToListRadial } from "@/components/catalogue/use-add-to-list-radial";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
@@ -45,6 +44,7 @@ import {
 	fetchMyLogsForTv,
 	patchLog,
 } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 import { countTvLogsInScope } from "@/lib/tv-log-scope-prior";
 
 /** Hover shell — matches catalogue lobby tiles so radial aim stacks above neighbors. */
@@ -127,6 +127,7 @@ export function ListDetailPosterTile({
 		listingKind,
 		tmdbId,
 		title,
+		posterUrl,
 	});
 
 	/** Hydrate patron diary state when the radial opens — log id powers edit + heart toggle. */
@@ -169,7 +170,7 @@ export function ListDetailPosterTile({
 			typeof window !== "undefined" ? `${window.location.origin}${href}` : href;
 		try {
 			await navigator.clipboard.writeText(url);
-			toast.success("Link copied");
+			toast.success("Link copied", { icon: "link" });
 			onOpenChange(false);
 		} catch {
 			toast.error("Couldn't copy link");
@@ -247,78 +248,92 @@ export function ListDetailPosterTile({
 		tmdbId,
 	]);
 
-	const handleToggleFavorite = useCallback(async () => {
-		if (favoriteBusy || !latestLogId) {
-			if (!latestLogId) toast.error("Log this title first");
-			return;
-		}
-		const nextLiked = !liked;
-		setFavoriteBusy(true);
-		try {
-			const result = await patchLog(latestLogId, { liked: nextLiked });
-			if (!result.ok) {
-				toast.error("Couldn't update favorite");
+	const handleToggleFavorite = useCallback(
+		async function run() {
+			if (favoriteBusy || !latestLogId) {
+				if (!latestLogId) toast.error("Log this title first");
 				return;
 			}
-			setLiked(nextLiked);
-			toast.success(
-				nextLiked ? "Added to favorites" : "Removed from favorites",
-			);
-			onOpenChange(false);
-			if (!nextLiked && isFavoritesList) {
-				onMembershipRemoved?.(itemId);
+			const nextLiked = !liked;
+			setFavoriteBusy(true);
+			try {
+				const result = await patchLog(latestLogId, { liked: nextLiked });
+				if (!result.ok) {
+					toast.failed("Couldn't update favorite", () => run());
+					return;
+				}
+				setLiked(nextLiked);
+				toast.success(
+					nextLiked ? "Added to favorites" : "Removed from favorites",
+					{
+						art: { title, posterUrl },
+						icon: nextLiked ? "heart" : undefined,
+					},
+				);
+				onOpenChange(false);
+				if (!nextLiked && isFavoritesList) {
+					onMembershipRemoved?.(itemId);
+				}
+				refreshAfterMutation();
+			} catch {
+				toast.failed("Couldn't update favorite", () => run());
+			} finally {
+				setFavoriteBusy(false);
 			}
-			refreshAfterMutation();
-		} catch {
-			toast.error("Couldn't update favorite");
-		} finally {
-			setFavoriteBusy(false);
-		}
-	}, [
-		favoriteBusy,
-		isFavoritesList,
-		itemId,
-		latestLogId,
-		liked,
-		onMembershipRemoved,
-		onOpenChange,
-		refreshAfterMutation,
-	]);
+		},
+		[
+			favoriteBusy,
+			isFavoritesList,
+			itemId,
+			latestLogId,
+			liked,
+			onMembershipRemoved,
+			onOpenChange,
+			posterUrl,
+			refreshAfterMutation,
+			title,
+		],
+	);
 
-	const handleRemoveFromList = useCallback(async () => {
-		if (removeBusy || isFavoritesList) return;
-		setRemoveBusy(true);
-		try {
-			const result = await deleteListItem(
-				listId,
-				isMovie
-					? { listingKind: "movie", tmdbId }
-					: { listingKind: "tv", tmdbId },
-			);
-			if (!result.ok) {
-				toast.error("Couldn't remove from list");
-				return;
+	const handleRemoveFromList = useCallback(
+		async function run() {
+			if (removeBusy || isFavoritesList) return;
+			setRemoveBusy(true);
+			try {
+				const result = await deleteListItem(
+					listId,
+					isMovie
+						? { listingKind: "movie", tmdbId }
+						: { listingKind: "tv", tmdbId },
+				);
+				if (!result.ok) {
+					toast.failed("Couldn't remove from list", () => run());
+					return;
+				}
+				toast.success("Removed from list", { art: { title, posterUrl } });
+				onOpenChange(false);
+				onMembershipRemoved?.(itemId);
+				refreshAfterMutation();
+			} catch {
+				toast.failed("Couldn't remove from list", () => run());
+			} finally {
+				setRemoveBusy(false);
 			}
-			toast.success("Removed from list");
-			onOpenChange(false);
-			onMembershipRemoved?.(itemId);
-			refreshAfterMutation();
-		} catch {
-			toast.error("Couldn't remove from list");
-		} finally {
-			setRemoveBusy(false);
-		}
-	}, [
-		isFavoritesList,
-		isMovie,
-		itemId,
-		listId,
-		onMembershipRemoved,
-		onOpenChange,
-		refreshAfterMutation,
-		removeBusy,
-		tmdbId,
-	]);
+		},
+		[
+			isFavoritesList,
+			isMovie,
+			itemId,
+			listId,
+			onMembershipRemoved,
+			onOpenChange,
+			posterUrl,
+			refreshAfterMutation,
+			removeBusy,
+			title,
+			tmdbId,
+		],
+	);
 
 	const itemSpecs = useMemo(
 		() =>

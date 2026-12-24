@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { useCinematicAudio } from "@/components/cinema/sound-provider";
 import { api } from "@/lib/api";
+import { startVisiblePoll } from "@/lib/document-visibility";
 import {
 	mergeProfileAudioPreferences,
 	PROFILE_PREF_AUDIO,
@@ -31,7 +32,8 @@ export function StreakAudioWatcher() {
 
 	/** Refresh streak after logs without wiring every diary mutation site. */
 	useEffect(() => {
-		const interval = window.setInterval(() => {
+		// Hidden tabs skip the poll; returning to the tab reloads once.
+		const stopPoll = startVisiblePoll(() => {
 			void reload();
 		}, 45_000);
 		const onFocus = () => {
@@ -39,7 +41,7 @@ export function StreakAudioWatcher() {
 		};
 		window.addEventListener("focus", onFocus);
 		return () => {
-			window.clearInterval(interval);
+			stopPoll();
 			window.removeEventListener("focus", onFocus);
 		};
 	}, [reload]);

@@ -36,7 +36,7 @@ export function discordLinkStatusCopy(state: DiscordLinkVisualState): {
 		case "connected":
 			return {
 				pill: "Connected",
-				footer: "Connected — hidden on your profile",
+				footer: "Connected, and hidden on your profile",
 			};
 		case "setup":
 			return {

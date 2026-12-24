@@ -9,7 +9,6 @@ import {
 import { Button } from "@still/ui/components/button";
 import { Checkbox } from "@still/ui/components/checkbox";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
@@ -17,6 +16,7 @@ import {
 	fetchPlanCatalogue,
 	type PlanFeature,
 } from "@/lib/staff-plan-features-api";
+import { toast } from "@/lib/toast";
 
 const TIER_LABELS: Record<PlanTierId, string> = {
 	still: "Still",
@@ -72,7 +72,7 @@ export function StaffUserPlanForm({
 			})
 			.catch(() => {
 				if (!cancelled) {
-					toast.error("Could not load plan feature catalogue");
+					toast.error("Couldn't load plan feature catalogue");
 				}
 			})
 			.finally(() => {
@@ -110,7 +110,7 @@ export function StaffUserPlanForm({
 			});
 			if (res.error) {
 				toast.error(
-					errorMessage(res.error.value, "Could not update patron plan"),
+					errorMessage(res.error.value, "Couldn't update patron plan"),
 				);
 				return;
 			}
@@ -136,7 +136,7 @@ export function StaffUserPlanForm({
 			}
 			toast.success("Patron plan updated");
 		} catch (err) {
-			toast.error(errorMessage(err, "Could not update patron plan"));
+			toast.error(errorMessage(err, "Couldn't update patron plan"));
 		} finally {
 			setSaving(false);
 		}

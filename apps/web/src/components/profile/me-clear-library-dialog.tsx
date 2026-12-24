@@ -36,7 +36,7 @@ export function MeClearLibraryDialog({
 			});
 			if (!res.ok) {
 				setError(
-					"Couldn't clear your library — nothing was deleted. Try again.",
+					"Couldn't clear your library. Nothing was deleted. Try again.",
 				);
 				return;
 			}
@@ -44,7 +44,9 @@ export function MeClearLibraryDialog({
 			onClose();
 			router.refresh();
 		} catch {
-			setError("Couldn't clear your library — check your connection.");
+			setError(
+				"Couldn't clear your library. Check your connection and try again.",
+			);
 		} finally {
 			setIsBusy(false);
 		}

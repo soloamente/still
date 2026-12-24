@@ -10,7 +10,12 @@ import { TodayCircleCardSkeleton } from "@/components/home/today-circle-card-ske
 import { openRecommendBackSheet } from "@/components/recommend/recommend-back-sheet-root";
 import { openInviteEarnDialog } from "@/components/referrals/invite-earn-dialog-root";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
-import { isTmdbCdnUrl, tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
 import {
 	TODAY_CARD_ACTION_CLASSNAME,
 	TODAY_CARD_HEADING_CLASSNAME,
@@ -140,12 +145,13 @@ function TodayCircleActivityBody({
 				>
 					{posterUrl ? (
 						<Image
-							src={posterUrl}
+							src={tmdbCorsSrc(posterUrl)}
 							alt={`${title.name} poster`}
 							fill
 							sizes="56px"
 							className="object-cover"
 							unoptimized={isTmdbCdnUrl(posterUrl)}
+							crossOrigin={tmdbCrossOrigin(posterUrl)}
 						/>
 					) : null}
 				</Link>

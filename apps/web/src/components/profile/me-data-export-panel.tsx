@@ -1,14 +1,17 @@
 "use client";
 
-import { Button } from "@still/ui/components/button";
-import { Check, CircleAlert, Download } from "lucide-react";
+import { CircleCheckGlyph18 } from "@still/ui/icons/nucleo-ui/CircleCheckGlyph18";
+import { CircleWarningGlyph18 } from "@still/ui/icons/nucleo-ui/CircleWarningGlyph18";
+import { CloudDownloadGlyph18 } from "@still/ui/icons/nucleo-ui/CloudDownloadGlyph18";
+import { cn } from "@still/ui/lib/utils";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import {
-	MeSettingsPanel,
-	MeSettingsSection,
-} from "@/components/profile/me-settings-layout";
+	SETTINGS_PILL_CLASS,
+	SettingsGroup,
+	SettingsRow,
+} from "@/components/profile/settings-rows";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
 type ExportState =
@@ -89,14 +92,15 @@ export function MeDataExportPanel() {
 			if (res.status === 429) {
 				setState({
 					phase: "error",
-					message: "Export limit reached — try again in an hour.",
+					message:
+						"You've exported three times this hour. Try again in an hour.",
 				});
 				return;
 			}
 			if (!res.ok) {
 				setState({
 					phase: "error",
-					message: "Export failed — please try again.",
+					message: "Couldn't export your data. Try again.",
 				});
 				return;
 			}
@@ -114,59 +118,51 @@ export function MeDataExportPanel() {
 		} catch {
 			setState({
 				phase: "error",
-				message: "Export failed — check your connection and try again.",
+				message:
+					"Couldn't export your data. Check your connection and try again.",
 			});
 		}
 	}
 
 	return (
-		<div id="me-data-export-panel">
-			<MeSettingsSection
-				className="flex-none"
-				title="Export"
-				description="Download everything you've added to Sense as CSV files — diary, ratings, watchlist, reviews, lists, and TV progress."
+		<SettingsGroup id="me-data-export-panel" title="Export">
+			<SettingsRow
+				title="Download everything as CSV"
+				description="Diary, ratings, watchlist, reviews, lists and TV progress. Film files use the Letterboxd layout, so other apps can read them."
+				stacked
 			>
-				<MeSettingsPanel className="flex flex-none flex-col gap-4">
-					<div className="flex flex-wrap items-center justify-between gap-3">
-						<p className="max-w-prose text-pretty text-muted-foreground text-sm leading-relaxed">
-							Film CSVs use the Letterboxd layout, so they re-import anywhere.
-							TV data ships in separate files.
-						</p>
-						<Button
-							type="button"
-							size="pill"
-							onClick={() => void runExport()}
-							disabled={state.phase === "generating"}
-							className="min-w-44"
-						>
-							<Download className="size-4" aria-hidden />
-							<span ref={exportLabelRef} className="t-text-swap">
-								{exportLabel}
-							</span>
-						</Button>
-					</div>
-					{state.phase === "done" ? (
-						<p
-							className="t-panel-slide flex items-center gap-2 text-emerald-500 text-sm [--panel-translate-y:8px]"
-							data-open={statusOpen ? "true" : "false"}
-							role="status"
-						>
-							<Check className="size-4" aria-hidden />
-							Saved {state.filename}
-						</p>
-					) : null}
-					{state.phase === "error" ? (
-						<p
-							className="t-panel-slide flex items-center gap-2 text-destructive text-sm [--panel-translate-y:8px]"
-							data-open={statusOpen ? "true" : "false"}
-							role="status"
-						>
-							<CircleAlert className="size-4" aria-hidden />
-							{state.message}
-						</p>
-					) : null}
-				</MeSettingsPanel>
-			</MeSettingsSection>
-		</div>
+				<button
+					type="button"
+					onClick={() => void runExport()}
+					disabled={state.phase === "generating"}
+					className={cn(SETTINGS_PILL_CLASS, "min-w-44")}
+				>
+					<CloudDownloadGlyph18 className="size-4" aria-hidden />
+					<span ref={exportLabelRef} className="t-text-swap">
+						{exportLabel}
+					</span>
+				</button>
+			</SettingsRow>
+			{state.phase === "done" ? (
+				<p
+					className="t-panel-slide mb-4 flex items-center gap-2 text-foreground text-sm [--panel-translate-y:8px]"
+					data-open={statusOpen ? "true" : "false"}
+					role="status"
+				>
+					<CircleCheckGlyph18 className="size-4" aria-hidden />
+					Saved {state.filename}
+				</p>
+			) : null}
+			{state.phase === "error" ? (
+				<p
+					className="t-panel-slide mb-4 flex items-center gap-2 text-destructive text-sm [--panel-translate-y:8px]"
+					data-open={statusOpen ? "true" : "false"}
+					role="status"
+				>
+					<CircleWarningGlyph18 className="size-4" aria-hidden />
+					{state.message}
+				</p>
+			) : null}
+		</SettingsGroup>
 	);
 }

@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	GAME_PRICE_SYNC_MAX_AGE_MS,
 	parseGameCatalogueLimit,
+	parseGameCatalogueOffset,
 	pricePayloadForWatchRegion,
 	resolveGamePricePayloadAfterRefresh,
 	shouldRefreshGameSteamPrice,
@@ -79,24 +80,35 @@ describe("shouldRefreshGameSteamPrice", () => {
 });
 
 describe("pricePayloadForWatchRegion", () => {
-	test("without watch region, commerce fields are omitted", () => {
-		expect(pricePayloadForWatchRegion(samplePrice, null)).toEqual({
-			region: "us",
-		});
+	// Only the price is regional — requirements, DLC and achievements stay.
+	const withoutPrice = {
+		region: "us",
+		price: undefined,
+		requirements: samplePrice.requirements,
+		dlc: samplePrice.dlc,
+		achievements: samplePrice.achievements,
+	};
+
+	test("without watch region, the price is omitted", () => {
+		expect(pricePayloadForWatchRegion(samplePrice, null)).toEqual(withoutPrice);
 	});
 
-	test("wrong cached region omits commerce for the patron", () => {
-		expect(pricePayloadForWatchRegion(samplePrice, "gb")).toEqual({
-			region: "us",
-		});
+	test("wrong cached region omits the price for the patron", () => {
+		expect(pricePayloadForWatchRegion(samplePrice, "gb")).toEqual(withoutPrice);
 	});
 });
 
 describe("resolveGamePricePayloadAfterRefresh", () => {
-	test("failed Steam refresh omits price and related commerce", () => {
+	test("failed Steam refresh omits the price but keeps region-free data", () => {
 		expect(
 			resolveGamePricePayloadAfterRefresh(samplePrice, "us", null, true),
-		).toEqual({ region: "us" });
+		).toEqual({
+			region: "us",
+			price: undefined,
+			requirements: samplePrice.requirements,
+			dlc: samplePrice.dlc,
+			achievements: samplePrice.achievements,
+		});
 	});
 });
 
@@ -105,5 +117,13 @@ describe("parseGameCatalogueLimit", () => {
 		expect(parseGameCatalogueLimit(undefined)).toBe(24);
 		expect(parseGameCatalogueLimit(999)).toBe(60);
 		expect(parseGameCatalogueLimit(0)).toBe(1);
+	});
+});
+
+describe("parseGameCatalogueOffset", () => {
+	test("starts at 0 and ignores a negative window", () => {
+		expect(parseGameCatalogueOffset(undefined)).toBe(0);
+		expect(parseGameCatalogueOffset(-4)).toBe(0);
+		expect(parseGameCatalogueOffset(24.8)).toBe(24);
 	});
 });

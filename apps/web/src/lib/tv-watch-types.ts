@@ -34,6 +34,10 @@ export interface TvWatchNextEpisode {
 	episodeNumber: number;
 	episodeName?: string | null;
 	airDate?: string | null;
+	/** Air date of the episode before this one. Absent on older cached payloads. */
+	previousAirDate?: string | null;
+	/** The episode's own picture. Absent on older cached payloads. */
+	stillPath?: string | null;
 	/** From TMDb season detail — omitted on older cached API payloads; treat as unknown. */
 	seasonEpisodeCount?: number;
 }
@@ -42,6 +46,10 @@ export interface TvWatchShowSummary {
 	tmdbId: number;
 	title: string;
 	posterPath: string | null;
+	/** Absent on older cached payloads. */
+	backdropPath?: string | null;
+	/** Logo of the channel or service it first aired on. Absent on older cached payloads. */
+	networkLogoPath?: string | null;
 }
 
 /** `GET /api/tv-watch/me/by-tv/:tvId` and list rows. */
@@ -69,6 +77,7 @@ export interface TvEpisodeSummary {
 	air_date?: string | null;
 	still_path?: string | null;
 	runtime?: number | null;
+	overview?: string | null;
 }
 
 export const TV_WATCH_STATUS_LABELS: Record<TvWatchStatus, string> = {
@@ -77,9 +86,4 @@ export const TV_WATCH_STATUS_LABELS: Record<TvWatchStatus, string> = {
 	abandoned: "Abandoned",
 	finished: "Finished",
 	rewatching: "Rewatching",
-};
-
-export const TV_PROGRESS_MODE_LABELS: Record<TvProgressMode, string> = {
-	season: "By season",
-	episode: "By episode",
 };

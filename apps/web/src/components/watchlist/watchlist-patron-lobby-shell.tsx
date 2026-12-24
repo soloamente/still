@@ -23,11 +23,17 @@ import { watchlistOrderGridIsStale } from "@/lib/watchlist-lobby-order";
  */
 export function WatchlistPatronLobbyShell({
 	top,
+	toolbar,
 	providerChrome,
 	children,
 }: {
 	/** Tonight hero — lives inside the lobby card so media bleed cannot paint over sticky chrome. */
 	top?: ReactNode;
+	/**
+	 * Optional Saved pills (Watchlist · Wishlist · Quotes). First row of this
+	 * card, above the hero, so `/saved` can fill the shell like `/home`.
+	 */
+	toolbar?: ReactNode;
 	/** Platform row + composite pill — streamed beside the filter row from layout. */
 	providerChrome?: ReactNode;
 	children: ReactNode;
@@ -43,6 +49,10 @@ export function WatchlistPatronLobbyShell({
 						"relative overflow-visible",
 					)}
 				>
+					{toolbar ? (
+						// Solid floor so the hero's `-top-4` media bleed cannot cover the pills.
+						<div className="relative z-20 shrink-0 bg-card pb-4">{toolbar}</div>
+					) : null}
 					{top ? (
 						// Visible overflow so the hero media can bleed through `p-4` to the card edges.
 						<div className="relative z-0 min-w-0 shrink-0 overflow-visible">

@@ -8,7 +8,11 @@ import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-pl
 import { DetailArtworkPasitoStepper } from "@/components/movie/detail-artwork-pasito-stepper";
 import { isIgdbCdnUrl } from "@/lib/igdb-image-url";
 import { isListCoverProxySrc } from "@/lib/list-cover-image";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 export type MovieDetailHeroSlide = {
 	key: string;
@@ -89,7 +93,7 @@ export function MovieDetailHeroMedia({
 				<div className="absolute inset-0">
 					<Image
 						key={active.src}
-						src={active.src}
+						src={tmdbCorsSrc(active.src)}
 						alt={active.label}
 						fill
 						className="object-cover"
@@ -100,6 +104,7 @@ export function MovieDetailHeroMedia({
 							isTmdbCdnUrl(active.src) ||
 							isIgdbCdnUrl(active.src)
 						}
+						crossOrigin={tmdbCrossOrigin(active.src)}
 					/>
 				</div>
 				{posterOverlay}

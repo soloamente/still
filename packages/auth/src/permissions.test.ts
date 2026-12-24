@@ -129,6 +129,16 @@ describe("staff permission matrix", () => {
 		).toBe(false);
 	});
 
+	it("only owner and admin can edit the roadmap", () => {
+		expect(roles.owner.authorize({ roadmap: ["edit"] }).success).toBe(true);
+		expect(roles.admin.authorize({ roadmap: ["edit"] }).success).toBe(true);
+		for (const role of [roles.moderator, roles.support, roles.user]) {
+			expect(role.authorize({ roadmap: ["edit"] } as never).success).toBe(
+				false,
+			);
+		}
+	});
+
 	it("moderator has no feedback access", () => {
 		expect(
 			roles.moderator.authorize({ feedback: ["read"] } as never).success,

@@ -1,5 +1,10 @@
 import { db, profile } from "@still/db";
-import { patronAppRoomId } from "@still/realtime";
+import {
+	type PresenceDotState,
+	type PresenceStatus,
+	patronAppRoomId,
+	resolvePresenceState,
+} from "@still/realtime";
 import { and, eq, isNotNull } from "drizzle-orm";
 import {
 	activeListingPresenceUserIds,
@@ -13,6 +18,10 @@ import {
 	readActivityStatesForUserIds,
 } from "./presence-activity";
 import { fetchPublicPresenceProfilesByHandles } from "./presence-profile-metadata-cache";
+import {
+	fetchPresenceStatuses,
+	type PresenceStatusMap,
+} from "./presence-status";
 import {
 	PROFILE_PRIVACY_PRESENCE_VISIBILITY_PUBLIC,
 	readProfilePresenceVisibilityPref,
@@ -38,18 +47,21 @@ type PatronPresenceRow = {
 
 export type VisiblePatronPresence = {
 	handle: string;
-	state: PatronActivityState;
+	/** `offline` is only ever sent to the person appearing offline. */
+	state: PresenceDotState;
 };
 
 /**
  * Patrons the viewer may see as online — respects presence visibility prefs,
- * excludes the viewer, and attaches active/away state from Redis.
+ * leaves out the viewer and anyone appearing offline, and attaches the chosen
+ * status, or the active/away state when it is automatic.
  */
 export function pickVisiblePresenceForViewer(
 	viewerId: string,
 	rows: PatronPresenceRow[],
 	activeUserIds: ReadonlySet<string>,
 	activityByUserId: ReadonlyMap<string, PatronActivityState> = new Map(),
+	statusByUserId: PresenceStatusMap = new Map(),
 ): VisiblePatronPresence[] {
 	const presence: VisiblePatronPresence[] = [];
 
@@ -68,10 +80,13 @@ export function pickVisiblePresenceForViewer(
 			row.isMutualWithViewer;
 		if (!visibleToViewer) continue;
 
-		presence.push({
-			handle: handle.toLowerCase(),
-			state: activityByUserId.get(row.userId) ?? "active",
-		});
+		const state = resolvePresenceState(
+			statusByUserId.get(row.userId) ?? "online",
+			activityByUserId.get(row.userId) ?? "active",
+		);
+		if (state === "offline") continue;
+
+		presence.push({ handle: handle.toLowerCase(), state });
 	}
 
 	return presence;
@@ -81,6 +96,7 @@ export function pickVisiblePresenceForViewer(
 export function appendViewerSelfPresence(input: {
 	viewerId: string;
 	viewerHandle: string | null | undefined;
+	viewerStatus?: PresenceStatus;
 	requestedHandles: readonly string[];
 	activeUserIds: ReadonlySet<string>;
 	activityByUserId: ReadonlyMap<string, PatronActivityState>;
@@ -98,7 +114,10 @@ export function appendViewerSelfPresence(input: {
 		...input.presence,
 		{
 			handle,
-			state: input.activityByUserId.get(input.viewerId) ?? "active",
+			state: resolvePresenceState(
+				input.viewerStatus ?? "online",
+				input.activityByUserId.get(input.viewerId) ?? "active",
+			),
 		},
 	];
 }
@@ -136,6 +155,7 @@ async function resolveViewerSelfPresenceAppend(input: {
 	activityByUserId: ReadonlyMap<string, PatronActivityState>;
 	presence: VisiblePatronPresence[];
 	viewerHandleFromRows: string | null | undefined;
+	viewerStatus: PresenceStatus | undefined;
 }): Promise<VisiblePatronPresence[]> {
 	const viewerHandle =
 		input.viewerHandleFromRows?.trim().toLowerCase() ??
@@ -144,6 +164,7 @@ async function resolveViewerSelfPresenceAppend(input: {
 	return appendViewerSelfPresence({
 		viewerId: input.viewerId,
 		viewerHandle,
+		viewerStatus: input.viewerStatus,
 		requestedHandles: input.requestedHandles,
 		activeUserIds: input.activeUserIds,
 		activityByUserId: input.activityByUserId,
@@ -248,6 +269,7 @@ export async function resolveVisiblePresenceForViewer(
 					activityUserIds,
 				)
 			: new Map<string, PatronActivityState>();
+	const statusByUserId = await fetchPresenceStatuses(redis, activityUserIds);
 
 	const presence = pickVisiblePresenceForViewer(
 		viewerId,
@@ -257,6 +279,7 @@ export async function resolveVisiblePresenceForViewer(
 		})),
 		activeUserIds,
 		activityByUserId,
+		statusByUserId,
 	);
 
 	const viewerHandleFromRows =
@@ -269,6 +292,7 @@ export async function resolveVisiblePresenceForViewer(
 		activityByUserId,
 		presence,
 		viewerHandleFromRows,
+		viewerStatus: statusByUserId.get(viewerId),
 	});
 }
 
@@ -280,6 +304,7 @@ export async function resolveVisiblePresenceFromOccupancy(
 	viewerId: string,
 	requestedHandles: string[],
 	entries: { userId: string; activityState: PatronActivityState }[],
+	redis: ListingPresenceRedis | null = null,
 ): Promise<VisiblePatronPresence[]> {
 	const handles = normalizePatronOnlineHandleBatch(requestedHandles);
 	if (handles.length === 0 || entries.length === 0) return [];
@@ -300,6 +325,11 @@ export async function resolveVisiblePresenceFromOccupancy(
 		candidateIds.filter((id) => mutualAll.includes(id)),
 	);
 
+	const statusByUserId = await fetchPresenceStatuses(redis, [
+		...candidateIds,
+		viewerId,
+	]);
+
 	const presence = pickVisiblePresenceForViewer(
 		viewerId,
 		rows.map((row) => ({
@@ -308,6 +338,7 @@ export async function resolveVisiblePresenceFromOccupancy(
 		})),
 		activeUserIds,
 		activityByUserId,
+		statusByUserId,
 	);
 
 	const viewerHandleFromRows =
@@ -320,6 +351,7 @@ export async function resolveVisiblePresenceFromOccupancy(
 		activityByUserId,
 		presence,
 		viewerHandleFromRows,
+		viewerStatus: statusByUserId.get(viewerId),
 	});
 }
 
@@ -371,6 +403,7 @@ export async function resolveOnlinePresenceForViewer(
 						viewerId,
 						requestedHandles,
 						workerEntries,
+						redis,
 					),
 					fromRedis,
 				)
@@ -404,6 +437,8 @@ export async function resolveOnlinePresenceForViewer(
 		activityByUserId.set(entry.userId, entry.activityState);
 	}
 
+	const viewerStatuses = await fetchPresenceStatuses(redis, [viewerId]);
+
 	return resolveViewerSelfPresenceAppend({
 		viewerId,
 		requestedHandles: handles,
@@ -411,5 +446,6 @@ export async function resolveOnlinePresenceForViewer(
 		activityByUserId,
 		presence: merged,
 		viewerHandleFromRows: null,
+		viewerStatus: viewerStatuses.get(viewerId),
 	});
 }

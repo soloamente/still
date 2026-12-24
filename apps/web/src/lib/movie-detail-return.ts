@@ -187,9 +187,6 @@ export function resolveMovieDetailReturnFromPath(
 	if (pathname === "/achievements" || pathname.startsWith("/achievements")) {
 		return { href: "/achievements", label: "Achievements" };
 	}
-	if (pathname === "/notifications" || pathname.startsWith("/notifications")) {
-		return { href: "/notifications", label: "Notifications" };
-	}
 	if (pathname === "/chat" || pathname.startsWith("/chat")) {
 		return { href: "/chat", label: "Chat" };
 	}
@@ -336,31 +333,6 @@ export function resolveProfileReturn(
 
 	// Settings exposes its own Profile pill — profile back should escape to home, not ping-pong.
 	if (isMeSettingsReturnHref(candidate.href)) {
-		return fallback;
-	}
-
-	return candidate;
-}
-
-/**
- * Settings shell back target — remembers the prior in-app route (home, profile, etc.)
- * instead of always linking to the public profile.
- */
-export function resolveSettingsReturn(pathname: string): MovieDetailReturn {
-	const fallback = homeBrowseFallback();
-	if (typeof window === "undefined") return fallback;
-
-	const candidate = resolveDetailReturnCandidate();
-	if (!candidate) return fallback;
-
-	const currentPath = parseReturnPathname(pathname);
-	const targetPath = parseReturnPathname(candidate.href);
-	if (
-		currentPath &&
-		targetPath &&
-		isMeSettingsPath(currentPath) &&
-		isMeSettingsPath(targetPath)
-	) {
 		return fallback;
 	}
 

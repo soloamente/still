@@ -8,7 +8,6 @@ import { Loader2 } from "lucide-react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import {
 	ListingDetailTrailerCircleButton,
-	ListingDetailTrailerSheet,
 	useListingTrailer,
 } from "@/components/detail/listing-detail-trailer";
 import { AddToListControl } from "@/components/list/add-to-list-control";
@@ -17,7 +16,6 @@ import { DetailWatchlistButton } from "@/components/movie/detail-watchlist-butto
 import { useTvDetailWatchContext } from "@/components/tv/tv-detail-watch-context";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import {
-	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	DETAIL_MOTION_PRESSABLE_CLASS,
 	DETAIL_MOTION_SWAP_CLASS,
 	useDetailActionMotion,
@@ -41,7 +39,12 @@ const STATUS_OPTIONS: TvWatchStatus[] = [
  * Hero block for TV — watchlist, start watching / mark next, diary log, status chips,
  * and continue line. Uses `TvDetailWatchProvider` for a single progress + diary fetch.
  */
-export function TvDetailPrimaryActions() {
+export function TvDetailPrimaryActions({
+	posterUrl,
+}: {
+	/** Lights the room around the trailer. */
+	posterUrl?: string | null;
+}) {
 	const { tvId, title, tvWatch, userState } = useTvDetailWatchContext();
 	const {
 		hydrated: watchHydrated,
@@ -72,21 +75,13 @@ export function TvDetailPrimaryActions() {
 	const motionProps = useDetailActionMotion();
 	const continueLabel = formatTvNextEpisodeLabel(nextEpisode);
 
-	const {
-		trailer,
-		ready: trailerReady,
-		open: trailerOpen,
-		setOpen: setTrailerOpen,
-		embedSrc: trailerEmbedSrc,
-	} = useListingTrailer("tv", tvId);
+	const { trailer, ready: trailerReady } = useListingTrailer("tv", tvId);
 	const showTrailerButton = trailer != null;
 	const showWatchlistSlot =
 		!hasLogged && !hasWatch && (!trailerReady || !trailer);
 	const showTrailerInWatchlistSlot =
 		!hasLogged && !hasWatch && showTrailerButton;
-	const episodeModeActive = watch?.progressMode === "episode";
-	const showMarkNext =
-		hasWatch && isActivelyTracking && episodeModeActive && nextEpisode != null;
+	const showMarkNext = hasWatch && isActivelyTracking && nextEpisode != null;
 
 	/** Secondary diary control — only when primary is not already “Log to diary”. */
 	const showDiarySecondary = hasLogged ? true : hasWatch && showMarkNext;
@@ -97,11 +92,6 @@ export function TvDetailPrimaryActions() {
 		"disabled:pointer-events-none disabled:opacity-40",
 	);
 
-	/** Leading “Watch trailer” text pill — canvas fill on the hero, same height as the primary. */
-	const trailerPill = cn(
-		"inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-background px-4 font-medium text-foreground text-sm sm:px-5 sm:text-base",
-		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-	);
 	const primaryPill = cn(
 		"inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground px-4 py-3 font-semibold text-background text-sm sm:px-5 sm:text-base",
 		"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
@@ -161,7 +151,7 @@ export function TvDetailPrimaryActions() {
 				/>
 			) : null}
 
-			<TooltipProvider delay={0} closeDelay={80}>
+			<TooltipProvider>
 				<LayoutGroup id={`tv-detail-actions-${tvId}`}>
 					<motion.div
 						layout
@@ -185,7 +175,7 @@ export function TvDetailPrimaryActions() {
 									/>
 								</motion.div>
 							) : null}
-							{showTrailerInWatchlistSlot ? (
+							{showTrailerInWatchlistSlot && trailer ? (
 								<motion.div
 									key="trailer-slot-unlogged"
 									layout
@@ -196,10 +186,10 @@ export function TvDetailPrimaryActions() {
 								>
 									<ListingDetailTrailerCircleButton
 										title={title}
-										circleClassName={trailerPill}
-										label="Watch trailer"
+										circleClassName={circle}
 										disabled={!hydrated}
-										onOpen={() => setTrailerOpen(true)}
+										video={trailer}
+										artworkUrl={posterUrl}
 										layout
 									/>
 								</motion.div>
@@ -333,7 +323,7 @@ export function TvDetailPrimaryActions() {
 							</DetailIconTooltip>
 						) : null}
 
-						{showTrailerButton && (hasLogged || hasWatch) ? (
+						{trailer && (hasLogged || hasWatch) ? (
 							<motion.div
 								key="trailer-slot-active"
 								layout
@@ -346,26 +336,19 @@ export function TvDetailPrimaryActions() {
 									title={title}
 									circleClassName={circle}
 									disabled={!hydrated}
-									onOpen={() => setTrailerOpen(true)}
+									video={trailer}
+									artworkUrl={posterUrl}
 									layout
 								/>
 							</motion.div>
 						) : null}
 
 						<AddToListControl
-							media={{ listingKind: "tv", tmdbId: tvId, title }}
+							media={{ listingKind: "tv", tmdbId: tvId, title, posterUrl }}
 							disabled={!hydrated}
 						/>
 					</motion.div>
 				</LayoutGroup>
-				{showTrailerButton ? (
-					<ListingDetailTrailerSheet
-						title={title}
-						open={trailerOpen}
-						onOpenChange={setTrailerOpen}
-						embedSrc={trailerEmbedSrc}
-					/>
-				) : null}
 			</TooltipProvider>
 		</div>
 	);

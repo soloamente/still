@@ -32,6 +32,7 @@ import {
 	contentVisibilityWhere,
 	visibilitySchema,
 } from "../lib/content-visibility";
+import { fetchGameAwards } from "../lib/game-awards";
 import {
 	buildIgdbCatalogueQuery,
 	buildIgdbGameNameMatchQuery,
@@ -43,6 +44,7 @@ import {
 	isPopScoreCatalogueGame,
 	recentPopScore,
 } from "../lib/game-catalogue";
+import { gameCommunityPlay } from "../lib/game-community-play";
 import { gameCommunityScore } from "../lib/game-community-score";
 import { fetchGameDetailExtras } from "../lib/game-detail-extras";
 import {
@@ -55,6 +57,11 @@ import {
 	mapIgdbGame,
 	mapTimeToBeat,
 } from "../lib/game-igdb-map";
+import {
+	IGDB_TITLE_LOGO_FIELDS,
+	type IgdbArtworkRow,
+	pickIgdbTitleLogoUrl,
+} from "../lib/game-igdb-title-logo";
 import { fetchGameCredits, fetchGameMedia } from "../lib/game-media-credits";
 import {
 	type GamePlatformGroup,
@@ -71,10 +78,17 @@ import {
 	shouldRefreshGameSteamPrice,
 } from "../lib/game-price-cache";
 import {
+	type GameSearchFacet,
+	gameSearchFacetConditions,
+	parseGameSearchFacets,
+} from "../lib/game-search-facets";
+import { rankGameMatches } from "../lib/game-search-rank";
+import {
 	GAME_SEARCH_STUDIOS,
 	type GameSearchStudio,
 	gameSearchStudioById,
 	gameStudioMatchSql,
+	parseGameCompanyId,
 } from "../lib/game-search-studios";
 import {
 	buildGameAchievementsPayload,
@@ -225,6 +239,10 @@ type GameDetailPayload = {
 	steamAppChecked?: boolean;
 	/** Steam's transparent title logo; `null` once checked and absent. */
 	titleLogoUrl?: string | null;
+	/** Set once the IGDB logo artworks were checked. */
+	igdbLogoChecked?: boolean;
+	/** IGDB logo artwork (white, else color) — preferred over Steam's. */
+	igdbTitleLogoUrl?: string | null;
 };
 
 type GamePricePayload = StoredGamePricePayload & {
@@ -516,8 +534,7 @@ function storeNamesForGroups(
 function screenshotUrls(imageIds: readonly string[] | undefined): string[] {
 	if (!imageIds?.length) return [];
 	return imageIds.map(
-		(id) =>
-			`https://images.igdb.com/igdb/image/upload/t_screenshot_huge/${id}.jpg`,
+		(id) => `https://images.igdb.com/igdb/image/upload/t_1080p/${id}.jpg`,
 	);
 }
 
@@ -679,6 +696,7 @@ function serializeGridRow(row: GameGridRow) {
 		year: row.year,
 		coverUrl: row.coverUrl,
 		releaseDate: row.releaseDate?.toISOString() ?? null,
+		popularity: row.popularity,
 	};
 }
 
@@ -936,7 +954,8 @@ async function readIgdbCataloguePage(input: {
 }
 
 async function readIgdbStudioPage(input: {
-	studio: Pick<GameSearchStudio, "id">;
+	studio: Pick<GameSearchStudio, "id"> | null;
+	facets?: readonly GameSearchFacet[];
 	showAdultContent: boolean;
 	limit: number;
 	offset: number;
@@ -946,7 +965,8 @@ async function readIgdbStudioPage(input: {
 		"games",
 		buildIgdbGameStudioQuery({
 			fields: IGDB_GAME_FIELDS,
-			companyId: input.studio.id,
+			companyId: input.studio?.id ?? null,
+			conditions: gameSearchFacetConditions(input.facets ?? []),
 			limit: input.limit,
 			offset: input.offset,
 			q: input.search,
@@ -1006,6 +1026,7 @@ async function readLocalCataloguePage(input: {
 			year: game.year,
 			coverUrl: game.coverUrl,
 			releaseDate: game.releaseDate,
+			popularity: game.popularity,
 		})
 		.from(game)
 		.orderBy(...orderBy)
@@ -1017,6 +1038,19 @@ async function readLocalCataloguePage(input: {
 		hasMore: rows.length === input.limit,
 		nextOffset: input.offset + rows.length,
 	};
+}
+
+/** Makes sure a `game` row exists before something points at it. */
+export async function ensureGameCached(igdbId: number): Promise<boolean> {
+	const [existing] = await db
+		.select({ id: game.igdbId })
+		.from(game)
+		.where(eq(game.igdbId, igdbId))
+		.limit(1);
+	if (existing) return true;
+	const payload = await fetchIgdbGameById(igdbId);
+	if (!payload) return false;
+	return (await upsertGameFromIgdb(payload)) != null;
 }
 
 export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
@@ -1085,64 +1119,75 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 	}))
 	.get(
 		"/search",
-		async ({ query, user }) => {
+		async ({ query, request, user }) => {
 			const q = (query.q ?? "").trim();
+			// Repeatable, so it is read from the URL rather than the parsed query.
+			const facets = parseGameSearchFacets(
+				new URL(request.url).searchParams.getAll("facet"),
+			);
 			const limit = Math.min(Math.max(1, Number(query.limit ?? 20) || 20), 40);
 			const offset = parseOffsetParam(query.offset);
 			const showAdultContent = await getShowAdultContentForUser(user?.id);
-			const studio = gameSearchStudioById(query.company);
+			// Any IGDB company (rail logo or a game page's studio credit). Rail
+			// studios also know their credited names for the offline fallback.
+			const companyId = parseGameCompanyId(query.company);
+			const railStudio = gameSearchStudioById(companyId);
 			// An empty query is the popular catalogue, the same list as the Popular chip.
-			// A studio logo limits that list to games credited to that company.
-			const page = studio
-				? ((await readIgdbStudioPage({
-						studio,
-						showAdultContent,
-						limit,
-						offset,
-						search: q || undefined,
-					})) ??
-					(await readLocalCataloguePage({
-						slice: "popular",
-						platform: "all",
-						showAdultContent,
-						limit,
-						offset,
-						search: q || undefined,
-						studio,
-					})))
-				: q
-					? ((await readIgdbCataloguePage({
-							slice: "popular",
-							platform: "all",
+			// A studio limits that list to games credited to that company.
+			const page =
+				companyId != null || facets.length > 0
+					? ((await readIgdbStudioPage({
+							studio: companyId != null ? { id: companyId } : null,
+							facets,
 							showAdultContent,
 							limit,
 							offset,
-							search: q,
+							search: q || undefined,
 						})) ??
-						(await readLocalCataloguePage({
-							slice: "popular",
-							platform: "all",
-							showAdultContent,
-							limit,
-							offset,
-							search: q,
-						})))
-					: ((await readIgdbCataloguePage({
-							slice: "popular",
-							platform: "all",
-							showAdultContent,
-							limit,
-							offset,
-						})) ??
-						(await readLocalCataloguePage({
-							slice: "popular",
-							platform: "all",
-							showAdultContent,
-							limit,
-							offset,
-						})));
+						(railStudio && facets.length === 0
+							? await readLocalCataloguePage({
+									slice: "popular",
+									platform: "all",
+									showAdultContent,
+									limit,
+									offset,
+									search: q || undefined,
+									studio: railStudio,
+								})
+							: { games: [], hasMore: false, nextOffset: offset }))
+					: q
+						? ((await readIgdbCataloguePage({
+								slice: "popular",
+								platform: "all",
+								showAdultContent,
+								limit,
+								offset,
+								search: q,
+							})) ??
+							(await readLocalCataloguePage({
+								slice: "popular",
+								platform: "all",
+								showAdultContent,
+								limit,
+								offset,
+								search: q,
+							})))
+						: ((await readIgdbCataloguePage({
+								slice: "popular",
+								platform: "all",
+								showAdultContent,
+								limit,
+								offset,
+							})) ??
+							(await readLocalCataloguePage({
+								slice: "popular",
+								platform: "all",
+								showAdultContent,
+								limit,
+								offset,
+							})));
 			return {
-				results: page.games.map((row) =>
+				results: rankGameMatches(q, page.games).map((row) =>
 					buildGameSearchHit({
 						igdbId: row.igdbId,
 						title: row.title,
@@ -1160,6 +1205,8 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 				offset: t.Optional(t.String()),
 				/** IGDB company id from the Games studio rail. Unknown ids are ignored. */
 				company: t.Optional(t.String()),
+				/** `genre:Adventure`, `theme:…`, `engine:…` or `age:PEGI 18`; repeatable. */
+				facet: t.Optional(t.Any()),
 			}),
 		},
 	)
@@ -1502,7 +1549,31 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 					row = { ...row, steamAppId: fullGameId, pricePayload: {} };
 				}
 			}
-			if (row.steamAppId != null && detailPayload.titleLogoUrl === undefined) {
+			// Title logo from IGDB artworks, looked up once per game. Steam's logo,
+			// then the title text, are the fallbacks.
+			if (detailPayload.igdbLogoChecked !== true && igdbClientConfigured()) {
+				const logoRows = (await postIgdb(
+					"games",
+					`fields ${IGDB_TITLE_LOGO_FIELDS}; where id = ${row.igdbId};`,
+				)) as { artworks?: IgdbArtworkRow[] }[] | null;
+				// `null` means the request failed — try again on a later visit.
+				if (logoRows) {
+					detailPayload = {
+						...detailPayload,
+						igdbLogoChecked: true,
+						igdbTitleLogoUrl: pickIgdbTitleLogoUrl(logoRows[0]?.artworks),
+					};
+					await db
+						.update(game)
+						.set({ detailPayload })
+						.where(eq(game.igdbId, row.igdbId));
+				}
+			}
+			if (
+				row.steamAppId != null &&
+				detailPayload.titleLogoUrl === undefined &&
+				detailPayload.igdbTitleLogoUrl == null
+			) {
 				const titleLogoUrl = await findSteamTitleLogoUrl(row.steamAppId);
 				detailPayload = { ...detailPayload, titleLogoUrl };
 				await db
@@ -1561,11 +1632,19 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			}
 
 			const logs = await db
-				.select({ visibility: log.visibility, rating: log.rating })
+				.select({
+					visibility: log.visibility,
+					rating: log.rating,
+					gameStatus: log.gameStatus,
+					gameHours: log.gameHours,
+				})
 				.from(log)
 				.where(and(eq(log.gameId, igdbId), isNull(log.removedAt)));
 
-			const community = gameCommunityScore(logs);
+			const community = {
+				...gameCommunityScore(logs),
+				...gameCommunityPlay(logs),
+			};
 			const groups = platformGroupsFromStored(row.platforms ?? []);
 			const storeNames =
 				detailPayload.storeNames ?? storeNamesForGroups(groups, row.steamAppId);
@@ -1653,7 +1732,8 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 				title: row.title,
 				year: row.year,
 				steamAppId: row.steamAppId,
-				titleLogoUrl: detailPayload.titleLogoUrl ?? null,
+				titleLogoUrl:
+					detailPayload.igdbTitleLogoUrl ?? detailPayload.titleLogoUrl ?? null,
 				summary: row.summary,
 				coverUrl: row.coverUrl,
 				releaseDate: row.releaseDate?.toISOString() ?? null,
@@ -1697,7 +1777,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		{ params: t.Object({ id: t.String() }) },
 	)
 	/**
-	 * Info-tab extras: game modes, critic scores, awards, series and DLC.
+	 * Info-tab extras: game modes, critic scores, facts, series, DLC and similar games.
 	 * Shared by everyone and cached a day; loaded after the page paints.
 	 */
 	.get(
@@ -1721,6 +1801,28 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 		},
 		{ params: t.Object({ id: t.String() }) },
 	)
+	/** Awards on their own: Wikidata takes seconds, the other extras do not. */
+	.get(
+		"/:id/awards",
+		async ({ params, status }) => {
+			const igdbId = Number.parseInt(params.id, 10);
+			if (!Number.isFinite(igdbId)) return status(404, "Not found");
+			const [row] = await db
+				.select({ steamAppId: game.steamAppId })
+				.from(game)
+				.where(eq(game.igdbId, igdbId))
+				.limit(1);
+			if (!row) return status(404, "Not found");
+			const awards = await fetchGameAwards({
+				igdbId,
+				steamAppId: row.steamAppId,
+				igdb: postIgdb,
+			});
+			if (!awards) return status(503, "Awards are unavailable right now");
+			return { awards };
+		},
+		{ params: t.Object({ id: t.String() }) },
+	)
 	/** Today pick for the /games hero, from the patron game logs. */
 	.get("/for-you", async ({ user }) => {
 		if (!user) return { picks: [] };
@@ -1729,7 +1831,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 	/** Games the patron marked Playing, for the /games Playing row. */
 	.get("/me/playing", async ({ user }) => {
 		if (!user) return { games: [] };
-		return { games: await fetchGamesPlaying(user.id) };
+		return { games: await fetchGamesPlaying(user.id, postIgdb) };
 	})
 	/** Trailers, gameplay clips and screenshots — cached a day, loaded after paint. */
 	.get(

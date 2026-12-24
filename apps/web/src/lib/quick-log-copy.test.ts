@@ -13,7 +13,7 @@ describe("quickLogSubmitLabel", () => {
 				rewatch: false,
 				logScope: "show",
 			}),
-		).toBe("Add movie");
+		).toBe("Save rating");
 	});
 
 	test("movie rewatch", () => {

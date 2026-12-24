@@ -25,6 +25,8 @@ import {
 	resolveDiscoverStreamingProviderScope,
 	searchDialogStreamingProvidersListingRegion,
 } from "../lib/discover-streaming-provider-scope";
+import { fetchFamiliarFaces } from "../lib/familiar-faces";
+import { franchiseSeenKeys, resolveFranchise } from "../lib/franchise-resolve";
 import {
 	buildHeroArtworkSlides,
 	buildScreenshotSlides,
@@ -845,6 +847,26 @@ export const moviesRoute = new Elysia({
 		if (!Number.isFinite(id) || id <= 0) return status(400, "Invalid id");
 		const overview = await resolveMovieHeroOverview(id);
 		return { overview };
+	})
+	/** Cast and directors the viewer already knows from their own diary. */
+	.get("/:id/familiar-faces", async ({ params, status, user }) => {
+		const id = Number(params.id);
+		if (!Number.isInteger(id) || id <= 0) return status(400, "Invalid id");
+		if (!user) return { people: [] };
+		try {
+			return await fetchFamiliarFaces(user.id, "movie", id);
+		} catch (err) {
+			console.error("[movies] familiar faces failed", err);
+			return status(502, "Couldn't load familiar faces");
+		}
+	})
+	/** Franchise / watch-order groups — public; `seenKeys` only when signed in. */
+	.get("/:id/franchise", async ({ params, status, user }) => {
+		const id = Number(params.id);
+		if (!Number.isInteger(id) || id <= 0) return status(400, "Invalid id");
+		const franchise = await resolveFranchise("movie", id);
+		const seenKeys = user ? await franchiseSeenKeys(user.id, franchise) : [];
+		return { ...franchise, seenKeys };
 	})
 	/**
 	 * Rent/buy prices for every country (Streaming Availability).

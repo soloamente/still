@@ -1,0 +1,548 @@
+/*
+ * Sense notifications (`sense-toaster.tsx`, `sense-toast.tsx`).
+ *
+ * Built like the site's own pill bars: a track with `--card` pieces inside it.
+ * The track is `--background` lifted a step, so it shows on canvas and on cards.
+ * When the news is about a title, its poster stands up out of the pill and the
+ * track takes the poster's sampled colour.
+ */
+.sense-toaster {
+	--toast-gap: 1.375rem;
+	--toast-peek: 11px;
+	--toast-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--toast-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+	bottom: calc(
+		var(--keyboard-inset, 0px) +
+		max(1.25rem, env(safe-area-inset-bottom, 0px), var(--toast-lift, 0px))
+	);
+	width: min(27rem, calc(100vw - 1.5rem));
+	height: var(--toast-front-height);
+	pointer-events: none;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+	/* A soft spring: one small overshoot, then still. */
+	.sense-toaster {
+		--toast-ease: linear(
+			0,
+			0.06 4%,
+			0.42 14%,
+			0.74 23%,
+			0.96 33%,
+			1.035 41%,
+			1.045 48%,
+			1.02 60%,
+			1.002 74%,
+			1
+		);
+	}
+}
+
+/* The gaps between fanned-out toasts still count as the stack. */
+.sense-toaster[data-expanded] {
+	height: calc(
+		var(--toast-stack-height) +
+		(var(--toast-count) - 1) *
+		var(--toast-gap)
+	);
+	pointer-events: auto;
+}
+
+.sense-toast {
+	--toast-y: calc(var(--toast-index) * -1 * var(--toast-peek));
+	/* How far back it sits; nothing recedes once the stack fans out. */
+	--depth: var(--toast-index);
+	--track: color-mix(
+		in oklab,
+		var(--background),
+		var(--foreground) calc(9% + var(--depth) * 6%)
+	);
+	--piece: var(--card);
+	--piece-hover: color-mix(in oklab, var(--card), var(--foreground) 10%);
+	--ink: var(--foreground);
+	--ink-soft: color-mix(in oklab, var(--foreground) 66%, var(--background));
+	position: absolute;
+	inset-inline: 0;
+	bottom: 0;
+	z-index: calc(100 - var(--toast-index));
+	width: fit-content;
+	max-width: 100%;
+	height: var(--toast-height);
+	margin-inline: auto;
+	outline: none;
+	color: var(--ink);
+	/* A modal underneath may turn pointer events off for the whole page. */
+	pointer-events: auto;
+	cursor: grab;
+	touch-action: pan-y;
+	user-select: none;
+	transform-origin: 50% 0;
+	translate: var(--toast-swipe-x, 0px)
+		calc(var(--toast-y) + var(--toast-swipe-y, 0px));
+	scale: calc(1 - var(--toast-index) * 0.06);
+	transition:
+		translate 560ms var(--toast-ease),
+		scale 560ms var(--toast-ease),
+		opacity 200ms ease-out;
+}
+
+.sense-toast[data-poster] {
+	/* The poster's hue at one fixed depth: rich, and always dark enough for white. */
+	--track: oklch(
+		from var(--tint, #2c2c30) calc(0.39 - var(--depth) * 0.07)
+			min(c * 1.1, 0.095) h
+	);
+	--piece: rgb(255 255 255 / 0.15);
+	--piece-hover: rgb(255 255 255 / 0.26);
+	--ink: #fff;
+	--ink-soft: rgb(255 255 255 / 0.76);
+}
+
+.sense-toast:not([data-front], [data-expanded]) {
+	height: var(--toast-front-height);
+}
+
+.sense-toast[data-expanded] {
+	--depth: 0;
+	--toast-y: calc(
+		-1 *
+		(var(--toast-offset) + var(--toast-index) * var(--toast-gap))
+	);
+	scale: 1;
+}
+
+.sense-toast:active {
+	cursor: grabbing;
+}
+
+.sense-toast[data-starting-style] {
+	transition: none;
+	opacity: 0;
+}
+
+.sense-toast[data-starting-style][data-front] {
+	--toast-y: calc(100% + 1.25rem);
+}
+
+.sense-toast[data-ending-style] {
+	opacity: 0;
+	transition:
+		translate 340ms cubic-bezier(0.5, 0, 0.75, 0),
+		opacity 120ms ease-in 220ms;
+}
+
+.sense-toast[data-ending-style][data-front] {
+	--toast-y: 2.5rem;
+}
+
+.sense-toast[data-swipe-direction="down"] {
+	--toast-y: calc(100% + 1.5rem);
+}
+
+.sense-toast[data-swiping] {
+	transition: none;
+}
+
+/* ---- Track ---- */
+
+.sense-toast-track {
+	--dot: calc(50% - 1.75rem);
+	position: absolute;
+	inset: 0;
+	border-radius: 1.75rem;
+	background: var(--track);
+	clip-path: inset(0 0 round 1.75rem);
+	animation: sense-toast-open 620ms var(--toast-ease) 60ms backwards;
+	transition:
+		background-color 320ms ease-out,
+		clip-path 420ms var(--toast-ease);
+}
+
+/* Toasts at the back tuck in behind the front one, however long they are. */
+.sense-toast:not([data-front], [data-expanded]) .sense-toast-track {
+	clip-path: inset(
+		0 max(0px, (100% - var(--toast-front-width, 100%)) / 2) round 1.75rem
+	);
+	transition:
+		background-color 320ms ease-out,
+		clip-path 560ms var(--toast-ease);
+}
+
+.sense-toast[data-ending-style] .sense-toast-track {
+	clip-path: inset(0 var(--dot) round 1.75rem);
+}
+
+.sense-toast:focus-visible .sense-toast-track {
+	box-shadow: inset 0 0 0 2px var(--ink-soft);
+}
+
+@keyframes sense-toast-open {
+	from {
+		clip-path: inset(0 var(--dot) round 1.75rem);
+	}
+}
+
+/* ---- Contents ---- */
+
+.sense-toast-body {
+	position: relative;
+	display: flex;
+	min-height: 3.5rem;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.25rem;
+	transition: opacity 180ms ease-out;
+}
+
+.sense-toast:not([data-front], [data-expanded]) .sense-toast-body {
+	opacity: 0;
+}
+
+.sense-toast[data-ending-style] .sense-toast-body {
+	opacity: 0;
+	transition-duration: 110ms;
+}
+
+.sense-toast-copy {
+	min-width: 0;
+	flex: 1;
+	/* Two lines come to 3rem, the same as the pieces beside them. */
+	padding-block: 0.3125rem;
+	animation: sense-toast-focus 360ms ease-out 170ms backwards;
+}
+
+.sense-toast-copy:first-child {
+	padding-inline-start: 1rem;
+}
+
+.sense-toast-copy:last-child {
+	padding-inline-end: 1.25rem;
+}
+
+@keyframes sense-toast-focus {
+	from {
+		opacity: 0;
+		filter: blur(6px);
+		translate: -8px 0;
+	}
+}
+
+.sense-toast-title {
+	font-weight: 500;
+	font-size: 0.9375rem;
+	line-height: 1.25rem;
+	letter-spacing: -0.01em;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.sense-toast[data-poster] .sense-toast-title {
+	display: -webkit-box;
+	overflow: hidden;
+	font-weight: 600;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+}
+
+.sense-toast-description {
+	color: var(--ink-soft);
+	font-size: 0.8125rem;
+	line-height: 1.125rem;
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+/* ---- Poster ---- */
+
+.sense-toast-poster {
+	position: relative;
+	width: 2.75rem;
+	flex: none;
+	align-self: stretch;
+	margin-inline-start: 0.625rem;
+	perspective: 320px;
+}
+
+.sense-toast-poster img {
+	position: absolute;
+	bottom: 0.25rem;
+	left: 0;
+	width: 2.75rem;
+	height: 4.125rem;
+	border-radius: 0.5rem;
+	object-fit: cover;
+	transform-origin: 50% 100%;
+	transform: rotate(-5deg) rotateY(calc(var(--lean, 0) * 34deg));
+	animation: sense-toast-toss 640ms var(--toast-ease) 120ms backwards;
+	transition:
+		transform 420ms var(--toast-ease),
+		filter 320ms ease-out;
+}
+
+@keyframes sense-toast-toss {
+	from {
+		opacity: 0;
+		transform: translateY(2.5rem) rotate(-34deg) scale(0.7);
+	}
+}
+
+/* A removed title slumps and loses its colour; undoing stands it back up. */
+.sense-toast[data-removed] .sense-toast-poster img {
+	filter: grayscale(1) brightness(0.75);
+	transform: translateY(0.375rem) rotate(9deg)
+		rotateY(calc(var(--lean, 0) * 34deg));
+}
+
+@media (hover: hover) {
+	.sense-toast[data-poster]:hover .sense-toast-poster img {
+		transform: translateY(-0.125rem) rotate(-1deg) scale(1.07)
+			rotateY(calc(var(--lean, 0) * 40deg));
+	}
+
+	.sense-toast[data-removed]:hover .sense-toast-poster img {
+		filter: grayscale(0.4) brightness(0.9);
+	}
+}
+
+/* ---- Leading mark ---- */
+
+.sense-toast-mark {
+	display: grid;
+	width: 3rem;
+	height: 3rem;
+	flex: none;
+	place-items: center;
+	border-radius: 999px;
+	background: var(--piece);
+	color: var(--ink);
+	animation: sense-toast-pop 460ms var(--toast-pop) backwards;
+}
+
+.sense-toast-mark svg {
+	width: 1.25rem;
+	height: 1.25rem;
+}
+
+/* Mixing in the ink keeps each hue readable in light and dark themes. */
+.sense-toast[data-type="success"] .sense-toast-mark {
+	color: color-mix(in oklab, #10b981 80%, var(--ink));
+}
+
+.sense-toast .sense-toast-mark[data-icon="heart"] {
+	color: color-mix(in oklab, #f43f5e 88%, var(--ink));
+}
+
+.sense-toast[data-poster] .sense-toast-mark,
+.sense-toast .sense-toast-mark:is([data-icon="bookmark"], [data-icon="link"]) {
+	color: var(--ink);
+}
+
+.sense-toast[data-type="error"] .sense-toast-mark {
+	background: none;
+	color: color-mix(in oklab, #ef4444 86%, var(--ink));
+	margin-inline-end: -0.5rem;
+}
+
+.sense-toast[data-type="error"] .sense-toast-mark svg {
+	width: 1.5rem;
+	height: 1.5rem;
+	animation: sense-toast-shake 420ms ease-out 380ms;
+}
+
+.sense-toast[data-type="warning"] .sense-toast-mark {
+	color: color-mix(in oklab, #f59e0b 80%, var(--ink));
+}
+
+.sense-toast-mark[data-icon="heart"] svg {
+	animation: sense-toast-beat 700ms ease-out 300ms;
+}
+
+.sense-toast-check path {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-dasharray: 1;
+	animation: sense-toast-draw 340ms cubic-bezier(0.65, 0, 0.35, 1) 260ms
+		backwards;
+}
+
+@keyframes sense-toast-pop {
+	from {
+		opacity: 0;
+		scale: 0.4;
+	}
+}
+
+@keyframes sense-toast-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
+}
+
+@keyframes sense-toast-beat {
+	0%,
+	100% {
+		scale: 1;
+	}
+	25% {
+		scale: 1.35;
+	}
+	45% {
+		scale: 0.95;
+	}
+	65% {
+		scale: 1.18;
+	}
+}
+
+@keyframes sense-toast-shake {
+	20% {
+		translate: -4px 0;
+	}
+	45% {
+		translate: 3px 0;
+	}
+	70% {
+		translate: -2px 0;
+	}
+}
+
+/* ---- Trailing pieces ---- */
+
+.sense-toast-count {
+	flex: none;
+	margin-inline-end: 1.125rem;
+	color: var(--ink-soft);
+	font-weight: 600;
+	font-size: 0.875rem;
+	font-variant-numeric: tabular-nums;
+	animation: sense-toast-pop 320ms var(--toast-pop);
+}
+
+.sense-toast-score {
+	flex: none;
+	min-width: 3.5rem;
+	margin-inline-end: 0.875rem;
+	text-align: end;
+	font-weight: 600;
+	font-size: 1.625rem;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+	animation: sense-toast-focus 360ms ease-out 240ms backwards;
+}
+
+.sense-toast-action {
+	position: relative;
+	display: inline-flex;
+	/* Fills the pill's height, so the gap is the same above, below and beside. */
+	min-height: 3rem;
+	flex: none;
+	align-self: stretch;
+	cursor: pointer;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	border-radius: 1.5rem;
+	outline: none;
+	background: var(--piece);
+	color: var(--ink);
+	animation: sense-toast-pop 460ms var(--toast-pop) 260ms backwards;
+	transition:
+		scale 160ms var(--toast-ease),
+		background-color 150ms ease-out;
+}
+
+.sense-toast-action {
+	padding-inline: 1.25rem;
+	font-weight: 600;
+	font-size: 0.875rem;
+	white-space: nowrap;
+}
+
+.sense-toast-action:active {
+	scale: 0.94;
+}
+
+.sense-toast-action:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.sense-toast-action[data-pending] {
+	cursor: progress;
+	opacity: 0.6;
+}
+
+@media (hover: hover) {
+	.sense-toast-action:hover {
+		background: var(--piece-hover);
+	}
+}
+
+/* Time left to undo or retry: the button itself runs dry. */
+.sense-toast-drain {
+	position: absolute;
+	inset: 0;
+	background: color-mix(in oklab, var(--ink) 16%, transparent);
+	transform-origin: 0 50%;
+	animation: sense-toast-drain var(--drain-duration) linear forwards;
+}
+
+@keyframes sense-toast-drain {
+	to {
+		transform: scaleX(0);
+	}
+}
+
+.sense-toast-spinner {
+	width: 1.25rem;
+	height: 1.25rem;
+	border: 2.5px solid color-mix(in oklab, var(--ink) 20%, transparent);
+	border-top-color: var(--ink);
+	border-radius: 999px;
+	animation: sense-toast-spin 700ms linear infinite;
+}
+
+@keyframes sense-toast-spin {
+	to {
+		rotate: 360deg;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sense-toast,
+	.sense-toast[data-ending-style] {
+		transition: opacity 150ms linear;
+	}
+
+	.sense-toast[data-starting-style][data-front],
+	.sense-toast[data-ending-style][data-front] {
+		--toast-y: 0px;
+	}
+
+	.sense-toast[data-ending-style] .sense-toast-track {
+		clip-path: inset(0 0 round 1.75rem);
+	}
+
+	.sense-toast :is(span, div, button, a, svg, path, img) {
+		transition-duration: 0.01ms;
+	}
+
+	.sense-toast
+		:is(span, div, button, a, svg, path, img):not(
+			.sense-toast-drain,
+			.sense-toast-spinner
+		) {
+		animation: none;
+	}
+
+	.sense-toast-spinner {
+		animation-duration: 2400ms;
+	}
+
+	.sense-toast-action:active {
+		scale: 1;
+	}
+}

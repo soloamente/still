@@ -99,12 +99,11 @@ export async function proxy(req: NextRequest) {
 		return withReferralCapture(req, NextResponse.redirect(url));
 	}
 
-	// Bare `/me/settings` has no content page — send patrons to Profile before the
-	// RSC tree runs (page-level `redirect()` was logging as 404 on soft navigations).
-	// Runs after the guest account gate so unsigned `/me/settings` opens the dialog.
-	if (pathname === "/me/settings" || pathname === "/me/settings/") {
+	// Notifications live in the bell popup; the old page's links land on home.
+	if (pathname === "/notifications" || pathname.startsWith("/notifications/")) {
 		const url = req.nextUrl.clone();
-		url.pathname = "/me/settings/profile";
+		url.pathname = "/home";
+		url.search = "";
 		return withReferralCapture(req, NextResponse.redirect(url));
 	}
 

@@ -8,6 +8,7 @@ import {
 	DISCORD_ACTIVITY_POLL_MS,
 	discordActivityTransitionKey,
 } from "@/lib/discord-activity-poll";
+import { startVisiblePoll } from "@/lib/document-visibility";
 import {
 	fetchProfileDiscordActivityClient,
 	type ProfileDiscordActivity,
@@ -55,24 +56,10 @@ export function ProfileDiscordActivityLive({
 
 		void refreshActivity();
 
-		const pollTimer = window.setInterval(
-			refreshActivity,
-			DISCORD_ACTIVITY_POLL_MS,
-		);
-
-		// Catch up immediately when the patron returns to the tab.
-		function handleVisibilityChange() {
-			if (document.visibilityState === "visible") {
-				void refreshActivity();
-			}
-		}
-
-		document.addEventListener("visibilitychange", handleVisibilityChange);
-
-		return () => {
-			window.clearInterval(pollTimer);
-			document.removeEventListener("visibilitychange", handleVisibilityChange);
-		};
+		// Skips hidden tabs and catches up immediately when the patron returns.
+		return startVisiblePoll(() => {
+			void refreshActivity();
+		}, DISCORD_ACTIVITY_POLL_MS);
 	}, [handle, pollEnabled, refreshActivity]);
 
 	const swapTransition = reduceMotion

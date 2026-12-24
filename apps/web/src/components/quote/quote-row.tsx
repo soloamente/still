@@ -4,7 +4,6 @@ import { Button } from "@still/ui/components/button";
 import { cn } from "@still/ui/lib/utils";
 import { Bookmark, ChevronUp } from "lucide-react";
 import { useCallback, useState } from "react";
-import { toast } from "sonner";
 
 import {
 	DetailMotionButton,
@@ -17,6 +16,7 @@ import { authClient } from "@/lib/auth-client";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import type { ListingQuoteItem } from "@/lib/quote-types";
 import { SHEET_PRIMARY_PILL_CLASS } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 
 /** Single dialogue line — body, speaker, timestamp, upvote + save actions. */
 export function QuoteRow({
@@ -52,7 +52,7 @@ export function QuoteRow({
 		try {
 			const res = await api.api.quotes({ id: quote.id }).upvote.post({});
 			if (res.error) {
-				toast.error("Couldn't update upvote");
+				toast.failed("Couldn't update upvote", () => handleUpvote());
 				return;
 			}
 			const data = res.data as {
@@ -81,18 +81,18 @@ export function QuoteRow({
 				if (!id) {
 					const lookup = await api.api.quotes({ id: quote.id }).save.post({});
 					if (lookup.error) {
-						toast.error("Couldn't remove save");
+						toast.failed("Couldn't remove save", () => handleSaveToggle());
 						return;
 					}
 					id = (lookup.data as { saveId?: string })?.saveId ?? null;
 				}
 				if (!id) {
-					toast.error("Couldn't remove save");
+					toast.failed("Couldn't remove save", () => handleSaveToggle());
 					return;
 				}
 				const del = await api.api.quotes.saves({ id }).delete();
 				if (del.error) {
-					toast.error("Couldn't remove save");
+					toast.failed("Couldn't remove save", () => handleSaveToggle());
 					return;
 				}
 				setSaveId(null);
@@ -103,7 +103,7 @@ export function QuoteRow({
 
 			const res = await api.api.quotes({ id: quote.id }).save.post({});
 			if (res.error) {
-				toast.error("Couldn't save quote");
+				toast.failed("Couldn't save quote", () => handleSaveToggle());
 				return;
 			}
 			const data = res.data as { saveId?: string };

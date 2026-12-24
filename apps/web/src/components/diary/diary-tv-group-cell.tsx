@@ -25,6 +25,7 @@ export function DiaryTvGroupCell({
 	posterPath,
 	logCount,
 	primaryLabel,
+	topRated = false,
 	expanded,
 	concealPoster,
 	onPosterClick,
@@ -38,6 +39,8 @@ export function DiaryTvGroupCell({
 	logCount: number;
 	/** Front-face scope caption (server-computed most-specific scope). */
 	primaryLabel: string;
+	/** The patron gave the whole show a 10. */
+	topRated?: boolean;
 	/** True while this show's dialog is open or flying home. */
 	expanded: boolean;
 	/**
@@ -84,7 +87,7 @@ export function DiaryTvGroupCell({
 						type="button"
 						data-diary-poster-trigger
 						aria-expanded={expanded}
-						aria-label={`${title}, ${primaryLabel}${entryCountLine ? `, ${entryCountLine}` : ""}. Show diary entries.`}
+						aria-label={`${title}, ${primaryLabel}${topRated ? ", rated 10" : ""}${entryCountLine ? `, ${entryCountLine}` : ""}. Show diary entries.`}
 						className={cn(
 							"size-full cursor-pointer select-none border-0 bg-transparent p-0 text-left",
 							concealPoster && "invisible",
@@ -94,6 +97,7 @@ export function DiaryTvGroupCell({
 						<MoviePoster
 							className="pointer-events-none size-full"
 							frameClassName={HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME}
+							foil={topRated}
 							hoverEffect="elevation"
 							linkable={false}
 							listingKind="tv"

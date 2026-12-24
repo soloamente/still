@@ -1,11 +1,29 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
 
 import { useCinematicAudio } from "@/components/cinema/sound-provider";
 import { shouldNotifyBadgeAward } from "@/lib/badge-prestige";
+import { startVisiblePoll } from "@/lib/document-visibility";
 import { fetchBadgesRecent } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
+
+/** One toast however many badges arrive together. */
+function announceBadges(
+	badges: readonly { name: string; description: string | null }[],
+): void {
+	const [first] = badges;
+	if (!first) return;
+	if (badges.length === 1) {
+		toast.success(`Badge unlocked: ${first.name}`, {
+			description: first.description ?? undefined,
+		});
+		return;
+	}
+	toast.success(`${badges.length} badges unlocked`, {
+		description: badges.map((badge) => badge.name).join(", "),
+	});
+}
 
 /**
  * Polls /badges/me/recent every minute and fires a toast whenever the
@@ -35,6 +53,7 @@ export function BadgeWatcher() {
 					} | null;
 					userBadge: { awardedAt: string };
 				}[];
+				const unlocked: { name: string; description: string | null }[] = [];
 				for (const row of rows) {
 					if (!row.badge) continue;
 					if (
@@ -48,24 +67,24 @@ export function BadgeWatcher() {
 						since = row.userBadge.awardedAt;
 						continue;
 					}
-					toast.success(`Badge unlocked: ${row.badge.name}`, {
-						description: row.badge.description ?? undefined,
-						duration: 6000,
-					});
-					void play("curtain-rise", { category: "feedback" }).catch(
-						() => undefined,
-					);
+					unlocked.push(row.badge);
 					since = row.userBadge.awardedAt;
 				}
+				if (unlocked.length === 0) return;
+				announceBadges(unlocked);
+				void play("curtain-rise", { category: "feedback" }).catch(
+					() => undefined,
+				);
 			} catch {
 				// Silent — we'll just retry next tick.
 			}
 		}
 
-		const interval = setInterval(poll, 120_000);
+		// Skips hidden tabs; a badge earned meanwhile toasts on return.
+		const stopPoll = startVisiblePoll(() => void poll(), 120_000);
 		return () => {
 			cancelled = true;
-			clearInterval(interval);
+			stopPoll();
 		};
 	}, [play]);
 

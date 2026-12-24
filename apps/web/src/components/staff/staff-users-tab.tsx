@@ -1,13 +1,24 @@
 "use client";
 
 import { Button } from "@still/ui/components/button";
-import { Input } from "@still/ui/components/input";
+import { cn } from "@still/ui/lib/utils";
+import { Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
+import { toast } from "@/lib/toast";
 
+import {
+	StaffTable,
+	type StaffTableColumn,
+	StaffTableNote,
+	StaffTableRow,
+} from "./staff-table";
+import {
+	STAFF_FILTER_BAND_CLASSNAME,
+	StaffTextFilter,
+} from "./staff-text-filter";
 import { StaffUserDetail } from "./staff-user-detail";
 
 type StaffUser = {
@@ -21,6 +32,36 @@ type StaffUser = {
 	createdAt?: string | null;
 };
 
+type UserFilter = "all" | "staff" | "banned";
+
+const FILTER_OPTIONS = [
+	{ id: "all", label: "All" },
+	{ id: "staff", label: "Staff" },
+	{ id: "banned", label: "Banned" },
+] as const satisfies readonly { id: UserFilter; label: string }[];
+
+const USER_COLUMNS: StaffTableColumn[] = [
+	{ label: "Name" },
+	{ label: "Email" },
+	{ label: "Role" },
+	{ label: "Joined", align: "right" },
+	{ label: "Status", align: "right" },
+];
+const USER_TEMPLATE =
+	"minmax(0,1.3fr) minmax(0,1.7fr) minmax(0,0.8fr) minmax(0,1fr) minmax(0,0.7fr)";
+
+const JOINED_FORMAT = new Intl.DateTimeFormat("en-US", {
+	month: "short",
+	day: "numeric",
+	year: "numeric",
+});
+
+function matchesFilter(user: StaffUser, filter: UserFilter): boolean {
+	if (filter === "banned") return Boolean(user.banned);
+	if (filter === "staff") return (user.role ?? "user") !== "user";
+	return true;
+}
+
 const ASSIGNABLE_ROLES = [
 	"user",
 	"support",
@@ -32,7 +73,7 @@ const ASSIGNABLE_ROLES = [
 /**
  * Users tab: search + ban/unban + (owner-only) role assignment. Mirrors the
  * app's data pattern (`api.api.*` with `res.data`/`res.error`, local state, and
- * `sonner` toasts) — the web app does not wire TanStack Query, so we manage
+ * toasts) — the web app does not wire TanStack Query, so we manage
  * loading/refresh by hand.
  */
 export function StaffUsersTab({ currentRole }: { currentRole: string }) {
@@ -40,6 +81,7 @@ export function StaffUsersTab({ currentRole }: { currentRole: string }) {
 	const canSetRole = currentRole === "owner";
 
 	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState<UserFilter>("all");
 	const [users, setUsers] = useState<StaffUser[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [busyId, setBusyId] = useState<string | null>(null);
@@ -57,14 +99,14 @@ export function StaffUsersTab({ currentRole }: { currentRole: string }) {
 			const res = await api.api.staff.users.get({ query: { q } });
 			if (requestTokenRef.current !== token) return;
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Could not load users"));
+				toast.error(errorMessage(res.error.value, "Couldn't load users"));
 				return;
 			}
 			const data = res.data as { users?: StaffUser[] } | null;
 			setUsers(data?.users ?? []);
 		} catch {
 			if (requestTokenRef.current === token) {
-				toast.error("Could not load users");
+				toast.error("Couldn't load users");
 			}
 		} finally {
 			if (requestTokenRef.current === token) {
@@ -87,13 +129,13 @@ export function StaffUsersTab({ currentRole }: { currentRole: string }) {
 				.users({ id: target.id })
 				.ban.post({ reason: undefined, expiresInSeconds: undefined });
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Could not ban user"));
+				toast.error(errorMessage(res.error.value, "Couldn't ban user"));
 				return;
 			}
 			toast.success("User banned");
 			await load(query.trim());
 		} catch {
-			toast.error("Could not ban user");
+			toast.error("Couldn't ban user");
 		} finally {
 			setBusyId(null);
 		}
@@ -104,13 +146,13 @@ export function StaffUsersTab({ currentRole }: { currentRole: string }) {
 		try {
 			const res = await api.api.staff.users({ id: target.id }).unban.post();
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Could not unban user"));
+				toast.error(errorMessage(res.error.value, "Couldn't unban user"));
 				return;
 			}
 			toast.success("User unbanned");
 			await load(query.trim());
 		} catch {
-			toast.error("Could not unban user");
+			toast.error("Couldn't unban user");
 		} finally {
 			setBusyId(null);
 		}
@@ -124,115 +166,130 @@ export function StaffUsersTab({ currentRole }: { currentRole: string }) {
 				.users({ id: target.id })
 				.role.post({ role: role as (typeof ASSIGNABLE_ROLES)[number] });
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Could not change role"));
+				toast.error(errorMessage(res.error.value, "Couldn't change role"));
 				return;
 			}
 			toast.success("Role updated");
 			await load(query.trim());
 		} catch {
-			toast.error("Could not change role");
+			toast.error("Couldn't change role");
 		} finally {
 			setBusyId(null);
 		}
 	}
 
+	const visibleUsers = users.filter((u) => matchesFilter(u, filter));
+	const isInitialLoad = loading && users.length === 0;
+
 	return (
-		<section className="mb-10">
-			<h2 className="mb-3 font-medium text-lg">Users</h2>
-			<Input
-				type="search"
-				value={query}
-				onChange={(e) => setQuery(e.target.value)}
-				placeholder="Search by name or email"
-				className="mb-4 max-w-sm"
-			/>
-
-			{loading && users.length === 0 ? (
-				<p className="text-muted-foreground text-sm">Loading…</p>
-			) : users.length === 0 ? (
-				<p className="text-muted-foreground text-sm">No users found.</p>
-			) : (
-				<ul className="divide-y divide-border rounded-md border border-border">
-					{users.map((u) => {
-						const role = u.role ?? "user";
-						const busy = busyId === u.id;
-						return (
-							<li key={u.id}>
-								<div className="flex flex-wrap items-center gap-3 px-4 py-3">
-									<button
-										type="button"
-										className="min-w-0 flex-1 text-left"
-										aria-expanded={expandedId === u.id}
-										onClick={() =>
-											setExpandedId((prev) => (prev === u.id ? null : u.id))
-										}
-									>
-										<p className="truncate font-medium text-sm">
-											{u.name || "Unnamed"}
-											{u.banned ? (
-												<span className="ml-2 font-normal text-destructive text-xs">
-													banned
-												</span>
-											) : null}
-										</p>
-										<p className="truncate text-muted-foreground text-xs">
-											{u.email} · {role}
-										</p>
-									</button>
-
-									{canSetRole ? (
-										<select
-											value={role}
-											disabled={busy}
-											onChange={(e) => void handleSetRole(u, e.target.value)}
-											className="h-8 rounded-md border border-input bg-muted/40 px-2 text-sm outline-none disabled:opacity-60"
-											aria-label={`Set role for ${u.email}`}
-										>
-											{ASSIGNABLE_ROLES.map((r) => (
-												<option key={r} value={r}>
-													{r}
-												</option>
-											))}
-										</select>
-									) : null}
-
-									{canModerate ? (
-										u.banned ? (
-											<Button
-												variant="outline"
-												size="sm"
+		<>
+			<div className={STAFF_FILTER_BAND_CLASSNAME}>
+				<StaffTextFilter
+					aria-label="Users"
+					value={filter}
+					options={FILTER_OPTIONS}
+					onChange={setFilter}
+				/>
+			</div>
+			<label className="flex items-center justify-end gap-2 px-3.5 pb-6 text-muted-foreground text-sm">
+				<Search className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+				<span className="sr-only">Search users</span>
+				<input
+					type="search"
+					value={query}
+					onChange={(e) => setQuery(e.target.value)}
+					placeholder="Search"
+					className="w-40 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
+				/>
+			</label>
+			<StaffTable template={USER_TEMPLATE} columns={USER_COLUMNS}>
+				{isInitialLoad ? <StaffTableNote>Loading…</StaffTableNote> : null}
+				{!isInitialLoad && visibleUsers.length === 0 ? (
+					<StaffTableNote>No users found.</StaffTableNote>
+				) : null}
+				{visibleUsers.map((u) => {
+					const role = u.role ?? "user";
+					const busy = busyId === u.id;
+					return (
+						<StaffTableRow
+							key={u.id}
+							columns={USER_COLUMNS}
+							isSelected={expandedId === u.id}
+							onSelect={() =>
+								setExpandedId((prev) => (prev === u.id ? null : u.id))
+							}
+							cells={[
+								u.name || "Unnamed",
+								u.email ?? "—",
+								capitalizeRole(role),
+								u.createdAt ? JOINED_FORMAT.format(new Date(u.createdAt)) : "—",
+								<span
+									key="status"
+									className={cn(u.banned && "text-desert-orange")}
+								>
+									{u.banned ? "Banned" : "Active"}
+								</span>,
+							]}
+						>
+							<div className="flex flex-col gap-3 rounded-2xl bg-foreground/[0.03] p-3">
+								{canSetRole || canModerate ? (
+									<div className="flex flex-wrap items-center justify-end gap-2">
+										{canSetRole ? (
+											<select
+												value={role}
 												disabled={busy}
-												onClick={() => void handleUnban(u)}
+												onChange={(e) => void handleSetRole(u, e.target.value)}
+												className="h-9 rounded-full border-0 bg-foreground/[0.06] px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+												aria-label={`Set role for ${u.email}`}
 											>
-												Unban
-											</Button>
-										) : (
-											<Button
-												variant="destructive"
-												size="sm"
-												disabled={busy}
-												onClick={() => void handleBan(u)}
-											>
-												Ban
-											</Button>
-										)
-									) : null}
-								</div>
-
-								{expandedId === u.id ? (
-									<StaffUserDetail
-										userId={u.id}
-										canEdit={canModerate}
-										canNote={canModerate}
-										canPro={canModerate}
-										canImpersonate={canSetRole}
-									/>
+												{ASSIGNABLE_ROLES.map((r) => (
+													<option key={r} value={r}>
+														{r}
+													</option>
+												))}
+											</select>
+										) : null}
+										{canModerate ? (
+											u.banned ? (
+												<Button
+													variant="outline"
+													size="sm"
+													className="rounded-full border-transparent"
+													disabled={busy}
+													onClick={() => void handleUnban(u)}
+												>
+													Unban
+												</Button>
+											) : (
+												<Button
+													variant="destructive"
+													size="sm"
+													className="rounded-full border-transparent"
+													disabled={busy}
+													onClick={() => void handleBan(u)}
+												>
+													Ban
+												</Button>
+											)
+										) : null}
+									</div>
 								) : null}
-							</li>
-						);
-					})}
-				</ul>
-			)}
-		</section>
+								<StaffUserDetail
+									userId={u.id}
+									canEdit={canModerate}
+									canNote={canModerate}
+									canPro={canModerate}
+									canImpersonate={canSetRole}
+								/>
+							</div>
+						</StaffTableRow>
+					);
+				})}
+			</StaffTable>
+		</>
 	);
+}
+
+function capitalizeRole(role: string): string {
+	return role.charAt(0).toUpperCase() + role.slice(1);
 }

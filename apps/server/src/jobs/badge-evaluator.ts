@@ -11,7 +11,16 @@ import {
 	userAchievement,
 	userBadge,
 } from "@still/db";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+	and,
+	count,
+	desc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	sql,
+} from "drizzle-orm";
 
 import { shouldNotifyBadgeAward } from "../lib/badge-prestige";
 import { deliverNotification } from "../lib/notification-delivery";
@@ -26,10 +35,25 @@ type Criteria = Record<string, unknown> & { kind: string };
  * v1 scale (single user, small tables).
  */
 async function snapshot(userId: string) {
+	// Film/TV trophies count film/TV logs only; games have their own trophies.
 	const [logs] = await db
 		.select({ c: count(log.id) })
 		.from(log)
-		.where(eq(log.userId, userId));
+		.where(and(eq(log.userId, userId), isNull(log.gameId)));
+	const [games] = await db
+		.select({
+			logs: count(log.id),
+			finished: sql<number>`count(*) filter (where ${log.gameStatus} = 'finished')`,
+			hours: sql<number>`coalesce(sum(${log.gameHours}), 0)`,
+		})
+		.from(log)
+		.where(
+			and(eq(log.userId, userId), isNotNull(log.gameId), isNull(log.removedAt)),
+		);
+	const [gameReviews] = await db
+		.select({ c: count(review.id) })
+		.from(review)
+		.where(and(eq(review.userId, userId), isNotNull(review.gameId)));
 	const [followers] = await db
 		.select({ c: count(follow.followerId) })
 		.from(follow)
@@ -41,7 +65,7 @@ async function snapshot(userId: string) {
 	const [reviews] = await db
 		.select({ c: count(review.id) })
 		.from(review)
-		.where(eq(review.userId, userId));
+		.where(and(eq(review.userId, userId), isNull(review.gameId)));
 	const [lists] = await db
 		.select({ c: count(list.id) })
 		.from(list)
@@ -86,6 +110,10 @@ async function snapshot(userId: string) {
 
 	return {
 		logsCount: Number(logs?.c ?? 0),
+		gameLogsCount: Number(games?.logs ?? 0),
+		gameFinishedCount: Number(games?.finished ?? 0),
+		gameHours: Math.floor(Number(games?.hours ?? 0)),
+		gameReviewsCount: Number(gameReviews?.c ?? 0),
 		followers: Number(followers?.c ?? 0),
 		following: Number(following?.c ?? 0),
 		reviewsCount: Number(reviews?.c ?? 0),
@@ -129,6 +157,14 @@ function meetsCriteria(c: Criteria, s: Snapshot): boolean {
 			return s.languageCount >= Number(c.min ?? 0);
 		case "review_likes":
 			return s.topReviewLikes >= Number(c.min ?? 0);
+		case "game_logs_count":
+			return s.gameLogsCount >= Number(c.min ?? 0);
+		case "game_finished_count":
+			return s.gameFinishedCount >= Number(c.min ?? 0);
+		case "game_hours":
+			return s.gameHours >= Number(c.min ?? 0);
+		case "game_reviews_count":
+			return s.gameReviewsCount >= Number(c.min ?? 0);
 		default:
 			return false;
 	}
@@ -195,6 +231,10 @@ async function progressAchievement(
 	if (c.kind === "reviews_count") value = s.reviewsCount;
 	if (c.kind === "followers_count") value = s.followers;
 	if (c.kind === "languages_count") value = s.languageCount;
+	if (c.kind === "game_logs_count") value = s.gameLogsCount;
+	if (c.kind === "game_finished_count") value = s.gameFinishedCount;
+	if (c.kind === "game_hours") value = s.gameHours;
+	if (c.kind === "game_reviews_count") value = s.gameReviewsCount;
 	if (value == null) return;
 
 	const met = meetsCriteria(c, s);

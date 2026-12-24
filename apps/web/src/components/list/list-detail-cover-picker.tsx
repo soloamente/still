@@ -8,8 +8,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
-
 import type { ListDetailFilmRow } from "@/components/list/list-detail-films-grid";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { PlanFeatureGate } from "@/components/plans/plan-feature-gate";
@@ -18,8 +16,11 @@ import { ModalSheetScrollScrims } from "@/components/ui/modal-sheet-scroll-scrim
 import { api } from "@/lib/api";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { errorCopy } from "@/lib/error-copy";
 import { resolveListCoverImageSrc } from "@/lib/list-cover-image";
 import { profilePosterUrlFromPath } from "@/lib/profile-filmography-map";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { uploadListCover } from "@/lib/upload-list-cover";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
@@ -168,9 +169,7 @@ export function ListDetailCoverPicker({
 				toast.success("Custom cover uploaded");
 				refreshAfterClose();
 			} catch (err) {
-				toast.error(
-					err instanceof Error ? err.message : "Couldn't upload cover",
-				);
+				toast.error(errorCopy(err, "Couldn't upload cover"));
 			} finally {
 				setSaving(null);
 				if (fileInputRef.current) fileInputRef.current.value = "";
@@ -305,7 +304,8 @@ export function ListDetailCoverPicker({
 														<>
 															{/* biome-ignore lint/performance/noImgElement: current list cover preview */}
 															<img
-																src={deviceCoverSrc}
+																src={tmdbCorsSrc(deviceCoverSrc)}
+																crossOrigin={tmdbCrossOrigin(deviceCoverSrc)}
 																alt=""
 																className="absolute inset-0 size-full object-cover"
 															/>
@@ -404,7 +404,8 @@ export function ListDetailCoverPicker({
 																{src ? (
 																	// biome-ignore lint/performance/noImgElement: TMDB poster picker thumb in modal
 																	<img
-																		src={src}
+																		src={tmdbCorsSrc(src)}
+																		crossOrigin={tmdbCrossOrigin(src)}
 																		alt=""
 																		className="absolute inset-0 size-full object-cover"
 																	/>

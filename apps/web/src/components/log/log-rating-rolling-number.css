@@ -1,0 +1,25 @@
+/* A changed digit rolls in from below when the score rises, from above when it falls. */
+@keyframes log-rating-digit-roll {
+	from {
+		opacity: 0;
+		transform: translateY(var(--roll-from));
+	}
+}
+
+.log-rating-digit--up,
+.log-rating-digit--down {
+	animation: log-rating-digit-roll 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.log-rating-digit--up {
+	--roll-from: 60%;
+}
+.log-rating-digit--down {
+	--roll-from: -60%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.log-rating-digit--up,
+	.log-rating-digit--down {
+		animation: none;
+	}
+}

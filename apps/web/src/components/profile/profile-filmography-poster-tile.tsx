@@ -23,7 +23,6 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { toast } from "sonner";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useAddToListRadial } from "@/components/catalogue/use-add-to-list-radial";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
@@ -40,6 +39,7 @@ import {
 	isListRadialGatedAction,
 } from "@/lib/list-radial-items";
 import type { MyTvLog } from "@/lib/my-tv-log";
+import { announceSavedFlight } from "@/lib/saved-flight";
 import {
 	deleteWatchlistItem,
 	deleteWatchlistTvItem,
@@ -50,7 +50,9 @@ import {
 	patchLog,
 	postWatchlistAdd,
 } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 import { countTvLogsInScope } from "@/lib/tv-log-scope-prior";
+import { showWatchlistRemovedToast } from "@/lib/watchlist-removed-toast";
 
 const PROFILE_POSTER_SHELL_CLASSNAME =
 	cataloguePosterHoverShellClassName("catalogue");
@@ -125,6 +127,7 @@ export function ProfileFilmographyPosterTile({
 		listingKind,
 		tmdbId,
 		title,
+		posterUrl,
 	});
 
 	/** Hydrate viewer diary + watchlist when radial opens — own profile seeds log id from the row. */
@@ -176,7 +179,7 @@ export function ProfileFilmographyPosterTile({
 			typeof window !== "undefined" ? `${window.location.origin}${href}` : href;
 		try {
 			await navigator.clipboard.writeText(url);
-			toast.success("Link copied");
+			toast.success("Link copied", { icon: "link" });
 			onOpenChange(false);
 		} catch {
 			toast.error("Couldn't copy link");
@@ -254,64 +257,99 @@ export function ProfileFilmographyPosterTile({
 		tmdbId,
 	]);
 
-	const toggleWatchlist = useCallback(async () => {
-		if (watchlistBusy) return;
-		setWatchlistBusy(true);
-		try {
-			if (inWatchlist) {
-				const result = isMovie
-					? await deleteWatchlistItem(tmdbId)
-					: await deleteWatchlistTvItem(tmdbId);
-				if (!result.ok) {
-					toast.error("Couldn't remove from watchlist");
-					return;
+	const toggleWatchlist = useCallback(
+		async function run() {
+			if (watchlistBusy) return;
+			setWatchlistBusy(true);
+			try {
+				if (inWatchlist) {
+					const result = isMovie
+						? await deleteWatchlistItem(tmdbId)
+						: await deleteWatchlistTvItem(tmdbId);
+					if (!result.ok) {
+						toast.failed("Couldn't remove from watchlist", () => run());
+						return;
+					}
+					showWatchlistRemovedToast({
+						media: isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
+						title,
+						posterUrl,
+						onRestored: () => setInWatchlist(true),
+					});
+					setInWatchlist(false);
+				} else {
+					const result = await postWatchlistAdd(
+						isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
+					);
+					if (!result.ok) {
+						toast.failed("Couldn't add to watchlist", () => run());
+						return;
+					}
+					toast.success("Added to your watchlist", {
+						art: { title, posterUrl },
+						icon: "bookmark",
+					});
+					setInWatchlist(true);
+					announceSavedFlight({ imageUrl: posterUrl });
 				}
-				toast.success("Removed from watchlist");
-				setInWatchlist(false);
-			} else {
-				const result = await postWatchlistAdd(
-					isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
-				);
-				if (!result.ok) {
-					toast.error("Couldn't add to watchlist");
-					return;
-				}
-				toast.success("Added to watchlist");
-				setInWatchlist(true);
+				onOpenChange(false);
+			} catch {
+				toast.failed("Couldn't update watchlist", () => run());
+			} finally {
+				setWatchlistBusy(false);
 			}
-			onOpenChange(false);
-		} catch {
-			toast.error("Couldn't update watchlist");
-		} finally {
-			setWatchlistBusy(false);
-		}
-	}, [inWatchlist, isMovie, onOpenChange, tmdbId, watchlistBusy]);
+		},
+		[
+			inWatchlist,
+			isMovie,
+			onOpenChange,
+			posterUrl,
+			title,
+			tmdbId,
+			watchlistBusy,
+		],
+	);
 
-	const handleToggleFavorite = useCallback(async () => {
-		if (favoriteBusy || !latestLogId) {
-			if (!latestLogId) toast.error("Log this title first");
-			return;
-		}
-		const nextLiked = !liked;
-		setFavoriteBusy(true);
-		try {
-			const result = await patchLog(latestLogId, { liked: nextLiked });
-			if (!result.ok) {
-				toast.error("Couldn't update favorite");
+	const handleToggleFavorite = useCallback(
+		async function run() {
+			if (favoriteBusy || !latestLogId) {
+				if (!latestLogId) toast.error("Log this title first");
 				return;
 			}
-			setLiked(nextLiked);
-			toast.success(
-				nextLiked ? "Added to favorites" : "Removed from favorites",
-			);
-			onOpenChange(false);
-			refreshAfterMutation();
-		} catch {
-			toast.error("Couldn't update favorite");
-		} finally {
-			setFavoriteBusy(false);
-		}
-	}, [favoriteBusy, latestLogId, liked, onOpenChange, refreshAfterMutation]);
+			const nextLiked = !liked;
+			setFavoriteBusy(true);
+			try {
+				const result = await patchLog(latestLogId, { liked: nextLiked });
+				if (!result.ok) {
+					toast.failed("Couldn't update favorite", () => run());
+					return;
+				}
+				setLiked(nextLiked);
+				toast.success(
+					nextLiked ? "Added to favorites" : "Removed from favorites",
+					{
+						art: { title, posterUrl },
+						icon: nextLiked ? "heart" : undefined,
+					},
+				);
+				onOpenChange(false);
+				refreshAfterMutation();
+			} catch {
+				toast.failed("Couldn't update favorite", () => run());
+			} finally {
+				setFavoriteBusy(false);
+			}
+		},
+		[
+			favoriteBusy,
+			latestLogId,
+			liked,
+			onOpenChange,
+			posterUrl,
+			refreshAfterMutation,
+			title,
+		],
+	);
 
 	const itemSpecs = useMemo(
 		() =>

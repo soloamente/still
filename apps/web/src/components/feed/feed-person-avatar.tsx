@@ -2,10 +2,6 @@ import type { PlanTierId } from "@still/plans";
 import { cn } from "@still/ui/lib/utils";
 import Link from "next/link";
 
-import {
-	hasAvatarAuraVisual,
-	resolveAvatarAuraVisual,
-} from "@/components/profile/avatar-aura/avatar-aura-tier";
 import { PatronPortraitWithAura } from "@/components/profile/patron-portrait-with-aura";
 import { inferAnimatedFromProfileUrl } from "@/lib/profile-media";
 import type { StaffRole } from "@/lib/staff-role-labels";
@@ -40,9 +36,6 @@ export function FeedPersonAvatar({
 	const name = person.profile?.displayName ?? person.user?.name ?? "Someone";
 	const planTier = person.profile?.planTier ?? null;
 	const staffRole = person.profile?.staffRole ?? null;
-	const hasAura = hasAvatarAuraVisual(
-		resolveAvatarAuraVisual({ planTier, staffRole }),
-	);
 	const px = size === "md" ? 44 : size === "sm" ? 36 : 32;
 	const box =
 		size === "md"
@@ -55,10 +48,7 @@ export function FeedPersonAvatar({
 		<Link
 			href={`/profile/${handle}`}
 			className={cn(
-				"relative isolate shrink-0 rounded-full",
-				hasAura
-					? "overflow-visible bg-transparent"
-					: "overflow-visible bg-muted",
+				"relative isolate shrink-0 overflow-visible rounded-full bg-muted",
 				"transition-[transform,colors] duration-[var(--aker-duration)] ease-[var(--aker-ease)]",
 				"[@media(hover:hover)]:hover:bg-foreground/10",
 				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desert-orange/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background",

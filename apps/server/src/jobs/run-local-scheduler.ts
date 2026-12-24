@@ -3,20 +3,22 @@
  * Production must use Cloudflare Cron / GitHub Actions — not this module.
  */
 
+import { runEpisodeNightStep } from "../lib/episode-night-job";
+import { runArtistReleasesStep } from "../lib/music/music-artist-releases";
 import { syncPersonFavoriteReleaseAlerts } from "../lib/person-favorite-release-alerts";
 import { syncWatchlistStreamingAlerts } from "../lib/watchlist-streaming-alerts";
 import { runEvaluator } from "./badge-evaluator";
 import { ingestRss } from "./rss-ingest";
 import { seedCatalog } from "./seed";
 import { refreshStaleMovies, syncTmdbFeeds } from "./tmdb-sync";
-import { syncTvNewEpisodeNotifications } from "./tv-new-episode-sync";
 
 export const LOCAL_JOB_INTERVALS = {
 	evaluatorMs: 2 * 60_000,
 	rssMs: 30 * 60_000,
 	tmdbNewsMs: 6 * 60 * 60_000,
 	tmdbStaleMs: 24 * 60 * 60_000,
-	tvNewEpisodeMs: 6 * 60 * 60_000,
+	episodeNightMs: 6 * 60 * 60_000,
+	artistReleasesMs: 6 * 60 * 60_000,
 	watchlistStreamingMs: 24 * 60 * 60_000,
 	personFavoriteReleaseMs: 24 * 60 * 60_000,
 } as const;
@@ -40,6 +42,23 @@ export async function runLocalBootJobs(): Promise<void> {
 	await safeRun("seed", seedCatalog);
 	await safeRun("tmdb-news", syncTmdbFeeds);
 	await safeRun("rss", ingestRss);
+}
+
+/** Same loop as the Worker's Cron Trigger: page until no cursor is left. */
+async function runEpisodeNight(): Promise<void> {
+	const runAt = Date.now();
+	let cursor: number | null = 0;
+	while (cursor !== null) {
+		({ cursor } = await runEpisodeNightStep(cursor, runAt));
+	}
+}
+
+async function runArtistReleases(): Promise<void> {
+	const runAt = Date.now();
+	let cursor: string | null = "";
+	while (cursor !== null) {
+		({ cursor } = await runArtistReleasesStep(cursor, runAt));
+	}
 }
 
 type SchedulerHandle = {
@@ -79,8 +98,14 @@ export function startLocalJobScheduler(): SchedulerHandle {
 	);
 	timers.push(
 		setInterval(
-			() => void safeRun("tv-new-episode", syncTvNewEpisodeNotifications),
-			LOCAL_JOB_INTERVALS.tvNewEpisodeMs,
+			() => void safeRun("episode-night", runEpisodeNight),
+			LOCAL_JOB_INTERVALS.episodeNightMs,
+		),
+	);
+	timers.push(
+		setInterval(
+			() => void safeRun("artist-releases", runArtistReleases),
+			LOCAL_JOB_INTERVALS.artistReleasesMs,
 		),
 	);
 	timers.push(

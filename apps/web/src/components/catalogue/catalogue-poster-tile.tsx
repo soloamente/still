@@ -25,10 +25,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { toast } from "sonner";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useAddToListRadial } from "@/components/catalogue/use-add-to-list-radial";
-import { ListingHeroTileTransition } from "@/components/detail/listing-hero-view-transition";
+import {
+	ListingHeroTileTransition,
+	useListingHeroTileAnchor,
+} from "@/components/detail/listing-hero-view-transition";
 import type { DiaryLogRow } from "@/components/diary/diary-entry";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
 import {
@@ -49,8 +51,12 @@ import {
 	LISTING_HERO_TRANSITION_TYPES,
 	setPendingListingHero,
 } from "@/lib/listing-hero-transition";
-import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
+import {
+	formatStoredLogRatingDisplay,
+	isTopStoredLogRating,
+} from "@/lib/log-rating";
 import type { MyTvLog } from "@/lib/my-tv-log";
+import { announceSavedFlight } from "@/lib/saved-flight";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
 import {
 	deleteWatchlistItem,
@@ -63,7 +69,9 @@ import {
 	postWatchlistAdd,
 	type WatchlistAlertPreview,
 } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 import { countTvLogsInScope } from "@/lib/tv-log-scope-prior";
+import { showWatchlistRemovedToast } from "@/lib/watchlist-removed-toast";
 import { watchlistAlertOnToastCopy } from "@/lib/watchlist-streaming-display";
 import {
 	type WatchlistReasonKind,
@@ -203,6 +211,7 @@ export function CataloguePosterTile({
 		listingKind,
 		tmdbId,
 		title,
+		posterUrl,
 	});
 
 	/** Home / watchlist — hydrate diary + (home only) watchlist when radial opens. */
@@ -247,7 +256,7 @@ export function CataloguePosterTile({
 			typeof window !== "undefined" ? `${window.location.origin}${href}` : href;
 		try {
 			await navigator.clipboard.writeText(url);
-			toast.success("Link copied");
+			toast.success("Link copied", { icon: "link" });
 			onOpenChange(false);
 		} catch {
 			toast.error("Couldn't copy link");
@@ -312,75 +321,108 @@ export function CataloguePosterTile({
 		if (payload) openQuickLog(payload);
 	}, [editRow, onOpenChange, openQuickLog, refreshAfterMutation]);
 
-	const toggleWatchlist = useCallback(async () => {
-		if (watchlistBusy) return;
-		setWatchlistBusy(true);
-		// Taste rail only removes tiles on add — not on remove-from-watchlist.
-		const wasInWatchlist = inWatchlist;
-		try {
-			if (inWatchlist) {
+	const toggleWatchlist = useCallback(
+		async function run() {
+			if (watchlistBusy) return;
+			setWatchlistBusy(true);
+			// Taste rail only removes tiles on add — not on remove-from-watchlist.
+			const wasInWatchlist = inWatchlist;
+			try {
+				if (inWatchlist) {
+					const result = isMovie
+						? await deleteWatchlistItem(tmdbId)
+						: await deleteWatchlistTvItem(tmdbId);
+					if (!result.ok) {
+						toast.failed("Couldn't remove from watchlist", () => run());
+						return;
+					}
+					showWatchlistRemovedToast({
+						media: isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
+						title,
+						posterUrl,
+						onRestored: () => {
+							setInWatchlist(true);
+							if (surface !== "home") refreshAfterMutation();
+						},
+					});
+					setInWatchlist(false);
+				} else {
+					const result = await postWatchlistAdd(
+						isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
+					);
+					if (!result.ok) {
+						toast.failed("Couldn't add to watchlist", () => run());
+						return;
+					}
+					toast.success("Added to your watchlist", {
+						art: { title, posterUrl },
+						icon: "bookmark",
+					});
+					setInWatchlist(true);
+					announceSavedFlight({ imageUrl: posterUrl });
+				}
+				onOpenChange(false);
+				if (surface === "taste-rail") {
+					if (!wasInWatchlist) onActionComplete?.();
+				} else if (surface !== "home") {
+					refreshAfterMutation();
+				}
+			} catch {
+				toast.failed("Couldn't update watchlist", () => run());
+			} finally {
+				setWatchlistBusy(false);
+			}
+		},
+		[
+			inWatchlist,
+			isMovie,
+			onActionComplete,
+			onOpenChange,
+			posterUrl,
+			refreshAfterMutation,
+			surface,
+			title,
+			tmdbId,
+			watchlistBusy,
+		],
+	);
+
+	const removeFromWatchlist = useCallback(
+		async function run() {
+			if (watchlistBusy) return;
+			setWatchlistBusy(true);
+			try {
 				const result = isMovie
 					? await deleteWatchlistItem(tmdbId)
 					: await deleteWatchlistTvItem(tmdbId);
 				if (!result.ok) {
-					toast.error("Couldn't remove from watchlist");
+					toast.failed("Couldn't remove from watchlist", () => run());
 					return;
 				}
-				toast.success("Removed from watchlist");
-				setInWatchlist(false);
-			} else {
-				const result = await postWatchlistAdd(
-					isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
-				);
-				if (!result.ok) {
-					toast.error("Couldn't add to watchlist");
-					return;
-				}
-				toast.success("Added to watchlist");
-				setInWatchlist(true);
-			}
-			onOpenChange(false);
-			if (surface === "taste-rail") {
-				if (!wasInWatchlist) onActionComplete?.();
-			} else if (surface !== "home") {
+				showWatchlistRemovedToast({
+					media: isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
+					title,
+					posterUrl,
+					onRestored: refreshAfterMutation,
+				});
+				onOpenChange(false);
 				refreshAfterMutation();
+			} catch {
+				toast.failed("Couldn't remove from watchlist", () => run());
+			} finally {
+				setWatchlistBusy(false);
 			}
-		} catch {
-			toast.error("Couldn't update watchlist");
-		} finally {
-			setWatchlistBusy(false);
-		}
-	}, [
-		inWatchlist,
-		isMovie,
-		onActionComplete,
-		onOpenChange,
-		refreshAfterMutation,
-		surface,
-		tmdbId,
-		watchlistBusy,
-	]);
-
-	const removeFromWatchlist = useCallback(async () => {
-		if (watchlistBusy) return;
-		setWatchlistBusy(true);
-		try {
-			const result = isMovie
-				? await deleteWatchlistItem(tmdbId)
-				: await deleteWatchlistTvItem(tmdbId);
-			if (!result.ok) {
-				toast.error("Couldn't remove from watchlist");
-				return;
-			}
-			toast.success("Removed from watchlist");
-			onOpenChange(false);
-			refreshAfterMutation();
-		} catch {
-			toast.error("Couldn't remove from watchlist");
-		} finally {
-			setWatchlistBusy(false);
-		}
-	}, [isMovie, onOpenChange, refreshAfterMutation, tmdbId, watchlistBusy]);
+		},
+		[
+			isMovie,
+			onOpenChange,
+			posterUrl,
+			refreshAfterMutation,
+			title,
+			tmdbId,
+			watchlistBusy,
+		],
+	);
 
 	const itemSpecs = useMemo(
 		() =>
@@ -406,49 +448,52 @@ export function CataloguePosterTile({
 		],
 	);
 
-	const toggleStreamingAlert = useCallback(() => {
-		onOpenChange(false);
-		if (alertBusy) return;
-		setAlertBusy(true);
-		const next = !alertOn;
-		setAlertOn(next); // optimistic
-		void patchWatchlistAlert({ listingKind, tmdbId, enabled: next }).then(
-			(result) => {
-				setAlertBusy(false);
-				if (result.ok) {
-					toast.success(
-						next
-							? watchlistAlertOnToastCopy(watchlistStreamingRegion)
-							: "Streaming alert off",
-					);
-					trackSenseProductEvent(
-						"watchlist.tile_action",
-						watchlistTileActionProps({
-							mode: watchlistMode,
-							action: next ? "alert_on" : "alert_off",
-							reasonKind: watchlistReasonKind,
-						}),
-					);
-					return;
-				}
-				setAlertOn(!next); // roll back
-				// Plan gate: show the Attuned preview instead of an error toast.
-				if (result.planRequired) setAlertPreview(result.preview);
-				else if (result.needsRegion)
-					toast.error("Set your streaming region first");
-				else toast.error("Couldn't update the alert");
-			},
-		);
-	}, [
-		alertBusy,
-		alertOn,
-		listingKind,
-		onOpenChange,
-		tmdbId,
-		watchlistMode,
-		watchlistReasonKind,
-		watchlistStreamingRegion,
-	]);
+	const toggleStreamingAlert = useCallback(
+		async function run() {
+			onOpenChange(false);
+			if (alertBusy) return;
+			setAlertBusy(true);
+			const next = !alertOn;
+			setAlertOn(next); // optimistic
+			await patchWatchlistAlert({ listingKind, tmdbId, enabled: next }).then(
+				(result) => {
+					setAlertBusy(false);
+					if (result.ok) {
+						toast.success(
+							next
+								? watchlistAlertOnToastCopy(watchlistStreamingRegion)
+								: "Streaming alert off",
+						);
+						trackSenseProductEvent(
+							"watchlist.tile_action",
+							watchlistTileActionProps({
+								mode: watchlistMode,
+								action: next ? "alert_on" : "alert_off",
+								reasonKind: watchlistReasonKind,
+							}),
+						);
+						return;
+					}
+					setAlertOn(!next); // roll back
+					// Plan gate: show the Attuned preview instead of an error toast.
+					if (result.planRequired) setAlertPreview(result.preview);
+					else if (result.needsRegion)
+						toast.error("Set your streaming region first");
+					else toast.failed("Couldn't update the alert", () => run());
+				},
+			);
+		},
+		[
+			alertBusy,
+			alertOn,
+			listingKind,
+			onOpenChange,
+			tmdbId,
+			watchlistMode,
+			watchlistReasonKind,
+			watchlistStreamingRegion,
+		],
+	);
 
 	/** One `watchlist.tile_action` per action — only when a tracking mode is set. */
 	const trackTileAction = useCallback(
@@ -487,6 +532,15 @@ export function CataloguePosterTile({
 
 	/** This tile instance — a lobby can show the same title twice (rail + grid). */
 	const heroTileId = useId();
+	// Drawers sit over a detail page whose card holds the open title's name.
+	const heroCanReceiveReturn = surface !== "drawer";
+	useListingHeroTileAnchor(
+		listingKind,
+		tmdbId,
+		heroTileId,
+		shellRef,
+		heroCanReceiveReturn,
+	);
 	/** Marks this tile as the clicked title for the poster → hero view transition. */
 	const markHeroTransition = useCallback(() => {
 		setPendingListingHero({
@@ -645,7 +699,12 @@ export function CataloguePosterTile({
 				onPointerDown={onPointerDown}
 				onKeyDown={onKeyDown}
 			>
-				<ListingHeroTileTransition tileId={heroTileId}>
+				<ListingHeroTileTransition
+					kind={listingKind}
+					id={tmdbId}
+					tileId={heroTileId}
+					canReceiveReturn={heroCanReceiveReturn}
+				>
 					{children ?? (
 						<MoviePoster
 							radialMenuTrigger
@@ -658,6 +717,9 @@ export function CataloguePosterTile({
 							movieId={tmdbId}
 							posterCaption={resolvedPosterCaption}
 							posterCaptionFavorite={diaryFavorite}
+							foil={Boolean(
+								diaryFilm && isTopStoredLogRating(diaryRow.log.rating),
+							)}
 							posterCaptionLogoUrl={watchlistStreamingLogoUrl}
 							posterCaptionSubline={posterCaptionSubline}
 							posterScrim={

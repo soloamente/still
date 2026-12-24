@@ -19,7 +19,7 @@ export async function fetchCheckoutDiscountClient(): Promise<CheckoutDiscountRes
 		if (response.status === 401) {
 			return { discountId: null, eligible: false };
 		}
-		throw new Error("Could not load checkout discount");
+		throw new Error("Couldn't load checkout discount");
 	}
 
 	return (await response.json()) as CheckoutDiscountResponse;

@@ -31,6 +31,7 @@ export const statement = {
 	content: ["hide", "delete", "restore"],
 	audit: ["read"],
 	feedback: ["read", "reply"],
+	roadmap: ["edit"],
 } as const;
 
 export const ac = createAccessControl(statement);
@@ -50,6 +51,7 @@ export const owner = ac.newRole({
 	content: ["hide", "delete", "restore"],
 	audit: ["read"],
 	feedback: ["read", "reply"],
+	roadmap: ["edit"],
 });
 
 export const admin = ac.newRole({
@@ -57,6 +59,7 @@ export const admin = ac.newRole({
 	content: ["hide", "delete", "restore"],
 	audit: ["read"],
 	feedback: ["read", "reply"],
+	roadmap: ["edit"],
 });
 
 export const moderator = ac.newRole({
@@ -85,6 +88,7 @@ export const user = ac.newRole({
 	content: [],
 	audit: [],
 	feedback: [],
+	roadmap: [],
 });
 
 /** Map consumed by the better-auth `admin` plugin `roles` option. */

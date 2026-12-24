@@ -65,7 +65,7 @@ export function StaffPlansTopbar({
 			<div className="flex min-w-0 items-center justify-center gap-2">
 				<p className="font-medium text-foreground text-sm">Features</p>
 				{viewerCount > 0 ? (
-					<TooltipProvider delay={0}>
+					<TooltipProvider>
 						<div className="flex items-center">
 							{visible.map((patron, i) => (
 								<Tooltip key={patron.userId}>

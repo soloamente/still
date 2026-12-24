@@ -86,7 +86,7 @@ export function useProfileActivitySignatureInfinite(handle: string) {
 				totalLogs: page.totalLogs,
 			});
 		} catch {
-			setError("Could not load diary rhythm");
+			setError("Couldn't load diary rhythm");
 		} finally {
 			setLoadingInitial(false);
 		}
@@ -102,7 +102,7 @@ export function useProfileActivitySignatureInfinite(handle: string) {
 		try {
 			const page = await fetchPage({ weeks: OLDER_WEEKS, before: rangeStart });
 			if (!page) {
-				setError("Could not load earlier weeks");
+				setError("Couldn't load earlier weeks");
 				return false;
 			}
 
@@ -115,7 +115,7 @@ export function useProfileActivitySignatureInfinite(handle: string) {
 			}));
 			return true;
 		} catch {
-			setError("Could not load earlier weeks");
+			setError("Couldn't load earlier weeks");
 			return false;
 		} finally {
 			loadingOlderRef.current = false;

@@ -11,11 +11,17 @@ import {
 } from "@/components/review/review-detail-sheet";
 import { ReviewSpoilerPreview } from "@/components/review/review-spoiler-preview";
 import { VisibilityChip } from "@/components/review/visibility-chip";
+import { bodyWithMentionLabels } from "@/lib/content-mentions";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { formatDistanceToNowStrict } from "@/lib/format";
+import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
 import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
 import { profilePosterUrlFromPath } from "@/lib/profile-filmography-map";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 export type ProfileReviewRow = {
 	review: ReviewPreview & {
@@ -24,6 +30,8 @@ export type ProfileReviewRow = {
 		visibility?: "public" | "followers" | "friends" | "private";
 	};
 	movie: { tmdbId: number; title: string; posterPath: string | null } | null;
+	/** Game reviews (profile **Games** category). */
+	game?: { igdbId: number; title: string; coverUrl: string | null } | null;
 };
 
 /** One-line title slot + four-line body preview — keeps grid tiles equal height. */
@@ -40,11 +48,16 @@ const reviewTileClassName = cn(
 function ProfileReviewPoster({
 	title,
 	posterPath,
+	coverUrl,
 }: {
 	title: string;
 	posterPath: string | null;
+	/** IGDB cover — used instead of a TMDb path for game reviews. */
+	coverUrl?: string | null;
 }) {
-	const src = profilePosterUrlFromPath(posterPath);
+	const src = coverUrl
+		? igdbPosterDisplayUrl(coverUrl)
+		: profilePosterUrlFromPath(posterPath);
 
 	return (
 		<aside
@@ -54,12 +67,13 @@ function ProfileReviewPoster({
 			<div className="relative size-full min-h-[9.5rem] overflow-hidden rounded-2xl bg-background">
 				{src ? (
 					<Image
-						src={src}
+						src={tmdbCorsSrc(src)}
 						alt=""
 						fill
 						sizes="(max-width: 640px) 88px, 104px"
 						className="object-cover"
 						unoptimized={isTmdbCdnUrl(src)}
+						crossOrigin={tmdbCrossOrigin(src)}
 					/>
 				) : (
 					<div className="grid size-full place-items-center bg-muted/25 p-2">
@@ -81,6 +95,11 @@ export function ProfileReviewTile({
 }) {
 	const openReviewDetail = useReviewDetail((s) => s.open);
 	const { review, movie } = row;
+	const listing = movie
+		? { title: movie.title, posterPath: movie.posterPath, coverUrl: null }
+		: row.game
+			? { title: row.game.title, posterPath: null, coverUrl: row.game.coverUrl }
+			: null;
 
 	return (
 		<button
@@ -105,10 +124,11 @@ export function ProfileReviewTile({
 				})
 			}
 		>
-			{movie ? (
+			{listing ? (
 				<ProfileReviewPoster
-					title={movie.title}
-					posterPath={movie.posterPath}
+					title={listing.title}
+					posterPath={listing.posterPath}
+					coverUrl={listing.coverUrl}
 				/>
 			) : null}
 
@@ -118,14 +138,14 @@ export function ProfileReviewTile({
 						<span className="tabular-nums">
 							{formatDistanceToNowStrict(new Date(review.publishedAt))} ago
 						</span>
-						{movie ? (
+						{listing ? (
 							<>
 								<span aria-hidden className="text-muted-foreground/50">
 									{" "}
 									·{" "}
 								</span>
 								<span className="font-medium text-foreground/90">
-									{movie.title}
+									{listing.title}
 								</span>
 							</>
 						) : null}
@@ -156,7 +176,7 @@ export function ProfileReviewTile({
 					</span>
 
 					<span className={PROFILE_REVIEW_TILE_BODY_SLOT_CLASSNAME}>
-						{review.body}
+						{bodyWithMentionLabels(review.body)}
 					</span>
 				</ReviewSpoilerPreview>
 

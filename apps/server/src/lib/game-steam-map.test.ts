@@ -77,21 +77,50 @@ describe("mapOwnSteamReview", () => {
 });
 
 describe("resolveGameTrailerUrl", () => {
-	test("prefers the first Steam movie webm max URL", () => {
+	test("prefers the highlighted Steam HLS trailer", () => {
 		expect(
 			resolveGameTrailerUrl(
 				{
-					movies: [{ webm: { max: "https://cdn.steam/video.webm" } }],
+					movies: [
+						{
+							hls_h264:
+								"https://video.akamai.steamstatic.com/a/hls_264_master.m3u8",
+						},
+						{
+							hls_h264:
+								"https://video.akamai.steamstatic.com/b/hls_264_master.m3u8",
+							highlight: true,
+						},
+					],
 				},
 				"igdb-video-9",
 			),
-		).toBe("https://cdn.steam/video.webm");
+		).toBe("https://video.akamai.steamstatic.com/b/hls_264_master.m3u8");
 	});
 
-	test("falls back to the IGDB video id when Steam has no movie", () => {
+	test("uses the first HLS trailer when none is highlighted", () => {
+		expect(
+			resolveGameTrailerUrl(
+				{
+					movies: [
+						{
+							hls_h264:
+								"https://video.akamai.steamstatic.com/a/hls_264_master.m3u8",
+						},
+					],
+				},
+				null,
+			),
+		).toBe("https://video.akamai.steamstatic.com/a/hls_264_master.m3u8");
+	});
+
+	test("falls back to the IGDB video id when Steam has no usable movie", () => {
 		expect(resolveGameTrailerUrl({}, "igdb-video-9")).toBe("igdb-video-9");
-		expect(resolveGameTrailerUrl({ movies: [] }, "igdb-video-9")).toBe(
-			"igdb-video-9",
-		);
+		expect(
+			resolveGameTrailerUrl(
+				{ movies: [{ hls_h264: "http://bad.example/x.m3u8" }] },
+				"igdb-video-9",
+			),
+		).toBe("igdb-video-9");
 	});
 });

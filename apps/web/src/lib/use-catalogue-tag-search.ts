@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { planCatalogueTagSearch } from "@/lib/catalogue-tag-search-plan";
 import { type ListBoardRow, toListBoardRow } from "@/lib/list-board-row";
@@ -40,6 +40,22 @@ function mapCatalogueRows(rows: TmdbSheetRow[]): CatalogTextSearchHit[] {
 	}));
 }
 
+const GAME_PAGE_SIZE = 24;
+
+type GameSearchPage = {
+	results?: Array<{ igdbId: number; title: string; coverUrl: string | null }>;
+	hasMore?: boolean;
+	nextOffset?: number;
+};
+
+function mapGameRows(page: GameSearchPage | null): CatalogTextSearchHit[] {
+	return (page?.results ?? []).map((row) => ({
+		id: row.igdbId,
+		title: row.title,
+		poster_url: row.coverUrl,
+	}));
+}
+
 /**
  * Debounced catalogue + list search for the home dialog when filter tags are committed —
  * studios, genres, curated shortcuts, media kind, or lists mode.
@@ -67,18 +83,30 @@ export function useCatalogueTagSearch(
 	);
 	const {
 		studioId,
+		networkId,
 		streamingProviderId,
 		listingKind,
 		resultMode,
 		genreIds,
 		keywordIds,
+		gameFacets,
 	} = bundle;
 	const q = freeText.trim();
 	// Stable primitives for effect deps — bundle arrays are new references each render.
 	const genreIdsKey = genreIds.join(",");
 	const keywordIdsKey = keywordIds.join(",");
+	const gameFacetsKey = gameFacets.join("\n");
+	/** Loads the next page of the current games search; null when there is none. */
+	const nextGamesPageRef = useRef<(() => Promise<void>) | null>(null);
+	const loadMoreGames = useCallback(() => {
+		const loadNext = nextGamesPageRef.current;
+		// Cleared until the page lands, so a burst of scroll events asks once.
+		nextGamesPageRef.current = null;
+		void loadNext?.();
+	}, []);
 
 	useEffect(() => {
+		nextGamesPageRef.current = null;
 		if (!active) {
 			setCatalogueResults([]);
 			setCatalogueTotalResults(0);
@@ -124,29 +152,51 @@ export function useCatalogueTagSearch(
 				setListResults([]);
 
 				if (listingKind === "game") {
-					const res = await fetchGamesSearch(q, { signal: ctrl.signal });
+					const fetchPage = (offset: number) =>
+						fetchGamesSearch(q, {
+							signal: ctrl.signal,
+							limit: GAME_PAGE_SIZE,
+							offset,
+							facets: gameFacetsKey ? gameFacetsKey.split("\n") : [],
+							...(studioId != null ? { companyId: studioId } : {}),
+						});
+					const queueNextPage = (page: GameSearchPage | null) => {
+						const offset = page?.nextOffset;
+						if (!page?.hasMore || offset == null) return;
+						const loadNext = async () => {
+							try {
+								const next = await fetchPage(offset);
+								if (ctrl.signal.aborted) return;
+								if (next.error) {
+									// Scrolling again retries the same page.
+									nextGamesPageRef.current = loadNext;
+									return;
+								}
+								const nextPage = next.data as GameSearchPage | null;
+								setCatalogueResults((prev) => {
+									const seen = new Set(prev.map((row) => row.id));
+									return [
+										...prev,
+										...mapGameRows(nextPage).filter((row) => !seen.has(row.id)),
+									];
+								});
+								queueNextPage(nextPage);
+							} catch {
+								if (!ctrl.signal.aborted) nextGamesPageRef.current = loadNext;
+							}
+						};
+						nextGamesPageRef.current = loadNext;
+					};
+					const res = await fetchPage(0);
 					if (ctrl.signal.aborted) return;
+					setSetupHint(null);
 					if (res.error) {
 						setCatalogueResults([]);
-						setCatalogueTotalResults(0);
-						setSetupHint(null);
 						return;
 					}
-					const payload = res.data as {
-						results?: Array<{
-							igdbId: number;
-							title: string;
-							coverUrl: string | null;
-						}>;
-					} | null;
-					const rows = (payload?.results ?? []).map((row) => ({
-						id: row.igdbId,
-						title: row.title,
-						poster_url: row.coverUrl,
-					}));
-					setSetupHint(null);
-					setCatalogueResults(rows);
-					setCatalogueTotalResults(rows.length);
+					const page = res.data as GameSearchPage | null;
+					setCatalogueResults(mapGameRows(page));
+					queueNextPage(page);
 					return;
 				}
 
@@ -154,6 +204,7 @@ export function useCatalogueTagSearch(
 					q,
 					listingKind,
 					studioId,
+					networkId,
 					streamingProviderId,
 					genreIds,
 					keywordIds,
@@ -242,12 +293,14 @@ export function useCatalogueTagSearch(
 		active,
 		q,
 		studioId,
+		networkId,
 		streamingProviderId,
 		listingKind,
 		listingKindOverride,
 		resultMode,
 		genreIdsKey,
 		keywordIdsKey,
+		gameFacetsKey,
 		debounceMs,
 	]);
 
@@ -255,7 +308,9 @@ export function useCatalogueTagSearch(
 		active,
 		resultMode,
 		catalogueResults,
-		catalogueTotalResults,
+		catalogueTotalResults:
+			listingKind === "game" ? catalogueResults.length : catalogueTotalResults,
+		loadMoreGames,
 		listResults,
 		loading,
 		setupHint,

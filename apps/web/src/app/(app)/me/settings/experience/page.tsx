@@ -1,5 +1,6 @@
-import { SettingsExperienceSection } from "@/components/profile/settings-section-panels";
+import { redirect } from "next/navigation";
 
+/** Legacy route: motion and sound moved into Appearance. */
 export default function SettingsExperiencePage() {
-	return <SettingsExperienceSection />;
+	redirect("/me/settings/appearance");
 }

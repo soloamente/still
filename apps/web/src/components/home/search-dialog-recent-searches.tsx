@@ -24,6 +24,7 @@ import {
 import {
 	displayTagSegmentLabel,
 	type SearchTag,
+	studioUsesOwnLogo,
 } from "@/lib/search-query-tags";
 import {
 	HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
@@ -154,6 +155,7 @@ function RecentSearchChipCopy({ entry }: { entry: RecentSearchEntryV2 }) {
 							studioId={studio.id}
 							studioName={studio.name}
 							fallbackLogoUrl={studio.logoUrl}
+							isGameStudio={studioUsesOwnLogo(studio)}
 							variant={SEARCH_DIALOG_RECENT_STUDIO_LOGO_VARIANT}
 							className="size-full max-h-none max-w-none"
 						/>
@@ -244,7 +246,7 @@ function RecentSearchChip({
 				type="button"
 				data-search-dialog-result-index={resultIndex}
 				onClick={onPick}
-				title={`Search for “${entry.label}”`}
+				aria-label={`Search for “${entry.label}”`}
 				className="min-w-0 flex-1 truncate text-left text-sm outline-none"
 			>
 				<RecentSearchChipCopy entry={entry} />

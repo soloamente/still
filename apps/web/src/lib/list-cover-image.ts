@@ -33,6 +33,20 @@ export function listCoverImageProxyUrl(
 /**
  * Dev/prod: Next `<Image>` must not optimize API proxy URLs (localhost resolves as private IP).
  */
+/** Premium list wordmark — always proxied (private storage, viewer access checked). */
+export function listWordmarkImageProxyUrl(
+	listId: string,
+	cacheKey?: string | number,
+): string {
+	const url = new URL(
+		`/api/lists/${encodeURIComponent(listId)}/wordmark-image`,
+		env.NEXT_PUBLIC_SERVER_URL,
+	);
+	const v = listCoverCacheParam(cacheKey);
+	if (v) url.searchParams.set("v", v);
+	return url.href;
+}
+
 export function isListCoverProxySrc(src: string): boolean {
 	try {
 		const origin = new URL(env.NEXT_PUBLIC_SERVER_URL).origin;

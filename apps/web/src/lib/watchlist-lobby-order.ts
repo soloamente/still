@@ -55,12 +55,20 @@ export type WatchlistLobbyRow = {
 		tmdbId: number;
 		title: string;
 		posterPath: string | null;
+		backdropPath?: string | null;
+		year?: number | null;
+		/** First two genre names. */
+		genres?: string[];
 		overview?: string | null;
 	} | null;
 	tv: {
 		tmdbId: number;
 		title: string;
 		posterPath: string | null;
+		backdropPath?: string | null;
+		year?: number | null;
+		/** First two genre names. */
+		genres?: string[];
 		overview?: string | null;
 	} | null;
 	/** First flatrate provider in the patron's watch region, when cached on the listing. */

@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, type ReactNode, useContext } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useRef,
+} from "react";
 
 import { useTvDetailUserState } from "@/components/tv/use-tv-detail-user-state";
 import { useTvWatch } from "@/components/tv/use-tv-watch";
@@ -35,6 +41,23 @@ export function TvDetailWatchProvider({
 		posterUrl,
 		averageRating,
 	});
+
+	// Finishing a season or the show adds diary rows on the server, so progress
+	// changes from anywhere on the page load the diary again.
+	const { hydrated: logsHydrated, refreshUserState } = userState;
+	const refreshRef = useRef(refreshUserState);
+	refreshRef.current = refreshUserState;
+	const progressKey = tvWatch.hydrated
+		? `${tvWatch.watchedKeySet.size}:${tvWatch.watch?.status ?? ""}`
+		: null;
+	const seenKey = useRef<string | null>(null);
+	useEffect(() => {
+		if (!logsHydrated || progressKey === null) return;
+		const isChange =
+			seenKey.current !== null && seenKey.current !== progressKey;
+		seenKey.current = progressKey;
+		if (isChange) void refreshRef.current();
+	}, [logsHydrated, progressKey]);
 
 	return (
 		<TvDetailWatchContext.Provider value={{ tvId, title, tvWatch, userState }}>

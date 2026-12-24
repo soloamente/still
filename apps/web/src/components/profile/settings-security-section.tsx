@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { MePasskeys } from "@/components/profile/me-passkeys";
-import {
-	MeSettingsPanel,
-	MeSettingsSection,
-} from "@/components/profile/me-settings-layout";
 import { MeSteamConnectNotice } from "@/components/profile/me-steam-connect-notice";
 import { DevicesPanel } from "@/components/profile/security/devices-panel";
 import { SignInMethodsPanel } from "@/components/profile/security/sign-in-methods-panel";
-import { SettingsSectionPage } from "@/components/profile/settings-section-panels";
+import {
+	SettingsGroup,
+	SettingsPage,
+} from "@/components/profile/settings-rows";
 import { authClient } from "@/lib/auth-client";
 import {
 	fetchMeSecurity,
@@ -50,10 +49,10 @@ function SecurityLoading({
 }) {
 	if (failed) {
 		return (
-			<div className="flex items-center justify-between gap-3 text-muted-foreground text-sm">
+			<div className="flex items-center justify-between gap-3 px-2 py-3 text-muted-foreground text-sm">
 				<span>Couldn't load this right now.</span>
 				<button
-					className="font-medium text-foreground underline-offset-4 [@media(hover:hover)]:hover:underline"
+					className="rounded-full font-medium text-foreground underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:underline"
 					onClick={() => void onRetry()}
 					type="button"
 				>
@@ -65,7 +64,7 @@ function SecurityLoading({
 	return (
 		<div
 			aria-hidden
-			className="h-28 animate-pulse rounded-[1.25rem] bg-background motion-reduce:animate-none"
+			className="h-28 animate-pulse rounded-[1.25rem] bg-card motion-reduce:animate-none"
 		/>
 	);
 }
@@ -88,55 +87,48 @@ export function SettingsSecuritySection() {
 	}, [load]);
 
 	return (
-		<SettingsSectionPage fillFirst={false}>
+		<SettingsPage>
 			<MeSteamConnectNotice />
-			<MeSettingsSection
-				className="flex-none"
+			<SettingsGroup
+				className="p-3 sm:p-3"
 				description="Ways you can get into Sense. Keep at least one."
 				title="Sign-in methods"
 			>
-				<MeSettingsPanel className="flex-none">
-					{security ? (
-						<SignInMethodsPanel
-							celebrate={justLinked}
-							email={sessionData?.user.email ?? ""}
-							methods={security.methods}
-							onChanged={load}
-						/>
-					) : (
-						<SecurityLoading failed={failed} onRetry={load} />
-					)}
-				</MeSettingsPanel>
-			</MeSettingsSection>
+				{security ? (
+					<SignInMethodsPanel
+						celebrate={justLinked}
+						email={sessionData?.user.email ?? ""}
+						methods={security.methods}
+						onChanged={load}
+					/>
+				) : (
+					<SecurityLoading failed={failed} onRetry={load} />
+				)}
+			</SettingsGroup>
 
-			<MeSettingsSection
-				className="flex-none"
-				description="Sign in without a password, using your device."
+			<SettingsGroup
+				description="Sign in with your fingerprint, face or device PIN. The passkey stays on your device."
 				title="Passkeys"
 			>
-				<MeSettingsPanel className="flex-none">
-					<MePasskeys />
-				</MeSettingsPanel>
-			</MeSettingsSection>
+				<MePasskeys />
+			</SettingsGroup>
 
-			<MeSettingsSection
-				className="flex-none"
+			<SettingsGroup
+				className="p-3 sm:p-3"
 				description="Where you're signed in right now."
 				title="Devices"
 			>
-				<MeSettingsPanel className="flex-none">
-					{security ? (
-						<DevicesPanel
-							devices={security.devices}
-							onDevicesChange={(devices) =>
-								setSecurity((prev) => (prev ? { ...prev, devices } : prev))
-							}
-						/>
-					) : (
-						<SecurityLoading failed={failed} onRetry={load} />
-					)}
-				</MeSettingsPanel>
-			</MeSettingsSection>
-		</SettingsSectionPage>
+				{security ? (
+					<DevicesPanel
+						devices={security.devices}
+						onDevicesChange={(devices) =>
+							setSecurity((prev) => (prev ? { ...prev, devices } : prev))
+						}
+					/>
+				) : (
+					<SecurityLoading failed={failed} onRetry={load} />
+				)}
+			</SettingsGroup>
+		</SettingsPage>
 	);
 }

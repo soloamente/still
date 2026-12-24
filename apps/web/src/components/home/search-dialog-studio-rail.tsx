@@ -23,6 +23,23 @@ import {
 	useHorizontalScrollFades,
 } from "@/lib/use-horizontal-scroll-fades";
 
+function studioRailCatalogueLabel(
+	listingKind: "movie" | "tv" | "game",
+): string {
+	switch (listingKind) {
+		case "tv":
+			return "shows";
+		case "game":
+			return "games";
+		case "movie":
+			return "films";
+		default: {
+			const unreachable: never = listingKind;
+			return unreachable;
+		}
+	}
+}
+
 function studioChipClass(selected: boolean, showsLogo: boolean) {
 	return cn(
 		"inline-flex shrink-0 items-center justify-center overflow-hidden",
@@ -49,7 +66,7 @@ export function SearchDialogStudioRail({
 	selectedStudioId: number | null;
 	onSelectStudio: (id: number | null) => void;
 	loading?: boolean;
-	listingKind?: "movie" | "tv";
+	listingKind?: "movie" | "tv" | "game";
 	keyboardFocusedIndex?: number | null;
 	resultIndexBase?: number;
 }) {
@@ -68,7 +85,7 @@ export function SearchDialogStudioRail({
 
 	if (!loading && studios.length === 0) return null;
 
-	const catalogueLabel = listingKind === "tv" ? "shows" : "films";
+	const catalogueLabel = studioRailCatalogueLabel(listingKind);
 
 	return (
 		<div className="min-w-0">

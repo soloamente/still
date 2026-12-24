@@ -20,7 +20,6 @@ import {
 	useEffect,
 	useState,
 } from "react";
-import { toast } from "sonner";
 
 import { ListDescriptionQualityHint } from "@/components/list/list-description-quality-hint";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
@@ -32,6 +31,7 @@ import {
 import { api } from "@/lib/api";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { SHEET_FIELD_CLASS, SHEET_FIELD_LABEL_CLASS } from "@/lib/sheet-chrome";
+import { toast } from "@/lib/toast";
 
 export const CREATE_LIST_FORM_ID = "create-list-form";
 
@@ -151,11 +151,12 @@ export function useCreateListForm({
 			}
 
 			const label = created?.title ?? trimmed;
-			toast.success(
-				seedMedia?.title
-					? `Added ${seedMedia.title} to ${label}`
-					: `Created ${label}`,
-			);
+			toast.success(seedMedia ? `Added to ${label}` : `Created ${label}`, {
+				art: seedMedia
+					? { title: seedMedia.title, posterUrl: seedMedia.posterUrl }
+					: undefined,
+				action: { label: "View list", href: `/lists/${listId}` },
+			});
 			onCreated?.(listId);
 			handleClose();
 		} catch (err) {
@@ -309,7 +310,7 @@ export function CreateListFormContent({
 					/>
 				</div>
 
-				<TooltipProvider delay={280} closeDelay={80}>
+				<TooltipProvider>
 					<div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 pb-2 sm:flex-row sm:justify-center sm:gap-3">
 						<fieldset className="w-fit border-0 p-0">
 							<legend className="mb-2 block w-full text-center text-muted-foreground text-xs">

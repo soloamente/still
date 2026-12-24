@@ -10,8 +10,11 @@ import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-ca
  */
 export function HomeLobbyCatalogueSection({
 	children,
+	className,
 }: {
 	children: ReactNode;
+	/** Movie home passes the 32px radius once the hero is its own card. */
+	className?: string;
 }) {
 	return (
 		<section
@@ -20,6 +23,7 @@ export function HomeLobbyCatalogueSection({
 				// Visible so catalogue poster lift/scale is not clipped; hero media
 				// self-rounds via `HOME_TASTE_HERO_SHELL_MEDIA_CLASSNAME`.
 				"relative overflow-visible",
+				className,
 			)}
 		>
 			<div className="relative z-10 flex min-h-0 flex-1 flex-col gap-2.5">

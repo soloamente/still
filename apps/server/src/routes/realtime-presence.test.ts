@@ -31,6 +31,11 @@ const resolveOnlinePresenceForViewerMock = mock(async () => [
 
 const publishRealtimeEventMock = mock(async () => {});
 
+const fetchPresenceStatusMock = mock(async () => "online" as const);
+const savePresenceStatusMock = mock(
+	async (_redis: unknown, _userId: string, _status: string) => true,
+);
+
 let presenceOnlineRateLimitOk = true;
 
 mock.module("../lib/realtime-publish", () => ({
@@ -45,6 +50,11 @@ mock.module("../lib/rate-limit", () => ({
 
 mock.module("../lib/presence-redis", () => ({
 	getPresenceRedis: () => ({}),
+}));
+
+mock.module("../lib/presence-status", () => ({
+	fetchPresenceStatus: fetchPresenceStatusMock,
+	savePresenceStatus: savePresenceStatusMock,
 }));
 
 mock.module("../lib/listing-presence", () => ({
@@ -207,6 +217,65 @@ describe("POST /api/realtime/presence", () => {
 	});
 });
 
+describe("PUT /api/realtime/presence/status", () => {
+	beforeEach(() => {
+		savePresenceStatusMock.mockClear();
+		savePresenceStatusMock.mockResolvedValue(true);
+		publishRealtimeEventMock.mockClear();
+	});
+
+	function putStatus(body: unknown, userId?: string) {
+		return makeApp().handle(
+			new Request("http://localhost/api/realtime/presence/status", {
+				method: "PUT",
+				headers: {
+					"content-type": "application/json",
+					...(userId ? { "x-user-id": userId } : {}),
+				},
+				body: JSON.stringify(body),
+			}),
+		);
+	}
+
+	test("requires sign-in", async () => {
+		const response = await putStatus({ status: "away" });
+		expect(response.status).toBe(401);
+		expect(savePresenceStatusMock).not.toHaveBeenCalled();
+	});
+
+	test("saves the caller's own status and refreshes the open title page", async () => {
+		const response = await putStatus(
+			{ status: "offline", rooms: [VALID_ROOM] },
+			"usr_a",
+		);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ status: "offline" });
+		expect(savePresenceStatusMock).toHaveBeenCalledWith({}, "usr_a", "offline");
+		expect(
+			(publishRealtimeEventMock.mock.calls as unknown[][]).map(
+				(call) => call[0],
+			),
+		).toEqual(["patron:app", VALID_ROOM]);
+	});
+
+	test("rejects unknown statuses and rooms", async () => {
+		expect((await putStatus({ status: "busy" }, "usr_a")).status).toBe(422);
+		expect(
+			(await putStatus({ status: "away", rooms: [INVALID_ROOM] }, "usr_a"))
+				.status,
+		).toBe(403);
+		expect(savePresenceStatusMock).not.toHaveBeenCalled();
+	});
+
+	test("says so when the choice could not be kept", async () => {
+		savePresenceStatusMock.mockResolvedValueOnce(false);
+		const response = await putStatus({ status: "away" }, "usr_a");
+		expect(response.status).toBe(503);
+		expect(publishRealtimeEventMock).not.toHaveBeenCalled();
+	});
+});
+
 describe("DELETE /api/realtime/presence", () => {
 	beforeEach(() => {
 		leaveListingPresenceMock.mockClear();
@@ -275,6 +344,7 @@ describe("GET /api/realtime/presence/online", () => {
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({
 			presence: [{ handle: "friend", state: "active" }],
+			viewerStatus: "online",
 		});
 		expect(resolveOnlinePresenceForViewerMock).toHaveBeenCalledWith(
 			"usr_a",

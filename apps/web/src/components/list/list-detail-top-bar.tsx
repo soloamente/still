@@ -5,13 +5,13 @@ import IconShareOut from "@still/ui/icons/share-out";
 import { cn } from "@still/ui/lib/utils";
 import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import {
 	DetailMotionButton,
 	DetailMotionLink,
 } from "@/components/movie/detail-motion-pressable";
 import { listShareCopiedToastMessage } from "@/lib/list-share-toast";
+import { toast } from "@/lib/toast";
 
 /**
  * List detail sticky header — same shell as `ProfileTopBar` / `MovieDetailTopBar`.

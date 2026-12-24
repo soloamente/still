@@ -9,14 +9,15 @@ import { Loader2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
 
 import { ListDescriptionQualityHint } from "@/components/list/list-description-quality-hint";
+import { ListWordmarkField } from "@/components/list/list-wordmark-field";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { ModalSheetScrollScrims } from "@/components/ui/modal-sheet-scroll-scrims";
 import { api } from "@/lib/api";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { toast } from "@/lib/toast";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 const SHEET_EASE = [0.165, 0.84, 0.44, 1] as const;
@@ -30,7 +31,12 @@ export function ListLobbyEditDialog({
 	initialDescription = "",
 	isPublic = true,
 	onSaved,
+	wordmarkUrl,
+	onWordmarkChange,
 }: {
+	/** When set (owners only), the dialog shows the premium wordmark field. */
+	wordmarkUrl?: string | null;
+	onWordmarkChange?: (nextUrl: string | null) => void;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	listId: string;
@@ -223,6 +229,13 @@ export function ListLobbyEditDialog({
 											isPublic={isPublic}
 										/>
 									</div>
+									{onWordmarkChange ? (
+										<ListWordmarkField
+											listId={listId}
+											wordmarkUrl={wordmarkUrl ?? null}
+											onChange={onWordmarkChange}
+										/>
+									) : null}
 								</form>
 							</div>
 							<ModalSheetScrollScrims

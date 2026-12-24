@@ -1,7 +1,4 @@
-"use client";
-
 import { ShimmerBone } from "@still/ui/components/skeleton-shimmer";
-import { cn } from "@still/ui/lib/utils";
 
 import { CommunityRanksSkeleton } from "@/components/home/community-ranks-skeleton";
 import { HomeCommunityLobbyScroll } from "@/components/home/home-community-lobby-scroll";
@@ -10,82 +7,79 @@ import {
 	isHomeLeaderboardFeed,
 } from "@/lib/home-community-feed";
 import {
-	HOME_COMMUNITY_FEED_COLUMN_CLASSNAME,
-	HOME_COMMUNITY_FEED_LIST_CLASSNAME,
+	COMMUNITY_ACTIVITY_DAY_CLASSNAME,
+	COMMUNITY_LIST_GRID_CLASSNAME,
+	COMMUNITY_REVIEW_WALL_CLASSNAME,
 } from "@/lib/home-community-lobby-layout";
-import {
-	HOME_LOBBY_CATALOGUE_GRID_CLASSNAME,
-	HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
-} from "@/lib/home-lobby-catalogue-layout";
 
-const COMMUNITY_LIST_POSTER_SKELETON_KEYS = [
-	"p01",
-	"p02",
-	"p03",
-	"p04",
-	"p05",
-	"p06",
-	"p07",
-	"p08",
-	"p09",
-	"p10",
-	"p11",
-	"p12",
-] as const;
+const TILE_KEYS = ["a", "b", "c", "d", "e", "f"] as const;
+const TIMELINE_HEIGHTS = ["h-40", "h-72", "h-48", "h-40"] as const;
 
-const COMMUNITY_FEED_ROW_SKELETON_KEYS = [
-	"row-a",
-	"row-b",
-	"row-c",
-	"row-d",
-	"row-e",
-	"row-f",
-] as const;
-
-function CommunityListsFeedSkeleton() {
+function ListsShape() {
 	return (
-		<HomeCommunityLobbyScroll contentKey="community-lists-skeleton">
-			<div className={HOME_LOBBY_CATALOGUE_GRID_CLASSNAME}>
-				{COMMUNITY_LIST_POSTER_SKELETON_KEYS.map((posterKey) => (
+		<div
+			className={`mx-auto w-full max-w-6xl pt-4 ${COMMUNITY_LIST_GRID_CLASSNAME}`}
+		>
+			{TILE_KEYS.map((key) => (
+				<div key={key} className="flex flex-col gap-3">
 					<ShimmerBone
-						key={`community-lists-skel-poster-${posterKey}`}
-						className={`aspect-2/3 w-full ${HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME}`}
+						className="aspect-[400/357] w-full rounded-[1.75rem] bg-background"
+						aria-hidden
+					/>
+					<ShimmerBone
+						className="h-10 w-1/2 rounded-full bg-background"
+						aria-hidden
+					/>
+				</div>
+			))}
+		</div>
+	);
+}
+
+function ReviewsShape() {
+	return (
+		<div
+			className={`mx-auto w-full max-w-6xl pt-2 ${COMMUNITY_REVIEW_WALL_CLASSNAME}`}
+		>
+			<ShimmerBone
+				className="col-span-full h-104 rounded-[1.75rem] bg-background"
+				aria-hidden
+			/>
+			{TILE_KEYS.map((key) => (
+				<ShimmerBone
+					key={key}
+					className="h-96 rounded-[1.75rem] bg-background"
+					aria-hidden
+				/>
+			))}
+		</div>
+	);
+}
+
+function ActivityShape() {
+	return (
+		<div
+			className={`mx-auto w-full max-w-5xl pt-2 ${COMMUNITY_ACTIVITY_DAY_CLASSNAME}`}
+		>
+			<ShimmerBone
+				className="h-6 w-20 rounded-full bg-background lg:mt-5"
+				aria-hidden
+			/>
+			<div className="flex flex-col gap-3">
+				{TIMELINE_HEIGHTS.map((height, index) => (
+					<ShimmerBone
+						// biome-ignore lint/suspicious/noArrayIndexKey: fixed placeholder rows
+						key={index}
+						className={`w-full rounded-[1.75rem] bg-background ${height}`}
 						aria-hidden
 					/>
 				))}
 			</div>
-		</HomeCommunityLobbyScroll>
+		</div>
 	);
 }
 
-function CommunityFeedRowSkeleton({ label }: { label: string }) {
-	return (
-		<HomeCommunityLobbyScroll contentKey="community-feed-row-skeleton">
-			<p className="sr-only">{label}</p>
-			<ul
-				className={cn(
-					HOME_COMMUNITY_FEED_COLUMN_CLASSNAME,
-					HOME_COMMUNITY_FEED_LIST_CLASSNAME,
-				)}
-				aria-busy
-				aria-live="polite"
-			>
-				{COMMUNITY_FEED_ROW_SKELETON_KEYS.map((rowKey) => (
-					<li key={`community-feed-row-skel-${rowKey}`}>
-						<ShimmerBone
-							className="h-40 w-full rounded-[1.75rem] bg-background"
-							aria-hidden
-						/>
-					</li>
-				))}
-			</ul>
-		</HomeCommunityLobbyScroll>
-	);
-}
-
-/**
- * Body placeholder while an optimistic Community tab/period change waits on RSC.
- */
+/** Holds the next tab's shape while its content loads. */
 export function CommunityFeedSkeleton({ feed }: { feed: HomeCommunityFeed }) {
 	if (isHomeLeaderboardFeed(feed)) {
 		return (
@@ -94,19 +88,14 @@ export function CommunityFeedSkeleton({ feed }: { feed: HomeCommunityFeed }) {
 			</HomeCommunityLobbyScroll>
 		);
 	}
-
-	if (feed === "lists") {
-		return (
+	return (
+		<HomeCommunityLobbyScroll>
 			<div aria-busy aria-live="polite">
-				<p className="sr-only">Loading lists…</p>
-				<CommunityListsFeedSkeleton />
+				<p className="sr-only">Loading {feed}…</p>
+				{feed === "lists" ? <ListsShape /> : null}
+				{feed === "reviews" ? <ReviewsShape /> : null}
+				{feed === "activity" ? <ActivityShape /> : null}
 			</div>
-		);
-	}
-
-	if (feed === "reviews") {
-		return <CommunityFeedRowSkeleton label="Loading reviews…" />;
-	}
-
-	return <CommunityFeedRowSkeleton label="Loading activity…" />;
+		</HomeCommunityLobbyScroll>
+	);
 }

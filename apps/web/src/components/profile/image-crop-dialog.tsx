@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Cropper, { type Area, type MediaSize } from "react-easy-crop";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
 import { ImageCropZoomSlider } from "@/components/profile/image-crop-zoom-slider";
+import { useOverlayRoot } from "@/lib/overlay-root";
 
 const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
 const CROP_MAX_ZOOM = 4;
@@ -45,13 +46,11 @@ export function ImageCropDialog({
 }) {
 	const reduceMotion = useReducedMotion();
 	const titleId = useId();
-	const [mounted, setMounted] = useState(false);
+	const overlayRoot = useOverlayRoot();
 	const [crop, setCrop] = useState({ x: 0, y: 0 });
 	const [zoom, setZoom] = useState(1);
 	const [minZoom, setMinZoom] = useState(1);
 	const [areaPixels, setAreaPixels] = useState<Area | null>(null);
-
-	useEffect(() => setMounted(true), []);
 
 	useEffect(() => {
 		if (open) {
@@ -92,7 +91,7 @@ export function ImageCropDialog({
 		return () => window.removeEventListener("keydown", handleKey);
 	}, [open, handleKey]);
 
-	if (!mounted) return null;
+	if (!overlayRoot) return null;
 
 	const portal = (
 		<AnimatePresence>
@@ -206,5 +205,5 @@ export function ImageCropDialog({
 		</AnimatePresence>
 	);
 
-	return createPortal(portal, document.body);
+	return createPortal(portal, overlayRoot);
 }

@@ -6,7 +6,6 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { useLobbyNavigationOptional } from "@/components/lobby/lobby-navigation-provider";
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
@@ -17,6 +16,7 @@ import {
 	type MovieDetailListingKind,
 	type MovieDetailView,
 } from "@/lib/movie-detail-view";
+import { toast } from "@/lib/toast";
 
 const DETAIL_VIEW_TABS: readonly {
 	id: MovieDetailView;
@@ -87,7 +87,6 @@ export function MovieDetailTopBar({
 		try {
 			await navigator.clipboard.writeText(href);
 			setShareCopied(true);
-			toast.success("Link copied");
 			window.setTimeout(() => setShareCopied(false), 1600);
 		} catch {
 			toast.error("Couldn't copy link");

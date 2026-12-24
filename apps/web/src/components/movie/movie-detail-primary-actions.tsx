@@ -9,7 +9,6 @@ import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import {
 	ListingDetailTrailerCircleButton,
-	ListingDetailTrailerSheet,
 	useListingTrailer,
 } from "@/components/detail/listing-detail-trailer";
 import { AddToListControl } from "@/components/list/add-to-list-control";
@@ -58,12 +57,7 @@ export function MovieDetailPrimaryActions({
 
 	const hasLogged = myLogs.length > 0;
 	const motionProps = useDetailActionMotion();
-	const {
-		trailer,
-		open: trailerOpen,
-		setOpen: setTrailerOpen,
-		embedSrc: trailerEmbedSrc,
-	} = useListingTrailer("movie", movieId);
+	const { trailer } = useListingTrailer("movie", movieId);
 	const showTrailerButton = trailer != null;
 	/** Unwatched patrons save via watchlist on the trailing slot; trailer keeps the leading slot. */
 	const showTrailerInLeadingSlot = !hasLogged && showTrailerButton;
@@ -78,11 +72,6 @@ export function MovieDetailPrimaryActions({
 		"disabled:pointer-events-none disabled:opacity-40",
 	);
 
-	/** Leading “Watch trailer” text pill — canvas fill on the hero, same height as the primary. */
-	const trailerPill = cn(
-		"inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-background px-4 font-medium text-foreground text-sm sm:px-5 sm:text-base",
-		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-	);
 	/** Inverted pill — same treatment as pre-log “Add to Watched” (hero primary CTA). */
 	const primaryPill = cn(
 		"inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground px-4 py-3 font-semibold text-background text-sm sm:px-5 sm:text-base",
@@ -113,14 +102,14 @@ export function MovieDetailPrimaryActions({
 	}
 
 	return (
-		<TooltipProvider delay={0} closeDelay={80}>
+		<TooltipProvider>
 			<LayoutGroup id={`movie-detail-actions-${movieId}`}>
 				<motion.div
 					layout
 					className="flex w-full max-w-md origin-center items-center justify-center gap-2 sm:gap-3"
 				>
 					<AnimatePresence mode="popLayout" initial={false}>
-						{showTrailerInLeadingSlot ? (
+						{showTrailerInLeadingSlot && trailer ? (
 							<motion.div
 								key="trailer-slot-unlogged"
 								layout
@@ -131,10 +120,10 @@ export function MovieDetailPrimaryActions({
 							>
 								<ListingDetailTrailerCircleButton
 									title={title}
-									circleClassName={trailerPill}
-									label="Watch trailer"
+									circleClassName={circle}
 									disabled={!hydrated}
-									onOpen={() => setTrailerOpen(true)}
+									video={trailer}
+									artworkUrl={posterUrl}
 									layout
 								/>
 							</motion.div>
@@ -208,7 +197,7 @@ export function MovieDetailPrimaryActions({
 					</DetailIconTooltip>
 
 					<AnimatePresence mode="popLayout" initial={false}>
-						{hasLogged && showTrailerButton ? (
+						{hasLogged && trailer ? (
 							<motion.div
 								key="trailer-slot-logged"
 								layout
@@ -221,7 +210,8 @@ export function MovieDetailPrimaryActions({
 									title={title}
 									circleClassName={circle}
 									disabled={!hydrated}
-									onOpen={() => setTrailerOpen(true)}
+									video={trailer}
+									artworkUrl={posterUrl}
 									layout
 								/>
 							</motion.div>
@@ -302,7 +292,12 @@ export function MovieDetailPrimaryActions({
 								transition={motionProps.swapTransition}
 							>
 								<AddToListControl
-									media={{ listingKind: "movie", tmdbId: movieId, title }}
+									media={{
+										listingKind: "movie",
+										tmdbId: movieId,
+										title,
+										posterUrl,
+									}}
 									disabled={!hydrated}
 								/>
 							</motion.div>
@@ -326,14 +321,6 @@ export function MovieDetailPrimaryActions({
 					</AnimatePresence>
 				</motion.div>
 			</LayoutGroup>
-			{showTrailerButton ? (
-				<ListingDetailTrailerSheet
-					title={title}
-					open={trailerOpen}
-					onOpenChange={setTrailerOpen}
-					embedSrc={trailerEmbedSrc}
-				/>
-			) : null}
 		</TooltipProvider>
 	);
 }

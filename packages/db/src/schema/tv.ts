@@ -34,6 +34,8 @@ export const tv = pgTable(
 		status: text("status"),
 		tmdbJson: jsonb("tmdb_json").$type<Record<string, unknown>>(),
 		lastSyncedAt: timestamp("last_synced_at").defaultNow().notNull(),
+		/** Last episode-night refresh of `tv_episode_air` for this show. */
+		episodeAirCheckedAt: timestamp("episode_air_checked_at"),
 		createdAt: timestamp("created_at").defaultNow().notNull(),
 	},
 	(table) => [

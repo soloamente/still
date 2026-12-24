@@ -18,13 +18,13 @@ describe("retiredCatalogueRedirectUrl", () => {
 
 	it("maps retired TV catalogue paths to /home browse=tv", () => {
 		expect(retiredCatalogueRedirectUrl("/tv/on-the-air", "")).toBe(
-			"/home?browse=tv&sort=popular&run=ongoing",
+			"/home?browse=tv&sort=popular",
 		);
 		expect(
 			retiredCatalogueRedirectUrl(
 				"/tv/discover",
 				"?status=returning&sort=popularity.desc",
 			),
-		).toBe("/home?browse=tv&sort=popular&run=ongoing");
+		).toBe("/home?browse=tv&sort=popular");
 	});
 });

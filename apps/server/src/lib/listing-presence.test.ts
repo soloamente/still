@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { runWithEmptyDb } from "../test/empty-db";
 import {
 	activeListingPresenceUserIds,
 	countListingPresenceOccupants,
 	getListingPresenceSnapshot,
 	isListingPresenceRoom,
+	LISTING_PRESENCE_AWAY_STALE_MS,
 	LISTING_PRESENCE_MUTUAL_FETCH_LIMIT,
 	LISTING_PRESENCE_STALE_MS,
 	type ListingPresenceRedis,
@@ -180,6 +182,27 @@ describe("listing-presence", () => {
 		]);
 	});
 
+	test("away heartbeats survive the slower hidden-tab cadence", async () => {
+		const redis = createTestPresenceRedis();
+		const roomId = "listing:movie:43";
+		const awayAt = 100_000;
+
+		await touchListingPresence(redis, roomId, "usr_away", awayAt, "away");
+		await touchListingPresence(redis, roomId, "usr_active", awayAt, "active");
+
+		// Past the active window, the away patron is still in the room.
+		const afterActiveWindow = awayAt + LISTING_PRESENCE_STALE_MS + 1;
+		expect(
+			await activeListingPresenceUserIds(redis, roomId, afterActiveWindow),
+		).toEqual(["usr_away"]);
+
+		// Past the away window too, the away patron is gone.
+		const afterAwayWindow = awayAt + LISTING_PRESENCE_AWAY_STALE_MS + 1;
+		expect(
+			await countListingPresenceOccupants(redis, roomId, afterAwayWindow),
+		).toBe(0);
+	});
+
 	test("viewerCountExcludingSelf subtracts caller when present", () => {
 		expect(viewerCountExcludingSelf(2, "usr_a", ["usr_a", "usr_b"])).toBe(1);
 		expect(viewerCountExcludingSelf(1, "usr_a", ["usr_a"])).toBe(0);
@@ -271,6 +294,32 @@ describe("listing-presence", () => {
 		expect(patrons[0]?.presenceState).toBe("away");
 	});
 
+	test("pickListingPresenceViewingPatrons uses the chosen status and drops offline", () => {
+		const person = (userId: string) => ({
+			userId,
+			handle: userId,
+			displayName: userId,
+			name: null,
+			image: null,
+			preferences: null,
+			isMutualWithViewer: true,
+		});
+		const patrons = pickListingPresenceViewingPatrons(
+			[person("busy"), person("hidden")],
+			testBadgeMaps(),
+			8,
+			new Map(),
+			new Map([
+				["busy", "dnd"],
+				["hidden", "offline"],
+			]),
+		);
+
+		expect(patrons.map((p) => [p.userId, p.presenceState])).toEqual([
+			["busy", "dnd"],
+		]);
+	});
+
 	test("pickListingPresenceViewingPatrons default limit matches fetch cap", () => {
 		const rows = Array.from({ length: 10 }, (_, index) => ({
 			userId: `usr_${index}`,
@@ -342,11 +391,8 @@ describe("listing-presence", () => {
 		await touchListingPresence(redis, roomId, "usr_viewer", now);
 		await touchListingPresence(redis, roomId, "usr_friend", now + 1);
 
-		const snapshot = await getListingPresenceSnapshot(
-			"usr_viewer",
-			roomId,
-			redis,
-			now + 2,
+		const snapshot = await runWithEmptyDb(() =>
+			getListingPresenceSnapshot("usr_viewer", roomId, redis, now + 2),
 		);
 
 		// viewerCount excludes self; viewingPatrons may include self when DB returns viewer row.

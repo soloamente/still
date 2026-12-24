@@ -1,7 +1,10 @@
-import { db, listItem, movie, tv } from "@still/db";
+import { db, game, listItem, movie, tv } from "@still/db";
 import { desc, inArray } from "drizzle-orm";
 
 import { listDisplayCoverMovieIds } from "./list-display-cover";
+
+/** Posters on a list card rail. */
+export const LIST_COVER_SLOT_COUNT = 4;
 
 type ListRowWithId = {
 	id: string;
@@ -9,36 +12,65 @@ type ListRowWithId = {
 	coverTvIds?: number[];
 	coverMovieId?: number | null;
 	coverImageUrl?: string | null;
+	/** Owner-picked `list_item` ids — lead the rail, recent items fill the rest. */
+	coverItemIds?: string[] | null;
+};
+
+type CoverSlot = {
+	movieId: number | null;
+	tvId: number | null;
+	gameId: number | null;
 };
 
 /**
- * Recent list items (up to 4 per list) for ordered lobby cover strips.
+ * Card rail slots per list (up to {@link LIST_COVER_SLOT_COUNT}): the owner's picks in
+ * their order, then the most recently added items not already picked.
  */
-async function recentCoverSlotsByListId(
-	listIds: string[],
-): Promise<Map<string, { movieId: number | null; tvId: number | null }[]>> {
-	if (listIds.length === 0) return new Map();
+async function coverSlotsByListId(
+	rows: ListRowWithId[],
+): Promise<Map<string, CoverSlot[]>> {
+	if (rows.length === 0) return new Map();
 
-	const rows = await db
+	const items = await db
 		.select({
+			id: listItem.id,
 			listId: listItem.listId,
 			movieId: listItem.movieId,
 			tvId: listItem.tvId,
-			addedAt: listItem.addedAt,
+			gameId: listItem.gameId,
 		})
 		.from(listItem)
-		.where(inArray(listItem.listId, listIds))
+		.where(
+			inArray(
+				listItem.listId,
+				rows.map((r) => r.id),
+			),
+		)
 		.orderBy(desc(listItem.addedAt));
 
-	const byList = new Map<
-		string,
-		{ movieId: number | null; tvId: number | null }[]
-	>();
+	const itemsByList = new Map<string, typeof items>();
+	for (const item of items) {
+		const bucket = itemsByList.get(item.listId) ?? [];
+		bucket.push(item);
+		itemsByList.set(item.listId, bucket);
+	}
+
+	const byList = new Map<string, CoverSlot[]>();
 	for (const row of rows) {
-		const bucket = byList.get(row.listId) ?? [];
-		if (bucket.length >= 4) continue;
-		bucket.push({ movieId: row.movieId, tvId: row.tvId });
-		byList.set(row.listId, bucket);
+		const listItems = itemsByList.get(row.id) ?? [];
+		const byId = new Map(listItems.map((item) => [item.id, item]));
+		const picked = (row.coverItemIds ?? [])
+			.map((id) => byId.get(id))
+			.filter((item): item is NonNullable<typeof item> => Boolean(item));
+		const pickedIds = new Set(picked.map((item) => item.id));
+		const ordered = [
+			...picked,
+			...listItems.filter((item) => !pickedIds.has(item.id)),
+		].slice(0, LIST_COVER_SLOT_COUNT);
+		byList.set(
+			row.id,
+			ordered.map(({ movieId, tvId, gameId }) => ({ movieId, tvId, gameId })),
+		);
 	}
 	return byList;
 }
@@ -52,15 +84,16 @@ export async function withCoverPosterPaths<L extends ListRowWithId>(
 ): Promise<(L & { coverPosterPaths: (string | null)[] })[]> {
 	if (rows.length === 0) return [];
 
-	const listIds = rows.map((r) => r.id);
-	const slotsByList = await recentCoverSlotsByListId(listIds);
+	const slotsByList = await coverSlotsByListId(rows);
 
 	const movieIds = new Set<number>();
 	const tvIds = new Set<number>();
+	const gameIds = new Set<number>();
 	for (const slots of slotsByList.values()) {
 		for (const slot of slots) {
 			if (slot.movieId != null) movieIds.add(slot.movieId);
 			if (slot.tvId != null) tvIds.add(slot.tvId);
+			if (slot.gameId != null) gameIds.add(slot.gameId);
 		}
 	}
 	for (const r of rows) {
@@ -88,6 +121,16 @@ export async function withCoverPosterPaths<L extends ListRowWithId>(
 		for (const h of hits) tvPosterById.set(h.tmdbId, h.posterPath);
 	}
 
+	/** IGDB covers are absolute URLs (`images.igdb.com`). */
+	const gameCoverById = new Map<number, string | null>();
+	if (gameIds.size > 0) {
+		const hits = await db
+			.select({ igdbId: game.igdbId, coverUrl: game.coverUrl })
+			.from(game)
+			.where(inArray(game.igdbId, [...gameIds]));
+		for (const h of hits) gameCoverById.set(h.igdbId, h.coverUrl);
+	}
+
 	return rows.map((r) => {
 		const customCover = r.coverImageUrl?.trim();
 		if (customCover) {
@@ -95,7 +138,8 @@ export async function withCoverPosterPaths<L extends ListRowWithId>(
 		}
 
 		const pinned = r.coverMovieId;
-		if (pinned != null) {
+		// Picked rail posters win over the legacy single-title pin.
+		if (pinned != null && !(r.coverItemIds?.length ?? 0)) {
 			const displayIds = listDisplayCoverMovieIds(r);
 			return {
 				...r,
@@ -112,6 +156,9 @@ export async function withCoverPosterPaths<L extends ListRowWithId>(
 			}
 			if (slot.tvId != null) {
 				return tvPosterById.get(slot.tvId) ?? null;
+			}
+			if (slot.gameId != null) {
+				return gameCoverById.get(slot.gameId) ?? null;
 			}
 			return null;
 		});

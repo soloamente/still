@@ -11,6 +11,8 @@ import {
 	useState,
 } from "react";
 
+import { HoverHint } from "@/components/ui/hover-hint";
+
 export type SegmentedPillOption<T extends string> = {
 	id: T;
 	label: ReactNode;
@@ -180,31 +182,32 @@ export function SegmentedPillToolbar<T extends string>({
 								className="relative z-10 mx-0.5 h-6 w-px shrink-0 self-center rounded-full bg-border/70"
 							/>
 						) : null}
-						<button
-							type="button"
-							disabled={optionDisabled}
-							aria-pressed={active}
-							aria-disabled={optionDisabled || undefined}
-							data-segment-id={opt.id}
-							title={opt.title}
-							className={cn(
-								chipClass(active),
-								opt.disabled &&
-									!disabled &&
-									"pointer-events-none cursor-default opacity-40",
-							)}
-							onClick={() => {
-								if (optionDisabled) return;
-								if (opt.id === value) return;
-								onChange(opt.id);
-							}}
-							onPointerEnter={() => {
-								if (optionDisabled) return;
-								onOptionPointerEnter?.(opt.id);
-							}}
-						>
-							<span className="relative z-10">{opt.label}</span>
-						</button>
+						<HoverHint label={opt.title}>
+							<button
+								type="button"
+								disabled={optionDisabled}
+								aria-pressed={active}
+								aria-disabled={optionDisabled || undefined}
+								data-segment-id={opt.id}
+								className={cn(
+									chipClass(active),
+									opt.disabled &&
+										!disabled &&
+										"pointer-events-none cursor-default opacity-40",
+								)}
+								onClick={() => {
+									if (optionDisabled) return;
+									if (opt.id === value) return;
+									onChange(opt.id);
+								}}
+								onPointerEnter={() => {
+									if (optionDisabled) return;
+									onOptionPointerEnter?.(opt.id);
+								}}
+							>
+								<span className="relative z-10">{opt.label}</span>
+							</button>
+						</HoverHint>
 					</Fragment>
 				);
 			})}

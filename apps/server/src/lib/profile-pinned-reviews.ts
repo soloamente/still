@@ -1,4 +1,4 @@
-import { db, movie, review } from "@still/db";
+import { db, game, movie, review } from "@still/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 /** Patron-chosen signature reviews on profile hero (ST.3). */
@@ -7,6 +7,8 @@ export const MAX_PINNED_REVIEWS = 3;
 export type PinnedReviewRow = {
 	review: typeof review.$inferSelect;
 	movie: typeof movie.$inferSelect | null;
+	/** Set when the pin is a game review — the profile Games category shows these. */
+	game: { igdbId: number; title: string; coverUrl: string | null } | null;
 };
 
 /** Normalize + dedupe incoming pin ids while preserving order. */
@@ -70,9 +72,18 @@ export async function hydratePinnedReviews(
 	if (reviewIds.length === 0) return [];
 
 	const rows = await db
-		.select({ review, movie })
+		.select({
+			review,
+			movie,
+			game: {
+				igdbId: game.igdbId,
+				title: game.title,
+				coverUrl: game.coverUrl,
+			},
+		})
 		.from(review)
 		.leftJoin(movie, eq(review.movieId, movie.tmdbId))
+		.leftJoin(game, eq(review.gameId, game.igdbId))
 		.where(
 			and(
 				eq(review.userId, userId),

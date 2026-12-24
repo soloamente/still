@@ -3,10 +3,10 @@
 import type { PlanFeatureKey, PlanTierId } from "@still/plans";
 import { Button } from "@still/ui/components/button";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
 import { roleLabel } from "@/lib/staff-role-labels";
+import { toast } from "@/lib/toast";
 
 import {
 	type StaffEditableProfile,
@@ -93,7 +93,7 @@ export function StaffUserDetail({
 				if (cancelled) return;
 				if (detailRes.error) {
 					toast.error(
-						errorMessage(detailRes.error.value, "Could not load user"),
+						errorMessage(detailRes.error.value, "Couldn't load user"),
 					);
 				} else {
 					setData(detailRes.data as StaffUserDetailData);
@@ -110,7 +110,7 @@ export function StaffUserDetail({
 				}
 			} catch (err) {
 				if (!cancelled) {
-					toast.error(errorMessage(err, "Could not load user"));
+					toast.error(errorMessage(err, "Couldn't load user"));
 				}
 			} finally {
 				if (!cancelled) setLoading(false);
@@ -127,14 +127,14 @@ export function StaffUserDetail({
 			const res = await api.api.staff.users({ id: userId }).impersonate.post();
 			if (res.error) {
 				toast.error(
-					errorMessage(res.error.value, "Could not start impersonation"),
+					errorMessage(res.error.value, "Couldn't start impersonation"),
 				);
 				return;
 			}
 			toast.success("Impersonating — redirecting…");
 			window.location.href = "/home";
 		} catch (err) {
-			toast.error(errorMessage(err, "Could not start impersonation"));
+			toast.error(errorMessage(err, "Couldn't start impersonation"));
 		} finally {
 			setImpersonating(false);
 		}
@@ -146,7 +146,7 @@ export function StaffUserDetail({
 	if (!data) {
 		return (
 			<p className="px-4 py-3 text-muted-foreground text-sm">
-				Could not load this user.
+				Couldn't load this user.
 			</p>
 		);
 	}

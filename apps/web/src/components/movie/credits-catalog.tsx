@@ -64,6 +64,7 @@ function CastCard({
 						name: member.name,
 						profilePath: member.profile_path,
 						roleHint: member.character?.trim() || undefined,
+						roleKind: "cast",
 					})
 				}
 			>

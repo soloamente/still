@@ -19,6 +19,7 @@ export type PlanFeatureKey =
 	| "pinned_reviews"
 	| "list_covers"
 	| "private_lists"
+	| "list_collaboration"
 	| "taste_overlap"
 	| "badge_prestige"
 	| "challenges"
@@ -68,7 +69,8 @@ export const MIN_TIER_FOR_FEATURE: Record<PlanFeatureKey, PlanTierId> = {
 	profile_customization: "immersed",
 	pinned_reviews: "immersed",
 	list_covers: "immersed",
-	private_lists: "immersed",
+	private_lists: "still",
+	list_collaboration: "immersed",
 	taste_overlap: "immersed",
 	badge_prestige: "immersed",
 	challenges: "immersed",
@@ -110,6 +112,11 @@ export function parsePlanFeatureKeys(
 	values: readonly string[],
 ): PlanFeatureKey[] {
 	return values.filter(isPlanFeatureKey);
+}
+
+/** Id of the public roadmap entry for a plan feature that isn't out yet. */
+export function planFeatureRoadmapId(featureKey: string): string {
+	return `plan_${featureKey}`;
 }
 
 /** Referral milestone ladder — config-only v1 */

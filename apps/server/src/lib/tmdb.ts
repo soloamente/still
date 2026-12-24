@@ -58,6 +58,7 @@ export type TmdbPersonSummary = {
 		title?: string;
 		name?: string;
 		media_type?: "movie" | "tv";
+		poster_path?: string | null;
 	}>;
 };
 
@@ -140,9 +141,20 @@ export type TmdbEpisodeSummary = {
 	runtime?: number | null;
 };
 
+/** `/tv/{id}` fields that say what aired last and what airs next. */
+export type TmdbTvAirSchedule = {
+	last_episode_to_air?: TmdbEpisodeSummary | null;
+	next_episode_to_air?: TmdbEpisodeSummary | null;
+};
+
 export type TmdbSeasonDetail = TmdbSeasonSummary & {
 	episodes: TmdbEpisodeSummary[];
 };
+
+/** `/tv/{id}` with seasons appended under `season/{n}` keys. */
+export type TmdbSeasonBundle = {
+	seasons?: TmdbSeasonSummary[];
+} & Record<`season/${number}`, TmdbSeasonDetail | undefined>;
 
 export type TmdbTvDetail = TmdbTvSummary & {
 	tagline?: string;
@@ -209,6 +221,8 @@ export type TmdbPaged<T> = {
 export type TmdbPersonMovieCredit = TmdbMovieSummary & {
 	character?: string;
 	job?: string;
+	/** Billing position in the cast, 0 for the lead. */
+	order?: number;
 };
 
 /** Combined `tv_credits` entries append role fields on top of the TV summary. */
@@ -434,6 +448,22 @@ export const tmdbApi = {
 			fetchOpts,
 		);
 	},
+	/** TMDb `/collection/{id}` — films of a collection (franchise watch order). */
+	collection(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<{ id: number; name: string; parts?: TmdbMovieSummary[] }>(
+			`/collection/${id}`,
+			{},
+			fetchOpts,
+		);
+	},
+	/** Bare `/movie/{id}` — no append bundle; franchise entries missing from cache. */
+	movieBasic(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<TmdbMovieSummary>(`/movie/${id}`, {}, fetchOpts);
+	},
+	/** Bare `/tv/{id}` — no append bundle; franchise entries missing from cache. */
+	tvBasic(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<TmdbTvSummary>(`/tv/${id}`, {}, fetchOpts);
+	},
 	/** Lightweight company check — `/search/movie` rows omit `production_company_ids`. */
 	movieProductionCompanies(id: number, fetchOpts: TmdbFetchOptions = {}) {
 		return tmdb<{ production_companies?: { id: number }[] }>(
@@ -456,7 +486,7 @@ export const tmdbApi = {
 			`/tv/${id}`,
 			{
 				append_to_response:
-					"credits,similar,recommendations,videos,watch/providers,keywords,images,external_ids",
+					"credits,similar,recommendations,videos,watch/providers,keywords,images,external_ids,content_ratings",
 				include_image_language: "null,en",
 			},
 			fetchOpts,
@@ -485,9 +515,25 @@ export const tmdbApi = {
 			fetchOpts,
 		);
 	},
+	/** A show with several full seasons in one request (TMDb allows 20 at a time). */
+	tvSeasonBundle(
+		id: number,
+		seasonNumbers: readonly number[],
+		fetchOpts: TmdbFetchOptions = {},
+	) {
+		return tmdb<TmdbSeasonBundle>(
+			`/tv/${id}`,
+			{ append_to_response: seasonNumbers.map((n) => `season/${n}`).join(",") },
+			fetchOpts,
+		);
+	},
 	/** Season list embedded on the TV detail payload — powers progress pickers. */
 	tvSeasons(id: number, fetchOpts: TmdbFetchOptions = {}) {
 		return tmdb<{ seasons: TmdbSeasonSummary[] }>(`/tv/${id}`, {}, fetchOpts);
+	},
+	/** Bare `/tv/{id}` read for its last and next episode — the episode-night refresh. */
+	tvAirSchedule(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<TmdbTvAirSchedule>(`/tv/${id}`, {}, fetchOpts);
 	},
 	/** Full episode list for one season — checklist UI + next-episode math. */
 	tvSeasonDetail(
@@ -698,6 +744,8 @@ export const tmdbApi = {
 			withGenres?: number | number[];
 			withKeywords?: number | number[];
 			withCompanies?: number;
+			/** TMDb `with_networks`: the channel or service a show first aired on. */
+			withNetworks?: number;
 			sortBy?: string;
 			/** TMDb `first_air_date.gte` — e.g. lobby “TV upcoming” from today onward. */
 			firstAirDateGte?: string;
@@ -748,6 +796,9 @@ export const tmdbApi = {
 		) {
 			params.with_companies = String(Math.floor(opts.withCompanies));
 		}
+		if (opts.withNetworks !== undefined && Number.isFinite(opts.withNetworks)) {
+			params.with_networks = String(Math.floor(opts.withNetworks));
+		}
 		const faGte = opts.firstAirDateGte?.trim();
 		if (faGte && /^\d{4}-\d{2}-\d{2}$/.test(faGte)) {
 			params["first_air_date.gte"] = faGte;
@@ -790,6 +841,22 @@ export const tmdbApi = {
 			language: opts.language,
 		});
 	},
+	/** TMDb `/find/{imdbId}`: the title or person TMDb files under an IMDb id. */
+	findByImdbId(imdbId: string, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<{
+			movie_results?: TmdbMovieSummary[];
+			tv_results?: TmdbTvSummary[];
+			person_results?: TmdbPersonSummary[];
+		}>(
+			`/find/${encodeURIComponent(imdbId)}`,
+			{ external_source: "imdb_id" },
+			fetchOpts,
+		);
+	},
+	/** Bare `/person/{id}`: name and headshot, no credits. */
+	personBasic(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<TmdbPersonSummary>(`/person/${id}`, {}, fetchOpts);
+	},
 	/** Headshot only — no credits appended (game cast portraits). */
 	personProfile(id: number, fetchOpts: TmdbFetchOptions = {}) {
 		return tmdb<{ profile_path: string | null }>(
@@ -807,6 +874,14 @@ export const tmdbApi = {
 				append_to_response:
 					"movie_credits,tv_credits,images,tagged_images,external_ids",
 			},
+			fetchOpts,
+		);
+	},
+	/** A person with credits only, for small previews of their work. */
+	personCredits(id: number, fetchOpts: TmdbFetchOptions = {}) {
+		return tmdb<TmdbPersonDetail>(
+			`/person/${id}`,
+			{ append_to_response: "movie_credits,tv_credits" },
 			fetchOpts,
 		);
 	},

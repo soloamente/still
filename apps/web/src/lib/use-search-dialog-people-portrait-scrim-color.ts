@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import {
+	readableCoverSrc,
 	sampleMostUsedDarkRgb,
 	searchDialogPeopleScrimSampleSrc,
 } from "@/lib/search-dialog-people-portrait-scrim";
@@ -40,7 +41,7 @@ export function useSearchDialogPeoplePortraitScrimColor(
 		}
 
 		let cancelled = false;
-		const sampleSrc = searchDialogPeopleScrimSampleSrc(url);
+		const readableSrc = readableCoverSrc(url);
 		const img = new Image();
 		img.decoding = "async";
 		img.onload = () => {
@@ -54,8 +55,9 @@ export function useSearchDialogPeoplePortraitScrimColor(
 			scrimColorByUrl.set(url, null);
 			setColor(null);
 		};
-		// Same-origin optimizer URL — readable by canvas without crossOrigin.
-		img.src = sampleSrc;
+		if (readableSrc) img.crossOrigin = "anonymous";
+		// Else the same-origin optimizer URL — readable by canvas without crossOrigin.
+		img.src = readableSrc ?? searchDialogPeopleScrimSampleSrc(url);
 
 		return () => {
 			cancelled = true;

@@ -25,6 +25,9 @@ export function DetailReturnCapture() {
 	});
 
 	useEffect(() => {
+		// Settings opens over a page, so it is never where the patron came from.
+		if (isMeSettingsPath(pathname)) return;
+
 		const search = searchParams.toString();
 		const searchSuffix = search.length > 0 ? `?${search}` : "";
 		const previous = previousRef.current;
@@ -35,22 +38,13 @@ export function DetailReturnCapture() {
 			isProfileLobbyPath(pathname) &&
 			previous.pathname.length > 0 &&
 			!isProfileLobbyPath(previous.pathname);
-		const enteringSettings =
-			isMeSettingsPath(pathname) &&
-			previous.pathname.length > 0 &&
-			!isMeSettingsPath(previous.pathname);
 		const enteringAchievements =
 			isAchievementsPath(pathname) &&
 			previous.pathname.length > 0 &&
 			!isAchievementsPath(previous.pathname);
 
-		// Remember the prior route for detail, profile, settings, and achievements back pills.
-		if (
-			enteringListingDetail ||
-			enteringProfileLobby ||
-			enteringSettings ||
-			enteringAchievements
-		) {
+		// Remember the prior route for detail, profile and achievements back pills.
+		if (enteringListingDetail || enteringProfileLobby || enteringAchievements) {
 			persistMovieDetailReturn(previous.pathname, previous.search);
 		}
 

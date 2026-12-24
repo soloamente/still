@@ -39,8 +39,9 @@ function withCategory(
 
 /**
  * **Advanced rating** in the Quick Log sheet — rate the title per category
- * (Plot, Acting, …) before saving. Collapsed by default; the average of the
- * rated categories can be applied to the overall score in one tap.
+ * (Plot, Acting, …) before saving. Optional and collapsed by default, with no
+ * card of its own until opened, so it never reads as part of the overall score.
+ * The average of the rated categories can be applied to it in one tap.
  */
 export function LogAdvancedRating({
 	ratings,
@@ -69,7 +70,7 @@ export function LogAdvancedRating({
 			clampLogRatingDisplay(overallDisplay) !== average);
 
 	return (
-		<div className={cn("w-full rounded-[1.75rem] bg-background", className)}>
+		<div className={cn("w-full", className)}>
 			<button
 				type="button"
 				className="flex min-h-12 w-full items-center gap-1.5 rounded-[1.75rem] px-4 text-left font-medium text-[15px] text-foreground/85 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [@media(hover:hover)]:hover:text-foreground"
@@ -86,16 +87,16 @@ export function LogAdvancedRating({
 					)}
 				/>
 				<AnimatePresence initial={false} mode="popLayout">
-					{ratedCount > 0 ? (
-						<motion.span
-							key={ratedCount}
-							className="ml-auto text-muted-foreground text-xs tabular-nums"
-							{...(reduceMotion ? {} : logRatingBlurSwap)}
-							transition={LOG_RATING_MORPH_TRANSITION}
-						>
-							{ratedCount} of {LOG_CATEGORIES.length} rated
-						</motion.span>
-					) : null}
+					<motion.span
+						key={ratedCount}
+						className="ml-auto font-normal text-muted-foreground text-sm tabular-nums"
+						{...(reduceMotion ? {} : logRatingBlurSwap)}
+						transition={LOG_RATING_MORPH_TRANSITION}
+					>
+						{ratedCount > 0
+							? `${ratedCount} of ${LOG_CATEGORIES.length} rated`
+							: "Optional"}
+					</motion.span>
 				</AnimatePresence>
 			</button>
 
@@ -108,8 +109,11 @@ export function LogAdvancedRating({
 						animate={{ height: "auto", opacity: 1 }}
 						exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
 						transition={LOG_RATING_MORPH_TRANSITION}
-						className="overflow-hidden"
+						className="overflow-hidden rounded-[1.75rem] bg-background"
 					>
+						<p className="text-pretty px-4 pt-4 pb-3 text-muted-foreground text-sm">
+							Rate any parts you like. Your overall rating won't change.
+						</p>
 						<ul className="flex flex-col gap-2 px-3 pb-3">
 							{LOG_CATEGORIES.map(({ key, label }, index) => {
 								const stored = ratings[key];
@@ -132,6 +136,7 @@ export function LogAdvancedRating({
 											showEndLabels={false}
 											ariaLabel={label}
 											className="min-w-0 flex-1"
+											isUnrated={stored == null}
 											value={logRatingToDisplay(stored ?? null) ?? 0}
 											onChange={(next) =>
 												onRatingsChange(withCategory(ratings, key, next))

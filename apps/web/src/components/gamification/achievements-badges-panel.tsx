@@ -8,11 +8,13 @@ import {
 } from "@still/ui/components/tooltip";
 import { cn } from "@still/ui/lib/utils";
 
+import { CinemaCardSection } from "@/components/gamification/cinema-card/cinema-card-section";
 import { MilestoneBadgeGlyph } from "@/components/gamification/milestone-badge-glyph";
 import {
 	compareBadgeCategoriesForLobby,
 	isQuantityMilestoneBadge,
 } from "@/lib/badge-prestige";
+import type { CinemaCardData } from "@/lib/cinema-card/levels";
 import { formatDate } from "@/lib/format";
 
 export type BadgeCatalogRow = {
@@ -33,7 +35,6 @@ export type EarnedBadgeRow = {
 
 const CATEGORY_LABEL: Record<string, string> = {
 	prestige: "Prestige",
-	watch_milestone: "Volume milestones",
 	social: "Community",
 	curator: "Lists",
 	reviewer: "Reviews",
@@ -57,6 +58,10 @@ function formatAwardedLine(
 	return `Awarded ${formatDate(d)}`;
 }
 
+function isBadgeInCatalog(badge: BadgeCatalogRow): boolean {
+	return badge.category !== "watch_milestone";
+}
+
 function categoryLabel(category: string): string {
 	return CATEGORY_LABEL[category] ?? category.replaceAll("_", " ");
 }
@@ -65,12 +70,19 @@ function categoryLabel(category: string): string {
  * Full badge catalog — earned tiles match profile milestone tray; locked tiles stay muted.
  */
 export function AchievementsBadgesPanel({
-	catalog,
-	earned,
+	catalog: fullCatalog,
+	earned: allEarned,
+	cinemaCard,
+	handle,
 }: {
 	catalog: BadgeCatalogRow[];
 	earned: EarnedBadgeRow[];
+	cinemaCard: CinemaCardData | null;
+	handle: string;
 }) {
+	// The cinema card stands in for the film-count badges.
+	const catalog = fullCatalog.filter(isBadgeInCatalog);
+	const earned = allEarned.filter((row) => isBadgeInCatalog(row.badge));
 	const earnedById = new Map(
 		earned.map((row) => [row.badge.id, row.userBadge] as const),
 	);
@@ -104,6 +116,9 @@ export function AchievementsBadgesPanel({
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col gap-8">
+			{cinemaCard ? (
+				<CinemaCardSection card={cinemaCard} handle={handle} />
+			) : null}
 			<p className="text-center text-muted-foreground text-sm tabular-nums">
 				<span className="text-foreground">{earnedCount}</span>
 				<span className="text-muted-foreground">
@@ -112,7 +127,7 @@ export function AchievementsBadgesPanel({
 				</span>
 			</p>
 
-			<TooltipProvider delay={280} closeDelay={80}>
+			<TooltipProvider>
 				{categories.map((category) => {
 					const badges = byCategory.get(category) ?? [];
 					return (

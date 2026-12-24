@@ -76,8 +76,11 @@ export function buildCatalogueSearchPlanFromCommit(
 	const bundle = deriveCatalogueFilterBundle(tags, listingKind);
 	const basePlan = planCatalogueTagSearch({
 		q: freeText.trim(),
-		listingKind: bundle.listingKind,
+		// Games have their own lobby; `/home` search only covers films and shows.
+		listingKind:
+			bundle.listingKind === "game" ? listingKind : bundle.listingKind,
 		studioId: bundle.studioId,
+		networkId: bundle.networkId,
 		streamingProviderId: bundle.streamingProviderId,
 		genreIds: bundle.genreIds,
 		keywordIds: bundle.keywordIds,

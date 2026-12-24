@@ -9,7 +9,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { create } from "zustand";
 import { LogRatingSlider } from "@/components/log/log-rating-slider";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
@@ -21,8 +20,10 @@ import {
 	type ContentVisibility,
 	VisibilitySelect,
 } from "@/components/review/visibility-select";
+import { CharacterRing } from "@/components/ui/character-ring";
 import { ModalSheetScrollScrims } from "@/components/ui/modal-sheet-scroll-scrims";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
+import { playPageWave } from "@/components/ui/sense-distortion-wave";
 import { TransitionsModalLayer } from "@/components/ui/transitions-modal-layer";
 import { api } from "@/lib/api";
 import { MODAL_SHEET_SCROLL_CLASS } from "@/lib/app-modal-layer";
@@ -40,7 +41,10 @@ import {
 	REVIEW_AUDIO_MIN_DURATION_MS,
 } from "@/lib/review-audio-limits";
 import { shouldRefreshRouteAfterMutation } from "@/lib/router-refresh-after-mutation";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { uploadReviewAudio } from "@/lib/upload-review-audio";
+import { useLatestFormRun } from "@/lib/use-latest-form-run";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 const BODY_MAX = 20_000;
@@ -293,6 +297,8 @@ export function ReviewComposerRoot() {
 		? { duration: 0 }
 		: { duration: 0.18, ease: SHEET_EASE };
 
+	const latestSubmit = useLatestFormRun(isOpen ? args : null, submit);
+
 	if (!args) return null;
 
 	const spoilerChoice = containsSpoilers ? "yes" : "no";
@@ -307,8 +313,9 @@ export function ReviewComposerRoot() {
 		setStep("spoilers");
 	}
 
-	async function submit() {
-		if (!canPublish || !args || step !== "spoilers") return;
+	/** Publishes; resolves to the step that closes the composer, or `null` when nothing saved. */
+	async function submit(): Promise<(() => void) | null> {
+		if (!canPublish || !args || step !== "spoilers") return null;
 		setSaving(true);
 		try {
 			const stillPayload = selectedStillKey
@@ -326,8 +333,13 @@ export function ReviewComposerRoot() {
 					: {}),
 			};
 			if (isEdit && args.reviewId) {
-				await api.api.reviews({ id: args.reviewId }).patch(patchBody);
-				toast.success("Review updated");
+				const patched = await api.api
+					.reviews({ id: args.reviewId })
+					.patch(patchBody);
+				if (patched.error) throw patched.error;
+				toast.success("Review updated", {
+					art: { title: args.movieTitle, posterUrl },
+				});
 			} else {
 				const rating = usesDiaryRating
 					? (args.diaryRatingStored ?? undefined)
@@ -353,6 +365,7 @@ export function ReviewComposerRoot() {
 					...stillPayload,
 					...(hasVoiceAttachment ? { hasVoiceAttachment: true } : {}),
 				});
+				if (res.error) throw res.error;
 				const created = res.data as { id?: string } | null;
 				const reviewId = created?.id;
 
@@ -363,27 +376,47 @@ export function ReviewComposerRoot() {
 							blob: voiceBlob,
 							durationMs: voiceDurationMs,
 						});
-						toast.success("Review published");
+						toast.success("Review published", {
+							art: { title: args.movieTitle, posterUrl },
+						});
 					} catch (uploadErr) {
 						console.error(uploadErr);
-						toast.error(
-							"Review saved, but the voice note could not upload — try again later",
+						toast.failed(
+							"Review saved, but your voice note didn't upload",
+							() =>
+								uploadReviewAudio({
+									reviewId,
+									blob: voiceBlob,
+									durationMs: voiceDurationMs,
+								}),
 						);
 					}
 				} else {
-					toast.success("Review published");
+					toast.success("Review published", {
+						art: { title: args.movieTitle, posterUrl },
+					});
 				}
 			}
 			if (shouldRefreshRouteAfterMutation(pathname)) {
 				router.refresh();
 			}
-			args.onSuccess?.();
-			handleClose();
+			const onSuccess = args.onSuccess;
+			return () => {
+				onSuccess?.();
+				handleClose();
+			};
 		} catch (err) {
 			console.error(err);
-			toast.error(
-				isEdit ? "Couldn't save — try again" : "Couldn't publish — try again",
+			toast.failed(
+				isEdit ? "Couldn't save your review" : "Couldn't publish your review",
+				async () => {
+					const current = latestSubmit(args);
+					const finish = await (current ?? submit)();
+					if (current) finish?.();
+					else if (finish) args.onSuccess?.();
+				},
 			);
+			return null;
 		} finally {
 			setSaving(false);
 		}
@@ -437,7 +470,8 @@ export function ReviewComposerRoot() {
 									<div className="mx-auto mb-5 flex justify-center">
 										<div className="relative aspect-[2/3] w-[7.5rem] overflow-hidden rounded-2xl bg-muted/30 shadow-lg">
 											<Image
-												src={posterUrl}
+												src={tmdbCorsSrc(posterUrl)}
+												crossOrigin={tmdbCrossOrigin(posterUrl)}
 												alt=""
 												fill
 												sizes="120px"
@@ -550,10 +584,11 @@ export function ReviewComposerRoot() {
 											id="review-body"
 											value={body}
 											onChange={setBody}
-											listingContext={{
-												kind: "movie",
-												tmdbId: args.movieId,
-											}}
+											listingContext={
+												args.movieId == null
+													? null
+													: { kind: "movie", tmdbId: args.movieId }
+											}
 											rows={6}
 											placeholder="What stayed with you? Use # for films and @ for people."
 											maxLength={BODY_MAX}
@@ -566,10 +601,7 @@ export function ReviewComposerRoot() {
 											Type <span className="font-medium">#</span> to tag films
 											or TV · <span className="font-medium">@</span> for people.
 										</p>
-										<p className="text-right text-muted-foreground text-xs tabular-nums">
-											{body.length.toLocaleString()} /{" "}
-											{BODY_MAX.toLocaleString()}
-										</p>
+										<CharacterRing length={body.length} limit={BODY_MAX} />
 									</div>
 								)}
 
@@ -670,36 +702,43 @@ export function ReviewComposerRoot() {
 						{step === "spoilers" ? "Back" : "Cancel"}
 					</Button>
 				</DetailMotionButtonWrap>
-				<DetailMotionButtonWrap>
-					<Button
-						type="button"
-						variant="default"
-						size="pill"
-						className="hover:!bg-foreground hover:!text-background h-auto min-h-10 min-w-[8.5rem] bg-foreground px-5 py-2.5 text-background text-base [@media(hover:hover)]:hover:bg-foreground [@media(hover:hover)]:hover:text-background"
-						disabled={
-							(step === "compose" && !canPublish) ||
-							(step === "spoilers" && saving)
-						}
-						onClick={() => {
-							if (step === "compose") {
-								handlePublishClick();
-								return;
-							}
-							void submit();
-						}}
-					>
-						{saving ? (
-							<Loader2 className="size-3.5 animate-spin" aria-hidden />
-						) : null}
-						{step === "spoilers"
-							? isEdit
-								? "Save changes"
-								: "Publish now"
-							: isEdit
-								? "Continue"
-								: "Publish"}
-					</Button>
-				</DetailMotionButtonWrap>
+				{step === "spoilers" ? (
+					<DetailMotionButtonWrap>
+						<Button
+							type="button"
+							variant="default"
+							size="pill"
+							className="hover:!bg-foreground hover:!text-background h-auto min-h-10 min-w-[8.5rem] bg-foreground px-5 py-2.5 text-background text-base [@media(hover:hover)]:hover:bg-foreground [@media(hover:hover)]:hover:text-background"
+							disabled={saving}
+							onClick={(event) => {
+								const source = event.currentTarget;
+								void submit().then((finish) => {
+									if (!finish) return;
+									if (!isEdit) playPageWave(source);
+									finish();
+								});
+							}}
+						>
+							{saving ? (
+								<Loader2 className="size-3.5 animate-spin" aria-hidden />
+							) : null}
+							{isEdit ? "Save changes" : "Publish now"}
+						</Button>
+					</DetailMotionButtonWrap>
+				) : (
+					<DetailMotionButtonWrap>
+						<Button
+							type="button"
+							variant="default"
+							size="pill"
+							className="hover:!bg-foreground hover:!text-background h-auto min-h-10 min-w-[8.5rem] bg-foreground px-5 py-2.5 text-background text-base [@media(hover:hover)]:hover:bg-foreground [@media(hover:hover)]:hover:text-background"
+							disabled={!canPublish}
+							onClick={handlePublishClick}
+						>
+							{isEdit ? "Continue" : "Publish"}
+						</Button>
+					</DetailMotionButtonWrap>
+				)}
 			</footer>
 		</TransitionsModalLayer>
 	);

@@ -3,11 +3,27 @@
  * the What's New dialog "See full release" link.
  */
 
+/** Image or muted looping clip shown under a changelog item on `/changelog`. */
+export type ProductChangelogMedia =
+	| { kind: "video"; src: string; ariaLabel: string }
+	| { kind: "image"; src: string; alt: string };
+
 export type ProductChangelogItem = {
 	/** Short headline for the bullet (optional). */
 	title?: string;
 	/** One or two sentences — plain language, no internal codenames. */
 	body: string;
+	/** Patron credit — rendered as "Thanks to [portrait + handle] {for}". */
+	thanks?: {
+		/** Profile handle — portrait via `/api/profiles/avatar/:handle`. */
+		handle: string;
+		/** Clause after the chip, e.g. "for suggesting this." */
+		for: string;
+	};
+	/** Large rounded media block under the body. */
+	media?: ProductChangelogMedia;
+	/** Longer follow-up paragraphs under the media (muted). */
+	paragraphs?: readonly string[];
 };
 
 export type ProductChangelogRelease = {
@@ -27,6 +43,119 @@ export type ProductChangelogRelease = {
 /** Newest first — append when shipping; keep prior releases for the full log. */
 export const PRODUCT_CHANGELOG_RELEASES: ProductChangelogRelease[] = [
 	{
+		id: "2026-12-24-music",
+		versionLabel: "0.5.0",
+		dateLabel: "December 24, 2026",
+		headline: "Music",
+		summary:
+			"Log the albums and songs you listen to, next to your films, series and games.",
+		items: [
+			{
+				title: "Albums and songs",
+				body: "Open Music from the header to see what people are listening to. Log an album or a song with a score and a note, favorite it, or save it to Listen later.",
+				paragraphs: [
+					"The albums at the top are picked from your own scores, favorites and saved music. Most songs have a 30-second preview you can play, and the page takes on the color of the cover.",
+				],
+			},
+			{
+				title: "Artists",
+				body: "Artist pages have top songs, albums, singles and EPs, live albums, videos and upcoming concerts. Favorite the artists you like and find them in your diary.",
+			},
+			{
+				title: "Search",
+				body: "Music has its own tab in search, with albums and songs. You can type a title, an artist or both, and play a song from the results. Artists are under People.",
+			},
+			{
+				title: "Your music diary",
+				body: "The diary has a Music view for everything you log and everything in your connected library. See it as covers, a wall or a list. Only you can see music that comes from a connected library.",
+			},
+			{
+				title: "Connect your music",
+				body: "Connect ListenBrainz or Cider in Settings → Connections to bring in your library and log the song that is playing with one press.",
+				paragraphs: [
+					"Cider is an Apple Music player for your computer. While it is open there, play starts the whole song in Cider instead of the preview, and you can see and change what plays next.",
+				],
+			},
+		],
+	},
+	{
+		id: "2026-12-15-games-today-watchlist",
+		versionLabel: "0.4.0",
+		dateLabel: "December 15, 2026",
+		headline: "Games, Today on Sense, and a smarter watchlist",
+		summary:
+			"Games join films and series, your home and watchlist now help you pick what to watch tonight, and signing in got easier and safer.",
+		items: [
+			{
+				title: "Games",
+				body: "Games now sit next to films and series. Open Games from the header to browse what people are playing right now, search games from the usual search, and log each game with a score, hours, platform and a status: Playing, Finished or Dropped.",
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-posters.svg",
+					alt: "The Games catalogue",
+				},
+				paragraphs: [
+					"A game page has About, Where to buy, Community and Details. Where to buy shows store prices for your region, with discounts. You can write reviews, make lists of games, and keep a wishlist.",
+					"Connect Steam in Settings to sign in with Steam and, if you choose, publish your Steam review when you log a game. Editing the review on Sense keeps your Sense wording.",
+				],
+			},
+			{
+				title: "Saved",
+				body: "Watchlist, Wishlist and Quotes now live together on one Saved page. Old Watchlist and Quotes links still work.",
+			},
+			{
+				title: "Today on Sense",
+				body: "Home now has one pick for you each day, chosen from your whole diary, with separate picks for films and series. The pick stays the same until the day changes, and Not interested also steers future picks away from similar titles.",
+				paragraphs: [
+					"Mark a pick watched in one tap and undo it if you change your mind. You can also see your week, what people you follow are watching, and recommend a title back to a friend.",
+				],
+			},
+			{
+				title: "Films and series together",
+				body: "Movies on the home page now holds both films and series, with a Films · Shows switch on the catalogue. Series you are watching sit between the daily pick and the catalogue, and the card shows when the next episode airs.",
+			},
+			{
+				title: "Watch tonight",
+				body: "Your watchlist opens on one title to watch tonight, picked from what you saved and what you like, with where it is streaming. Continue watching sits right under it.",
+				paragraphs: [
+					"Filter your watchlist by the streaming services you have in your region. Attuned members can ask for an alert when a saved title starts streaming.",
+				],
+			},
+			{
+				title: "Series in your diary",
+				body: "Finishing every episode of a season or a whole series now adds that season or series to your diary on its own. Series ranks count finished seasons and complete series. In the diary, tap a series poster to see every episode and which ones you rated.",
+			},
+			{
+				title: "Favorite people",
+				body: "Favorite an actor or director from their page and turn on alerts to hear when they have something new in cinemas or streaming. Your favorites show on your profile and come first in search.",
+			},
+			{
+				title: "Browse without an account",
+				body: "People without an account can browse home, film, series, game and profile pages. Logging, following and other personal actions ask them to sign in or create an account right where they are.",
+			},
+			{
+				title: "Sign in your way",
+				body: "Sign in with Google, Apple, Discord, GitHub, Twitch, X or Steam, with a one-time email code, or with a passkey. The sign-in page remembers which method you used last.",
+				paragraphs: [
+					"A new Security page in Settings lists your devices, with the city each one signed in from, and lets you sign any of them out. It also shows every sign-in method on your account so you can add or remove one.",
+				],
+			},
+			{
+				title: "Sense Companion",
+				body: "The browser extension shows a countdown before it logs what you just watched. Your Discord activity can include a View profile button, which you can turn off. A small Windows helper is available for showing your activity on Discord.",
+			},
+			{
+				title: "Small touches",
+				body: "Posters open smoothly into the title page, the page dims while a trailer plays, posters fade in as they load, and titles you rated 10 get a foil shine in your diary. Pages also load faster.",
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-fixes.svg",
+					alt: "Film and series pages",
+				},
+			},
+		],
+	},
+	{
 		id: "2026-08-20-translate-fixes-v4",
 		versionLabel: "0.3.4",
 		dateLabel: "August 20, 2026",
@@ -36,19 +165,57 @@ export const PRODUCT_CHANGELOG_RELEASES: ProductChangelogRelease[] = [
 		items: [
 			{
 				title: "Translate reviews",
-				body: "In the full review reader, Translate sits near the top so you can read before scrolling. Sense detects the source language and keeps film and show mentions intact. Prefer a language in Settings → Language. Thanks to @jdc for suggesting this.",
+				body: "In the full review reader, Translate sits near the top so you can read before scrolling. Sense detects the source language and keeps film and show mentions intact. Prefer a language in Settings → Language.",
+				thanks: { handle: "jdc", for: "for suggesting this." },
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-reader.svg",
+					alt: "The full review reader with Translate near the top",
+				},
+				paragraphs: [
+					"Translation follows your browser's language by default, so most of the time there is nothing to set up. If you read in a different language than your device uses, pick it once in Settings → Language and every review you open will translate into it.",
+					"Very short reviews, or ones that mix several languages, can be hard to read reliably — in those cases Sense leaves the review as it was written rather than guessing. You can always switch back to the original text with one tap.",
+				],
 			},
 			{
 				title: "Bug fixes",
-				body: "Auth on mobile, catalogue and detail chrome, and diary/review flows got reliability fixes so everyday browsing feels steadier. Thanks to @jdc for helping surface several of these.",
+				body: "Auth on mobile, catalogue and detail chrome, and diary/review flows got reliability fixes so everyday browsing feels steadier.",
+				thanks: { handle: "jdc", for: "for helping surface several of these." },
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-fixes.svg",
+					alt: "Catalogue and detail pages",
+				},
+				paragraphs: [
+					"Signing in on a phone no longer gets stuck between the home page and the sign-in screen, and an expired session now takes you cleanly back to sign in instead of looping.",
+					"Film and show pages keep their header and tabs steady while you scroll, and logging, editing or removing a diary entry updates the page you're on without a reload.",
+				],
 			},
 			{
 				title: "Polish",
 				body: "Empty posters and cast photos use a softer placeholder when TMDb has no art, plus quieter lobby and settings cleanup.",
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-posters.svg",
+					alt: "A poster grid with a few titles that have no artwork",
+				},
+				paragraphs: [
+					"When a title has no artwork, its tile now says so plainly — a calm “No poster available” instead of an empty frame that looks broken. Cast and crew without a photo get the same treatment.",
+					"Around the app, lobbies and settings lost a few stray outlines and shadows, so pages read as one surface and the things you can tap stand out more clearly.",
+				],
 			},
 			{
 				title: "Discord activity for Pro",
 				body: "Listening and Playing on profiles is an Attuned+ perk. Connect Discord when production is on.",
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-discord.svg",
+					alt: "A profile showing what someone is listening to on Discord",
+				},
+				paragraphs: [
+					"Once Discord is connected, what you're listening to, playing or streaming can show on your profile and in your account menu — a small window into your taste in the moment.",
+					"Who can see it follows your existing presence setting in Settings → Profile, so nothing becomes more public than you've already chosen. You can disconnect at any time.",
+				],
 			},
 		],
 	},
@@ -63,10 +230,21 @@ export const PRODUCT_CHANGELOG_RELEASES: ProductChangelogRelease[] = [
 			{
 				title: "Discord activity",
 				body: "Listening and Playing on profiles is included with Attuned and above. Connect Discord when production is on.",
+				media: {
+					kind: "image",
+					src: "/changelog/placeholder-discord.svg",
+					alt: "A profile with a Discord activity row",
+				},
+				paragraphs: [
+					"Connecting takes one click from Settings → Profile. Sense only reads what Discord already shares as your status; it never posts anything on your behalf.",
+				],
 			},
 			{
 				title: "Pro perk",
 				body: "When Discord activity turns on, it's included with Attuned and above — not on the free Still plan.",
+				paragraphs: [
+					"If you're on Still, your profile keeps working exactly as before — the activity row simply doesn't appear until you upgrade.",
+				],
 			},
 		],
 	},

@@ -24,6 +24,14 @@ export type TasteMatchMovie = {
 	overview?: string | null;
 	/** Short release date, e.g. "Mar 7, 2014". */
 	releaseLabel?: string | null;
+	/** Subscription service in the patron's watch region, when one has it. */
+	streamingProvider?: { providerName: string; logoPath: string | null } | null;
+	/** The patron's own liked titles closest to this one, best first. Three at most. */
+	becauseOf?: {
+		tmdbId: number;
+		title: string;
+		posterPath: string | null;
+	}[];
 	/**
 	 * MMR score on ranked for-you rows. The hero uses it to compare a film
 	 * with a show. Rows that have not been ranked omit it.

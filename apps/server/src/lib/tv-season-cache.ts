@@ -7,6 +7,9 @@ import {
 	type TmdbSeasonSummary,
 	tmdbApi,
 } from "./tmdb";
+import { findNextInSeason, type NextEpisodePointer } from "./tv-next-episode";
+
+export type { NextEpisodePointer };
 
 const SEASON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -136,13 +139,6 @@ export async function getTvSeasonDetailCached(
 	return { ...detail, episodes };
 }
 
-export interface NextEpisodePointer {
-	seasonNumber: number;
-	episodeNumber: number;
-	episodeName?: string | null;
-	airDate?: string | null;
-}
-
 /**
  * First unwatched episode in broadcast order — used for “Next: S02E04” and mark-next CTA.
  */
@@ -156,23 +152,16 @@ export async function computeNextEpisode(
 	);
 	const seasons = await getTvSeasonsCached(tvId, language);
 
+	let previousAirDate: string | null = null;
 	for (const season of seasons) {
 		const detail = await getTvSeasonDetailCached(
 			tvId,
 			season.season_number,
 			language,
 		);
-		for (const ep of detail.episodes) {
-			const key = `${ep.season_number}:${ep.episode_number}`;
-			if (!watchedSet.has(key)) {
-				return {
-					seasonNumber: ep.season_number,
-					episodeNumber: ep.episode_number,
-					episodeName: ep.name ?? null,
-					airDate: ep.air_date ?? null,
-				};
-			}
-		}
+		const found = findNextInSeason(detail, watchedSet, previousAirDate);
+		if (found.next) return found.next;
+		previousAirDate = found.previousAirDate;
 	}
 	return null;
 }

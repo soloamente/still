@@ -3,6 +3,9 @@ import { stillApiOrigin } from "@/lib/still-api-origin";
 
 export const PROFILE_REVIEWS_PAGE_SIZE = 20;
 
+/** Profile category: film + TV reviews (`screen`) or game reviews. */
+export type ProfileReviewsKind = "screen" | "game";
+
 function normalizePublishedAt(value: unknown): string {
 	if (typeof value === "string") return value;
 	if (value instanceof Date && !Number.isNaN(value.getTime())) {
@@ -19,6 +22,7 @@ export function normalizeProfileReviewRow(
 	const row = raw as {
 		review?: Record<string, unknown>;
 		movie?: Record<string, unknown> | null;
+		game?: Record<string, unknown> | null;
 	};
 	const review = row.review;
 	if (!review || typeof review.id !== "string") return null;
@@ -34,6 +38,18 @@ export function normalizeProfileReviewRow(
 						typeof row.movie.posterPath === "string"
 							? row.movie.posterPath
 							: null,
+				}
+			: null;
+
+	const game =
+		row.game &&
+		typeof row.game.igdbId === "number" &&
+		typeof row.game.title === "string"
+			? {
+					igdbId: row.game.igdbId,
+					title: row.game.title,
+					coverUrl:
+						typeof row.game.coverUrl === "string" ? row.game.coverUrl : null,
 				}
 			: null;
 
@@ -70,6 +86,7 @@ export function normalizeProfileReviewRow(
 					: null,
 		},
 		movie,
+		game,
 	};
 }
 
@@ -77,6 +94,7 @@ function buildProfileReviewsUrl(
 	handle: string,
 	page: number,
 	limit = PROFILE_REVIEWS_PAGE_SIZE,
+	kind: ProfileReviewsKind = "screen",
 ): URL {
 	const url = new URL(
 		`/api/profiles/${encodeURIComponent(handle)}/reviews`,
@@ -84,6 +102,7 @@ function buildProfileReviewsUrl(
 	);
 	url.searchParams.set("page", String(Math.max(1, Math.floor(page)) || 1));
 	url.searchParams.set("limit", String(limit));
+	if (kind === "game") url.searchParams.set("kind", "game");
 	return url;
 }
 
@@ -91,7 +110,7 @@ function buildProfileReviewsUrl(
 export async function fetchProfileReviews(
 	handle: string,
 	page: number,
-	opts?: { signal?: AbortSignal; limit?: number },
+	opts?: { signal?: AbortSignal; limit?: number; kind?: ProfileReviewsKind },
 ): Promise<
 	| {
 			results: ProfileReviewRow[];
@@ -100,7 +119,7 @@ export async function fetchProfileReviews(
 	  }
 	| { error: true }
 > {
-	const url = buildProfileReviewsUrl(handle, page, opts?.limit);
+	const url = buildProfileReviewsUrl(handle, page, opts?.limit, opts?.kind);
 	const response = await fetch(url, {
 		credentials: "include",
 		cache: "no-store",

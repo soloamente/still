@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useCinematicAudio } from "@/components/cinema/sound-provider";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
 import { authClient } from "@/lib/auth-client";
 import { dispatchListingEngagementInvalidate } from "@/lib/listing-engagement-invalidate";
+import type { LogCategoryRatings } from "@/lib/log-category-ratings";
+import { announceSavedFlight } from "@/lib/saved-flight";
 import {
 	deleteWatchlistItem,
 	fetchMyLogsForMovie,
@@ -16,6 +17,8 @@ import {
 	postLog,
 	postWatchlistAdd,
 } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
+import { showWatchlistRemovedToast } from "@/lib/watchlist-removed-toast";
 
 /** One row returned by `GET /api/logs/me/by-movie/:movieId` (full `log` row from Drizzle). */
 export interface MyMovieLog {
@@ -23,6 +26,7 @@ export interface MyMovieLog {
 	liked: boolean;
 	rewatch?: boolean;
 	rating?: number | null;
+	categoryRatings?: LogCategoryRatings | null;
 	note?: string | null;
 	watchedAt?: string | null;
 	containsSpoilers?: boolean;
@@ -145,6 +149,7 @@ export function useMovieDetailUserState(
 			averageRating: options?.averageRating ?? undefined,
 			watchedAt: log.watchedAt ?? undefined,
 			rating: log.rating ?? null,
+			categoryRatings: log.categoryRatings,
 			note: log.note ?? null,
 			liked: log.liked,
 			rewatch: log.rewatch,
@@ -170,10 +175,21 @@ export function useMovieDetailUserState(
 			if (inWatchlist) {
 				const result = await deleteWatchlistItem(movieId);
 				if (!result.ok) {
-					toast.error("Couldn't remove from watchlist");
+					toast.failed("Couldn't remove from watchlist", () =>
+						toggleWatchlist(),
+					);
 					return;
 				}
-				toast.success("Removed from watchlist");
+				showWatchlistRemovedToast({
+					media: { movieId },
+					title,
+					posterUrl: options?.posterUrl,
+					onRestored: () => {
+						setInWatchlist(true);
+						void refreshUserState();
+						notifyEngagementInvalidate();
+					},
+				});
 				setInWatchlist(false);
 			} else {
 				const result = await postWatchlistAdd({ movieId });
@@ -182,17 +198,23 @@ export function useMovieDetailUserState(
 						"[movie-detail-user-state] watchlist failed",
 						result.error,
 					);
-					toast.error("Couldn't update your watchlist");
+					toast.failed("Couldn't update your watchlist", () =>
+						toggleWatchlist(),
+					);
 					return;
 				}
-				toast.success("Added to watchlist");
+				toast.success("Added to your watchlist", {
+					art: { title, posterUrl: options?.posterUrl },
+					icon: "bookmark",
+				});
 				setInWatchlist(true);
+				announceSavedFlight({ imageUrl: options?.posterUrl });
 			}
 			await refreshUserState();
 			notifyEngagementInvalidate();
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update your watchlist");
+			toast.failed("Couldn't update your watchlist", () => toggleWatchlist());
 		} finally {
 			setBusy(null);
 		}
@@ -218,7 +240,10 @@ export function useMovieDetailUserState(
 				void play("reel-clack", { category: "feedback" }).catch(
 					() => undefined,
 				);
-				toast.success("Marked as liked");
+				toast.success("Added to favorites", {
+					art: { title, posterUrl: options?.posterUrl },
+					icon: "heart",
+				});
 				await refreshUserState();
 				notifyEngagementInvalidate();
 				return;
@@ -226,15 +251,21 @@ export function useMovieDetailUserState(
 			const flipped = !latestLog.liked;
 			const patched = await patchLog(latestLog.id, { liked: flipped });
 			if (!patched.ok) {
-				toast.error("Couldn't update like");
+				toast.failed("Couldn't update favorites", () => toggleHeart());
 				return;
 			}
-			toast.success(flipped ? "Marked as liked" : "Removed like");
+			toast.success(flipped ? "Added to favorites" : "Removed from favorites", {
+				art: { title, posterUrl: options?.posterUrl },
+				icon: flipped ? "heart" : undefined,
+			});
 			await refreshUserState();
 			notifyEngagementInvalidate();
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't update");
+			if (latestLog)
+				toast.failed("Couldn't update favorites", () => toggleHeart());
+			// Retrying a first favorite could write the diary log twice.
+			else toast.error("Couldn't update favorites. Try again.");
 		} finally {
 			setBusy(null);
 		}

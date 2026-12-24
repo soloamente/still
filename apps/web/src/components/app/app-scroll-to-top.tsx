@@ -299,7 +299,7 @@ export function AppScrollToTop() {
 
 	const fixedChromeClass = cn(
 		"pointer-events-none fixed right-3 z-40 sm:right-11",
-		"bottom-[max(2.25rem,calc(0.75rem+env(safe-area-inset-bottom)))]",
+		"bottom-[calc(var(--music-dock-h,0px)+max(2.25rem,0.75rem+env(safe-area-inset-bottom)))]",
 	);
 
 	const chromeInstant = reduceMotion ?? false;

@@ -1,8 +1,9 @@
 "use client";
 
 import { Button } from "@still/ui/components/button";
+import { TriangleWarningGlyph18 } from "@still/ui/icons/nucleo-ui/TriangleWarningGlyph18";
+import { XmarkGlyph18 } from "@still/ui/icons/nucleo-ui/XmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId } from "react";
 
@@ -92,7 +93,7 @@ export function MeAccountLeaveConfirmDialog({
 								aria-label="Close and stay on this page"
 								className="text-muted-foreground"
 							>
-								<X className="size-4" aria-hidden />
+								<XmarkGlyph18 className="size-4" aria-hidden />
 							</Button>
 						</div>
 
@@ -102,9 +103,8 @@ export function MeAccountLeaveConfirmDialog({
 								className="mb-6 flex size-14 items-center justify-center rounded-full bg-background text-foreground sm:mb-8 sm:size-16"
 								aria-hidden
 							>
-								<TriangleAlert
+								<TriangleWarningGlyph18
 									className="size-7 opacity-90 sm:size-8"
-									strokeWidth={1.75}
 									aria-hidden
 								/>
 							</div>

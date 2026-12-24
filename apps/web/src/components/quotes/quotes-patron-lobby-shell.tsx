@@ -14,7 +14,14 @@ import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-ca
  * Figma 4523:323 keeps the site header, then one rounded panel with the
  * page title and the quote grid.
  */
-export function QuotesPatronLobbyShell({ children }: { children: ReactNode }) {
+export function QuotesPatronLobbyShell({
+	toolbar,
+	children,
+}: {
+	/** Optional Saved pills — kept inside this card so `/saved` can fill the shell. */
+	toolbar?: ReactNode;
+	children: ReactNode;
+}) {
 	const { view } = useQuotesLobbyChipState();
 
 	return (
@@ -22,9 +29,10 @@ export function QuotesPatronLobbyShell({ children }: { children: ReactNode }) {
 			<section
 				className={cn(
 					HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
-					"mt-2 gap-8 overflow-visible px-5 pt-14 pb-10 sm:px-6 sm:pt-[4.5rem] sm:pb-12",
+					"gap-8 overflow-visible px-5 pt-14 pb-10 sm:px-6 sm:pt-[4.5rem] sm:pb-12",
 				)}
 			>
+				{toolbar}
 				<QuotesLobbyPageHeader view={view} />
 				<header className="w-full shrink-0">
 					<QuotesLobbyFilterRow />

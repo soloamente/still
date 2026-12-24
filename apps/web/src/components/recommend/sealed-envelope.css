@@ -1,0 +1,178 @@
+/*
+ * An envelope that closes over a poster, or gives it up. Only transforms and
+ * opacity move. Times match ENVELOPE_SEAL_MS and ENVELOPE_OPEN_MS.
+ */
+
+.envelope {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 19rem;
+	--envelope-w: 17rem;
+	--envelope-h: 11.5rem;
+}
+
+.envelope > * {
+	grid-area: 1 / 1;
+}
+
+.envelope-back,
+.envelope-pocket,
+.envelope-flap {
+	width: var(--envelope-w);
+	height: var(--envelope-h);
+	border-radius: 0.9rem;
+}
+
+.envelope-back {
+	background: #c9bca4;
+}
+
+/* Side folds and a bottom fold that meet under the flap, so nothing shows. */
+.envelope-pocket {
+	z-index: 2;
+	background:
+		linear-gradient(to bottom right, transparent 49.8%, #e6dcc7 50.2%) bottom
+		left / 50.1% 54% no-repeat,
+		linear-gradient(to bottom left, transparent 49.8%, #e6dcc7 50.2%) bottom
+		right / 50.1% 54% no-repeat,
+		#d9cdb5;
+	clip-path: polygon(0 0, 50% 47%, 100% 0, 100% 100%, 0 100%);
+}
+
+.envelope-flap {
+	z-index: 3;
+	background: #eee5d3;
+	clip-path: polygon(0 0, 100% 0, 54% 55%, 50% 57%, 46% 55%);
+	transform-origin: top;
+}
+
+.envelope-letter {
+	z-index: 1;
+	width: 10.5rem;
+	aspect-ratio: 2 / 3;
+	overflow: hidden;
+	border-radius: 0.9rem;
+	background: #f7f1e4;
+	transform: scale(0.6);
+}
+
+.envelope-seal {
+	z-index: 4;
+	transform: translateY(0.5rem);
+}
+
+/* Closing: the letter drops in, the flap folds over, the wax lands. */
+.envelope[data-state="sealing"] {
+	--wax-seal-wait: 380ms;
+}
+
+.envelope[data-state="sealing"] .envelope-letter {
+	animation: envelope-letter-in 320ms cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+
+.envelope[data-state="sealing"] .envelope-flap {
+	animation: envelope-flap-close 300ms cubic-bezier(0.5, 0, 0.3, 1) 220ms both;
+}
+
+/* Opening: the wax cracks, the flap lifts, the letter comes up and out. */
+.envelope[data-state="opening"] .envelope-flap {
+	animation:
+		envelope-flap-open 280ms cubic-bezier(0.5, 0, 0.3, 1) 360ms both,
+		envelope-leave 280ms ease-in 900ms forwards;
+}
+
+.envelope[data-state="opening"] :is(.envelope-back, .envelope-pocket) {
+	animation: envelope-leave 280ms ease-in 900ms forwards;
+}
+
+.envelope[data-state="opening"] .envelope-letter {
+	animation: envelope-letter-out 800ms linear 600ms both;
+}
+
+@keyframes envelope-letter-in {
+	from {
+		transform: translateY(-46%) scale(0.6);
+	}
+}
+
+/* Past a quarter turn the flap is behind the letter. */
+@keyframes envelope-flap-close {
+	from {
+		z-index: 0;
+		transform: perspective(60rem) rotateX(180deg);
+	}
+	50% {
+		z-index: 0;
+	}
+	51% {
+		z-index: 3;
+	}
+	to {
+		z-index: 3;
+		transform: perspective(60rem) rotateX(0);
+	}
+}
+
+@keyframes envelope-flap-open {
+	from {
+		z-index: 3;
+		transform: perspective(60rem) rotateX(0);
+	}
+	50% {
+		z-index: 3;
+	}
+	51% {
+		z-index: 0;
+	}
+	to {
+		z-index: 0;
+		transform: perspective(60rem) rotateX(180deg);
+	}
+}
+
+@keyframes envelope-letter-out {
+	from {
+		transform: scale(0.6);
+		animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+	}
+	45% {
+		transform: translateY(-34%) scale(0.66);
+		animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	to {
+		transform: none;
+	}
+}
+
+/* `translate`, so it adds to the flap's own turn. */
+@keyframes envelope-leave {
+	to {
+		opacity: 0;
+		translate: 0 4rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.envelope[data-state="sealing"] :is(.envelope-letter, .envelope-flap) {
+		animation: none;
+	}
+
+	.envelope[data-state="opening"] .envelope-letter {
+		transform: none;
+		animation: envelope-fade-in 200ms ease both;
+	}
+
+	.envelope[data-state="opening"]
+		:is(.envelope-back, .envelope-pocket, .envelope-flap) {
+		opacity: 0;
+		animation: none;
+	}
+}
+
+@keyframes envelope-fade-in {
+	from {
+		opacity: 0;
+	}
+}

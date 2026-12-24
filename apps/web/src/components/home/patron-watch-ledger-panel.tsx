@@ -72,14 +72,14 @@ export function PatronWatchLedgerPanel({
 			.then((data) => {
 				if (cancelled) return;
 				if (!data) {
-					setError("Could not load watch log.");
+					setError("Couldn't load watch log.");
 					setPayload(null);
 					return;
 				}
 				setPayload(data);
 			})
 			.catch(() => {
-				if (!cancelled) setError("Could not load watch log.");
+				if (!cancelled) setError("Couldn't load watch log.");
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);

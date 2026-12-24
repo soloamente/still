@@ -5,7 +5,6 @@ import { cn } from "@still/ui/lib/utils";
 import { LayoutGrid } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 
 import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
@@ -14,12 +13,14 @@ import { authClient } from "@/lib/auth-client";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import {
 	appendShowcaseItem,
+	isGameShowcaseItem,
 	isShowcaseItemPresent,
 	MAX_SHOWCASE_ITEMS,
 	parseShowcaseItemsFromProfile,
 	type ShowcaseItem,
 	showcaseFilledCount,
 } from "@/lib/profile-showcase";
+import { toast } from "@/lib/toast";
 
 /**
  * Owner-only control in the review reader — add this review to profile Showcase.
@@ -44,7 +45,11 @@ export function ReviewAddToShowcaseButton({
 	);
 	const reviewItem = { kind: "review" as const, id: reviewId };
 	const inShowcase = isShowcaseItemPresent(showcaseItems, reviewItem);
-	const slotsFull = showcaseFilledCount(showcaseItems) >= MAX_SHOWCASE_ITEMS;
+	// Game spotlight slots are counted on the Games side, not here.
+	const slotsFull =
+		showcaseFilledCount(
+			showcaseItems.filter((item) => !isGameShowcaseItem(item)),
+		) >= MAX_SHOWCASE_ITEMS;
 
 	useEffect(() => {
 		if (!isOwner) return;

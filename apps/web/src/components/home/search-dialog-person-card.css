@@ -1,0 +1,147 @@
+/*
+ * People in the search dialog. A card at rest is a face and a name. Pointing at
+ * it (or reaching it with the arrow keys) deals the person's best-known posters
+ * up from the foot of the card, and the name moves up to make room. Only
+ * transform and opacity move, so a full wall stays smooth.
+ */
+.person-card {
+	--ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--poster-w: 1.75rem;
+	--poster-h: calc(var(--poster-w) * 1.5);
+	--line-h: 1rem;
+	/* A short wait, so crossing the wall doesn't set off every card. */
+	--wait: 0ms;
+	transition: scale 160ms var(--ease);
+}
+.person-card:active {
+	scale: 0.98;
+}
+
+.person-card-portrait {
+	opacity: 0;
+	transition:
+		opacity 220ms ease-out,
+		scale 600ms var(--ease);
+}
+.person-card-portrait[data-loaded] {
+	opacity: 1;
+}
+
+/* The slot under the name holds the quiet line at rest and the posters when open. */
+.person-card-slot {
+	position: relative;
+	height: calc(var(--poster-h) + 0.25rem);
+}
+.person-card-caption {
+	transition: transform 320ms var(--ease) var(--wait);
+}
+.person-card[data-deals] .person-card-caption {
+	transform: translateY(calc(var(--poster-h) + 0.25rem - var(--line-h)));
+}
+.person-card-line {
+	transition: opacity 140ms ease-out var(--wait);
+}
+
+/* Deepens behind the name once it has moved up over the face. */
+.person-card-shade {
+	opacity: 0;
+	background-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 0.55) 30%,
+		rgb(0 0 0 / 0.4) 48%,
+		transparent 78%
+	);
+	transition: opacity 240ms ease-out var(--wait);
+}
+
+.person-card-poster {
+	width: var(--poster-w);
+	height: var(--poster-h);
+	transition:
+		transform 360ms var(--ease),
+		opacity 160ms ease-out;
+}
+.person-card[data-deals] .person-card-poster {
+	opacity: 0;
+	transform: translateY(60%);
+}
+
+/* The large card and the top result keep their posters out. */
+.person-card[data-size="lead"] {
+	--poster-w: 2.75rem;
+}
+@container (min-width: 42rem) {
+	.person-card[data-size="tile"] {
+		--poster-w: 2.125rem;
+	}
+	.person-card[data-size="lead"] {
+		--poster-w: 4rem;
+	}
+}
+.person-card[data-size="top"] {
+	--poster-w: 3rem;
+}
+@container (min-width: 42rem) {
+	.person-card[data-size="top"] {
+		--poster-w: 5.75rem;
+	}
+}
+.person-card:not([data-deals]) .person-card-poster {
+	transform: rotate(var(--tilt));
+}
+
+@media (hover: hover) {
+	.person-card:hover {
+		--wait: 70ms;
+	}
+	.person-card:hover .person-card-portrait {
+		scale: 1.035;
+	}
+	.person-card[data-deals]:hover .person-card-caption {
+		transform: none;
+	}
+	.person-card[data-deals]:hover .person-card-shade {
+		opacity: 1;
+	}
+	.person-card[data-deals]:hover .person-card-line {
+		opacity: 0;
+	}
+	.person-card[data-deals]:hover .person-card-poster {
+		opacity: 1;
+		transform: rotate(var(--tilt));
+		transition-delay: calc(var(--wait) + var(--i) * 35ms);
+	}
+	.person-card:not([data-deals]):hover .person-card-poster {
+		transform: translate(calc((var(--i) - 1) * 0.25rem), -0.25rem)
+			rotate(calc(var(--tilt) * 1.5));
+		transition-delay: calc(var(--i) * 25ms);
+	}
+}
+.person-card[data-deals]:is([data-focused], :focus-visible) {
+	.person-card-caption {
+		transform: none;
+	}
+	.person-card-shade {
+		opacity: 1;
+	}
+	.person-card-line {
+		opacity: 0;
+	}
+	.person-card-poster {
+		opacity: 1;
+		transform: rotate(var(--tilt));
+		transition-delay: calc(var(--i) * 35ms);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.person-card,
+	.person-card-caption,
+	.person-card-poster {
+		transition-duration: 0ms;
+	}
+	.person-card:active,
+	.person-card:hover .person-card-portrait {
+		scale: none;
+	}
+}

@@ -21,50 +21,54 @@ export type PricingFaqItem = {
 	links?: readonly PricingFaqLink[];
 };
 
-/**
- * Public pricing Q&A — copy matches current product (Still free, Polar paid,
- * Devoted purchasable after confirm, referral 10% off first Attuned/Immersed).
- */
+/** Questions people ask before paying. Every answer describes today's product. */
 export const PRICING_FAQ_ITEMS: readonly PricingFaqItem[] = [
 	{
 		id: "still-free",
 		question: "What's included on Still?",
 		answerPlain:
-			"Diary, reviews, lists, follows, and Community stay on Still. Paid plans add depth — stats, expression, and presence — not the core loop.",
+			"Your diary, ratings, reviews, lists, watchlist, activity from people you follow and this year in review. It costs nothing, and you don't need a card to sign up.",
 	},
 	{
 		id: "plans-differ",
-		question: "How do Attuned, Immersed, and Devoted differ?",
+		question: "How do the plans build on each other?",
 		answerPlain:
-			"Each plan includes everything on the tier below, then adds more. Open Compare plans & features for the full matrix.",
-		links: [{ href: "#compare", label: "Compare plans & features" }],
+			"Each plan has everything in the one before it, then adds more. Compare the plans to see every feature.",
+		links: [{ href: "#compare", label: "Compare the plans" }],
 	},
 	{
 		id: "change-or-cancel",
 		question: "Can I switch or cancel later?",
 		answerPlain:
-			"Yes. Open Subscription settings to manage billing. Canceling paid features does not delete your diary, reviews, or lists.",
+			"Yes, at any time in Subscription settings. Your diary, reviews and lists stay when you cancel.",
 		links: [
 			{ href: "/me/settings/subscription", label: "Subscription settings" },
 		],
 	},
 	{
 		id: "annual-billing",
-		question: "Why does annual show a monthly price?",
+		question: "Why does yearly billing show a monthly price?",
 		answerPlain:
-			"Annual is billed once per year. The large figure is the monthly equivalent so you can compare plans. The billed-yearly amount sits next to it.",
+			"So you can compare the plans. You pay the yearly amount once, and it's written under the price.",
+	},
+	{
+		id: "devoted",
+		question: "Why would I pay for Devoted?",
+		answerPlain:
+			"To support Sense. Today you get everything in Immersed plus a ring and card only Devoted has. The other Devoted perks aren't ready, so don't choose it for those yet.",
+	},
+	{
+		id: "coming-dates",
+		question: "When do the missing features arrive?",
+		answerPlain:
+			"We haven't set dates. The public roadmap shows where each one stands, and you can vote for the ones you want first.",
+		links: [{ href: "/roadmap", label: "public roadmap" }],
 	},
 	{
 		id: "friend-invite",
 		question: "How do friend invites work?",
 		answerPlain:
-			"A friend's code gives you 10% off your first Attuned or Immersed checkout. They unlock milestone rewards as you join.",
-	},
-	{
-		id: "devoted",
-		question: "What is Devoted?",
-		answerPlain:
-			"Devoted is the supporter plan. Some perks are still rolling out — you'll confirm that before checkout.",
+			"A friend's invite takes 10% off your first Attuned or Immersed payment. When people join through your invite, you earn rewards.",
 	},
 ];
 

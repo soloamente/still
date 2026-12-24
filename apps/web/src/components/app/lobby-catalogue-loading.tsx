@@ -48,10 +48,15 @@ export function LobbyPosterGridFallback() {
  * shows one layout-matching loader instead of the generic `(app)/loading.tsx` skeleton.
  * The header shimmer reserves the chrome height so content doesn't shift in when it lands.
  */
-export function LobbyCatalogueLoading() {
+export function LobbyCatalogueLoading({
+	showChrome = true,
+}: {
+	/** False under the layout-hosted header (`/home`, `/games`) — it stays mounted. */
+	showChrome?: boolean;
+} = {}) {
 	return (
 		<div className="flex flex-1 flex-col overflow-visible bg-background">
-			<LobbyStickyChromeFallback />
+			{showChrome ? <LobbyStickyChromeFallback /> : null}
 			<section
 				className={cn(
 					HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,

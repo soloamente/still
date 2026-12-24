@@ -4,12 +4,12 @@ import { Button } from "@still/ui/components/button";
 import IconTrashXmarkFill from "@still/ui/icons/trash-xmark-fill";
 import { EyeOff, ShieldAlert } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
+import { toast } from "@/lib/toast";
 
 type ContentType = "review" | "list" | "post" | "log";
 
@@ -19,6 +19,13 @@ const HIDE_ROLES = ["owner", "admin", "moderator", "support"];
 const DELETE_ROLES = ["owner", "admin", "moderator"];
 
 type Op = "hide" | "delete" | "restore" | "mark-spoiler" | "unmark-spoiler";
+
+const ACTION_FAILED = "Couldn't update this content. Try again.";
+const OP_DONE = {
+	hide: "Content hidden",
+	delete: "Content deleted",
+	restore: "Content restored",
+} as const;
 
 function spoilerSuccessMessage(op: "mark-spoiler" | "unmark-spoiler"): string {
 	return op === "mark-spoiler"
@@ -30,7 +37,7 @@ function spoilerSuccessMessage(op: "mark-spoiler" | "unmark-spoiler"): string {
  * Inline staff moderation row for a single piece of content. Self-hides for
  * non-staff (returns null when the viewer lacks `content:hide`), so it is safe
  * to always render. Mirrors the app's data idiom (`api.api.staff.*`, `res.error`,
- * `sonner` toasts) — the web app does not wire TanStack Query.
+ * toasts) — the web app does not wire TanStack Query.
  *
  * The Eden accessor for `POST /api/staff/content/:type/:id/:op` chains one call
  * per path param: `api.api.staff.content({ type })({ id })({ op }).post(body)`.
@@ -75,7 +82,7 @@ export function StaffContentActions({
 				.content({ type })({ id })({ op })
 				.post({});
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Action failed"));
+				toast.error(errorMessage(res.error.value, ACTION_FAILED));
 				return;
 			}
 			if (op === "mark-spoiler" || op === "unmark-spoiler") {
@@ -84,10 +91,10 @@ export function StaffContentActions({
 				onSpoilerChanged?.(nextContainsSpoilers);
 				return;
 			}
-			toast.success(`Content ${op === "restore" ? "restored" : `${op}d`}`);
+			toast.success(OP_DONE[op]);
 			onChanged?.();
 		} catch {
-			toast.error("Action failed");
+			toast.error(ACTION_FAILED);
 		} finally {
 			setBusy(false);
 		}

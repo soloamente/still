@@ -5,11 +5,11 @@ import { cn } from "@still/ui/lib/utils";
 import { Check, Loader2, Lock } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-
 import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 type ViewerState =
 	| "ok"
@@ -108,7 +108,7 @@ export function GameAchievementsPanel({ gameId }: { gameId: number }) {
 	}, [data, filter, sort, tracking]);
 
 	if (failed) {
-		return <PanelNote>Could not load achievements. Try again later.</PanelNote>;
+		return <PanelNote>Couldn't load achievements. Try again later.</PanelNote>;
 	}
 	if (!data) {
 		return (
@@ -267,7 +267,7 @@ function ViewerProgress({ data }: { data: AchievementsPayload }) {
 			<>
 				Connect Steam to see which of these you've unlocked.{" "}
 				<Link
-					href="/me/settings/profile"
+					href="/me/settings/connections"
 					className="font-medium text-foreground underline decoration-from-font underline-offset-4"
 				>
 					Connect Steam
@@ -311,7 +311,8 @@ function AchievementRow({
 					// Steam achievement icons are third-party artwork on Steam's CDN.
 					// biome-ignore lint/performance/noImgElement: Steam CDN host is not in the Next image config
 					<img
-						src={icon}
+						src={tmdbCorsSrc(icon)}
+						crossOrigin={tmdbCrossOrigin(icon)}
 						alt=""
 						width={56}
 						height={56}

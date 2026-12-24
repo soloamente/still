@@ -1,78 +1,80 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
 import { PersonCreditPortrait } from "@/components/movie/person-credit-portrait";
 import { PersonFilmographyGrid } from "@/components/movie/person-filmography-grid";
 import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
+import { PersonDetailFavoriteActions } from "@/components/people/person-detail-favorite-actions";
 import {
 	type PersonFilmographyPayload,
 	type PersonFilmographySeed,
 	splitPersonBiography,
 } from "@/lib/person-filmography";
 import { fetchPersonFilmography } from "@/lib/still-api-fetch";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
 import { useCastCrewMonochromeOnHover } from "@/lib/use-cast-crew-monochrome-pref";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
-/** Body text shown before "Read more". */
-const BIO_PREVIEW_CHARS = 420;
-/** Photos in the strip under the biography. */
-const PHOTOS_MAX = 10;
-
-function formatPersonDate(iso: string | null | undefined): string | null {
-	if (!iso) return null;
-	const date = new Date(`${iso}T00:00:00Z`);
-	if (Number.isNaN(date.getTime())) return null;
-	return new Intl.DateTimeFormat(undefined, {
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-		timeZone: "UTC",
-	}).format(date);
+/** "film" / "show" / "game" from the page the sheet opened on. */
+function titleNounForPath(pathname: string): string {
+	if (pathname.startsWith("/tv/")) return "show";
+	if (pathname.startsWith("/games/")) return "game";
+	if (pathname.startsWith("/movies/")) return "film";
+	return "title";
 }
 
-function personFacts(
-	person: NonNullable<PersonFilmographyPayload["person"]>,
-	titleCount: number,
-): string[] {
-	const facts: string[] = [];
-	const born = formatPersonDate(person.birthday);
-	if (born) {
-		facts.push(
-			person.placeOfBirth
-				? `Born ${born} · ${person.placeOfBirth}`
-				: `Born ${born}`,
-		);
-	}
-	const died = formatPersonDate(person.deathday);
-	if (died) facts.push(`Died ${died}`);
-	if (titleCount > 0) {
-		facts.push(
-			`${titleCount} ${titleCount === 1 ? "title" : "titles"} in film & TV`,
-		);
-	}
-	return facts;
+/**
+ * "Acting as [Ashwatthama] in this film" / "Worked as [Director] on this
+ * show" — the role in a pill, framed by the page the sheet opened from.
+ */
+function PersonRoleLine({
+	role,
+	kind,
+	pathname,
+}: {
+	role: string;
+	kind: PersonFilmographySeed["roleKind"];
+	pathname: string;
+}) {
+	const noun = titleNounForPath(pathname);
+	const isCrew = kind === "crew";
+	return (
+		<p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-muted-foreground text-sm">
+			<span>{isCrew ? "Worked as" : "Acting as"}</span>
+			<span className="max-w-full truncate rounded-full bg-background px-3.5 py-1.5 font-medium text-foreground">
+				{role}
+			</span>
+			<span>
+				{isCrew ? "on" : "in"} this {noun}
+			</span>
+		</p>
+	);
 }
 
 /**
  * One person's sheet — laid out like a Mobbin Awards entry: a centred
- * portrait, the biography's first line as a bold lead, quiet body text and
- * facts, a strip of photos, then the full film + TV catalogue.
+ * portrait, the role, a short centred bio lead (up to three lines), Favorite
+ * + Notify, then the full film + TV catalogue. Photos, facts and the full
+ * biography live on the person's full page.
  * Used by the global filmography sheet and the nested cast & crew sheet.
  */
 export function PersonFilmographyPanel({
 	seed,
 	active,
 	nested = false,
+	onNameVisibleChange,
 }: {
 	seed: PersonFilmographySeed;
 	active: boolean;
 	nested?: boolean;
+	/** Whether the name heading is on screen — the handle-row name shows when it is not. */
+	onNameVisibleChange?: (visible: boolean) => void;
 }) {
 	const scrollRef = useRef<HTMLDivElement>(null);
+	const pathname = usePathname() ?? "";
+	const nameRef = useRef<HTMLHeadingElement>(null);
 
 	const contentKey = `${seed.personId}:${seed.roleHint ?? ""}`;
 	const { showHeaderFade, showFooterFade } = useSheetScrollFades(
@@ -84,7 +86,6 @@ export function PersonFilmographyPanel({
 	const [payload, setPayload] = useState<PersonFilmographyPayload | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [bioExpanded, setBioExpanded] = useState(false);
 
 	useEffect(() => {
 		if (!active) return;
@@ -93,14 +94,13 @@ export function PersonFilmographyPanel({
 		setLoading(true);
 		setError(null);
 		setPayload(null);
-		setBioExpanded(false);
 
 		void fetchPersonFilmography(seed.personId)
 			.then((res) => {
 				if (cancelled) return;
 				const data = res.data as PersonFilmographyPayload | null;
 				if (!data || res.error) {
-					setError("Could not load filmography.");
+					setError("Couldn't load filmography.");
 					setPayload(null);
 					return;
 				}
@@ -112,7 +112,7 @@ export function PersonFilmographyPanel({
 				setPayload(data);
 			})
 			.catch(() => {
-				if (!cancelled) setError("Could not load filmography.");
+				if (!cancelled) setError("Couldn't load filmography.");
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);
@@ -128,14 +128,21 @@ export function PersonFilmographyPanel({
 	const knownFor = person?.knownForDepartment?.trim();
 	const filmography = payload?.filmography ?? [];
 	const monochromeOnHover = useCastCrewMonochromeOnHover();
-	const { lead, body } = splitPersonBiography(person?.biography);
-	const bodyIsLong = (body?.length ?? 0) > BIO_PREVIEW_CHARS;
-	const bodyShown =
-		body && bodyIsLong && !bioExpanded
-			? `${body.slice(0, BIO_PREVIEW_CHARS).replace(/\s+\S*$/, "")}…`
-			: body;
-	const facts = person ? personFacts(person, filmography.length) : [];
-	const photos = (payload?.screenshots ?? []).slice(0, PHOTOS_MAX);
+	const { lead } = splitPersonBiography(person?.biography);
+	useEffect(() => {
+		const root = scrollRef.current;
+		const heading = nameRef.current;
+		if (!active || !onNameVisibleChange || !root || !heading) return;
+		const observer = new IntersectionObserver(
+			([entry]) => onNameVisibleChange(entry?.isIntersecting ?? true),
+			{ root, threshold: 0 },
+		);
+		observer.observe(heading);
+		return () => {
+			observer.disconnect();
+			onNameVisibleChange(true);
+		};
+	}, [active, onNameVisibleChange]);
 
 	return (
 		<div className="relative isolate flex min-h-0 w-full flex-1 flex-col">
@@ -156,13 +163,18 @@ export function PersonFilmographyPanel({
 								{knownFor}
 							</p>
 						) : null}
-						<h2 className="mt-2 text-balance font-semibold text-3xl text-foreground tracking-tight sm:text-4xl">
+						<h2
+							ref={nameRef}
+							className="mt-2 text-balance font-semibold text-3xl text-foreground tracking-tight sm:text-4xl"
+						>
 							{displayName}
 						</h2>
 						{seed.roleHint ? (
-							<p className="mt-2 text-balance text-muted-foreground text-sm">
-								{seed.roleHint}
-							</p>
+							<PersonRoleLine
+								role={seed.roleHint}
+								kind={seed.roleKind}
+								pathname={pathname}
+							/>
 						) : null}
 					</header>
 
@@ -187,74 +199,17 @@ export function PersonFilmographyPanel({
 
 					{!loading && !error ? (
 						<>
-							{/* Editorial copy — bold lead, quiet body (Mobbin Awards entry). */}
-							{lead || facts.length ? (
-								<section className="mx-auto mt-12 max-w-2xl px-1">
-									{lead ? (
-										<p className="text-pretty font-semibold text-2xl text-foreground leading-snug tracking-tight sm:text-[1.75rem]">
-											{lead}
-										</p>
-									) : null}
-									{bodyShown ? (
-										<p className="mt-6 whitespace-pre-line text-pretty text-base text-foreground/75 leading-relaxed">
-											{bodyShown}
-										</p>
-									) : null}
-									{bodyIsLong ? (
-										<button
-											type="button"
-											onClick={() => setBioExpanded((prev) => !prev)}
-											className="mt-3 rounded-full font-medium text-foreground text-sm underline decoration-from-font underline-offset-4 [@media(hover:hover)]:hover:opacity-80"
-										>
-											{bioExpanded ? "Show less" : "Read more"}
-										</button>
-									) : null}
-									{facts.length ? (
-										<ul className="mt-8 flex flex-wrap gap-2">
-											{facts.map((fact) => (
-												<li
-													key={fact}
-													className="rounded-full bg-background px-4 py-2 text-foreground/85 text-sm"
-												>
-													{fact}
-												</li>
-											))}
-										</ul>
-									) : null}
-								</section>
-							) : null}
-
-							{photos.length > 1 ? (
-								<section
-									className="mt-12"
-									aria-label={`Photos of ${displayName}`}
-								>
-									<div className="flex snap-x gap-3 overflow-x-auto overscroll-x-contain px-1 pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-										{photos.map((photo) => {
-											const ratio =
-												photo.aspectRatio && photo.aspectRatio > 0
-													? photo.aspectRatio
-													: 2 / 3;
-											return (
-												<div
-													key={photo.key}
-													className="relative h-52 shrink-0 snap-start overflow-hidden rounded-3xl bg-background sm:h-64"
-													style={{ aspectRatio: String(ratio) }}
-												>
-													<Image
-														src={photo.src}
-														alt={photo.label ?? ""}
-														fill
-														sizes="(max-width: 640px) 70vw, 28rem"
-														className="object-cover"
-														unoptimized={isTmdbCdnUrl(photo.src)}
-													/>
-												</div>
-											);
-										})}
-									</div>
-								</section>
-							) : null}
+							{/* Short centred lead, then Favorite + Notify — the full
+							    biography lives on the person page. */}
+							<section className="mx-auto mt-10 flex max-w-2xl flex-col items-center px-1 text-center">
+								{lead ? (
+									<p className="line-clamp-3 text-balance font-semibold text-2xl text-foreground leading-snug tracking-tight sm:text-[1.75rem]">
+										{lead}
+									</p>
+								) : null}
+								{/* Same Favorite + Notify row as the person page hero. */}
+								<PersonDetailFavoriteActions personId={seed.personId} />
+							</section>
 
 							<section className="mt-14">
 								<div className="mb-5 flex items-baseline justify-between gap-3 px-1">

@@ -144,10 +144,8 @@ export function FestivalRecognitionGrid({
 			</ul>
 
 			<ul
-				className={cn(
-					"grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4",
-					cards.length >= 3 && "lg:grid-cols-3",
-				)}
+				// Wrapping flex (not grid) so a short last row stays centered.
+				className="flex flex-wrap justify-center gap-3 sm:gap-4"
 				aria-label="Festival and award recognition"
 			>
 				{cards.map((card) => {
@@ -157,7 +155,10 @@ export function FestivalRecognitionGrid({
 					return (
 						<li
 							key={card.entry.id}
-							className="flex min-w-0 flex-col gap-4 rounded-3xl bg-background p-5 text-left sm:p-6"
+							className={cn(
+								"flex w-full min-w-0 flex-col gap-4 rounded-3xl bg-background p-5 text-left sm:w-[calc((100%-1rem)/2)] sm:p-6",
+								cards.length >= 3 && "lg:w-[calc((100%-2rem)/3)]",
+							)}
 						>
 							<div className="flex items-center gap-4">
 								<FestivalRecognitionIcon

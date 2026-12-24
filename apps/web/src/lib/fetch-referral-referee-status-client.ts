@@ -18,7 +18,7 @@ export async function fetchReferralRefereeStatusClient(): Promise<ReferralRefere
 
 	if (response.status === 401) return null;
 	if (!response.ok) {
-		throw new Error("Could not load referral status");
+		throw new Error("Couldn't load referral status");
 	}
 
 	return (await response.json()) as ReferralRefereeStatus;

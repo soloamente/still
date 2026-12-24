@@ -2,10 +2,13 @@
 
 import { cn } from "@still/ui/lib/utils";
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DetailMotionButton } from "@/components/movie/detail-motion-pressable";
-import type { MovieDetailSectionNavItem } from "@/lib/movie-detail-sections";
+import {
+	MOVIE_DETAIL_SECTIONS_CHANGED_EVENT,
+	type MovieDetailSectionNavItem,
+} from "@/lib/movie-detail-sections";
 import {
 	resolveSectionNavActiveId,
 	type SectionNavActivation,
@@ -18,6 +21,36 @@ const THUMB_HEIGHT_PX = 24;
 
 /** Inset inside the outer `bg-background` track pill (`p-1`). */
 const TRACK_INSET_PX = 4;
+
+/**
+ * Drops `optional` items whose element is not in the DOM; re-checks when an
+ * optional section announces it mounted or unmounted.
+ */
+function useMountedSectionNavItems(
+	items: MovieDetailSectionNavItem[],
+): MovieDetailSectionNavItem[] {
+	const [mountedOptionalIds, setMountedOptionalIds] = useState<string>("");
+
+	useEffect(() => {
+		const sync = () => {
+			const ids = items
+				.filter((item) => item.optional && document.getElementById(item.id))
+				.map((item) => item.id)
+				.join(",");
+			setMountedOptionalIds((prev) => (prev === ids ? prev : ids));
+		};
+		sync();
+		window.addEventListener(MOVIE_DETAIL_SECTIONS_CHANGED_EVENT, sync);
+		return () =>
+			window.removeEventListener(MOVIE_DETAIL_SECTIONS_CHANGED_EVENT, sync);
+	}, [items]);
+
+	return useMemo(() => {
+		if (!items.some((item) => item.optional)) return items;
+		const mounted = new Set(mountedOptionalIds.split(","));
+		return items.filter((item) => !item.optional || mounted.has(item.id));
+	}, [items, mountedOptionalIds]);
+}
 
 function readSectionBounds(
 	sections: MovieDetailSectionNavItem[],
@@ -47,7 +80,7 @@ function readSectionBounds(
  * the document end.
  */
 export function MovieDetailSectionNav({
-	sections,
+	sections: allSections,
 	activation = "header",
 	/** Fired when the patron jumps via a rail label (not on scroll-spy alone). */
 	onNavigateToSection,
@@ -56,6 +89,7 @@ export function MovieDetailSectionNav({
 	activation?: SectionNavActivation;
 	onNavigateToSection?: (id: string) => void;
 }) {
+	const sections = useMountedSectionNavItems(allSections);
 	const reduceMotion = useReducedMotion();
 	const [activeId, setActiveId] = useState(
 		sections[0]?.id ?? "movie-section-about",

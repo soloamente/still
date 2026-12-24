@@ -11,7 +11,7 @@ import { scrollDocumentToTop } from "@/lib/scroll-document-to-top";
  * mounted so stale detail offsets cannot replay after paint.
  */
 export function useListingDetailScrollReset(args: {
-	listingId: number;
+	listingId: number | string;
 	view: string;
 }): void {
 	const lenis = useLenis();

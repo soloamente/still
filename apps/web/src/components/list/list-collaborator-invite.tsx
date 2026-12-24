@@ -4,11 +4,12 @@ import { Input } from "@still/ui/components/input";
 import { cn } from "@still/ui/lib/utils";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 
 import type { ListCollaboratorSummary } from "@/components/list/list-detail-collaborators-byline";
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
+import { PlanFeatureGate } from "@/components/plans/plan-feature-gate";
 import { api } from "@/lib/api";
+import { toast } from "@/lib/toast";
 
 /** Raised-surface hover for `bg-card` controls sitting on a `bg-background` panel. */
 const LIST_PANEL_CONTROL_HOVER_CLASS =
@@ -105,32 +106,36 @@ export function ListCollaboratorInvite({
 				</p>
 			</div>
 
-			<form
-				onSubmit={handleInvite}
-				className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center"
-			>
-				<Input
-					value={handle}
-					onChange={(e) => setHandle(e.target.value)}
-					placeholder="@handle"
-					className="min-h-10 flex-1 rounded-full border-0 bg-card px-4 text-base shadow-none focus-visible:border-transparent focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring/25 md:text-base"
-					autoComplete="off"
-					spellCheck={false}
-					disabled={pending}
-				/>
-				<DetailMotionButtonWrap>
-					<button
-						type="submit"
-						disabled={pending || !handle.trim()}
-						className={cn(
-							"inline-flex min-h-10 w-full shrink-0 select-none items-center justify-center rounded-full bg-card px-5 font-medium text-foreground text-sm disabled:opacity-50 sm:w-auto",
-							LIST_PANEL_CONTROL_HOVER_CLASS,
-						)}
+			<div className="mt-4">
+				<PlanFeatureGate featureKey="list_collaboration">
+					<form
+						onSubmit={handleInvite}
+						className="flex flex-col gap-2 sm:flex-row sm:items-center"
 					>
-						Invite
-					</button>
-				</DetailMotionButtonWrap>
-			</form>
+						<Input
+							value={handle}
+							onChange={(e) => setHandle(e.target.value)}
+							placeholder="@handle"
+							className="min-h-10 flex-1 rounded-full border-0 bg-card px-4 text-base shadow-none focus-visible:border-transparent focus-visible:bg-card focus-visible:ring-2 focus-visible:ring-ring/25 md:text-base"
+							autoComplete="off"
+							spellCheck={false}
+							disabled={pending}
+						/>
+						<DetailMotionButtonWrap>
+							<button
+								type="submit"
+								disabled={pending || !handle.trim()}
+								className={cn(
+									"inline-flex min-h-10 w-full shrink-0 select-none items-center justify-center rounded-full bg-card px-5 font-medium text-foreground text-sm disabled:opacity-50 sm:w-auto",
+									LIST_PANEL_CONTROL_HOVER_CLASS,
+								)}
+							>
+								Invite
+							</button>
+						</DetailMotionButtonWrap>
+					</form>
+				</PlanFeatureGate>
+			</div>
 
 			{collaborators.length > 0 ? (
 				<ul className="mt-4 flex flex-col gap-1.5">

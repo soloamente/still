@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import {
@@ -8,6 +8,7 @@ import {
 	type ListsLobbyOrder,
 	parseListsLobbyOrder,
 } from "@/lib/lists-lobby-order";
+import { listsLobbyHrefForPath } from "@/lib/saved-page";
 
 const CHIPS: readonly {
 	id: ListsLobbyOrder;
@@ -37,6 +38,7 @@ const CHIPS: readonly {
 export function ListsCatalogOrderChips() {
 	const searchParams = useSearchParams();
 	const router = useRouter();
+	const pathname = usePathname();
 	const order = parseListsLobbyOrder(searchParams.get("order"));
 
 	return (
@@ -50,7 +52,13 @@ export function ListsCatalogOrderChips() {
 				aria-label="List order"
 				value={order}
 				onChange={(next) => {
-					router.push(buildListsLobbyHref({ order: next }), { scroll: false });
+					router.push(
+						listsLobbyHrefForPath(
+							buildListsLobbyHref({ order: next }),
+							pathname,
+						),
+						{ scroll: false },
+					);
 				}}
 				options={CHIPS}
 				compact

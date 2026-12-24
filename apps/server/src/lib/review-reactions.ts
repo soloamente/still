@@ -90,3 +90,23 @@ export async function readReviewReactionSnapshot(
 		dislikesCount: counts?.dislikesCount ?? 0,
 	};
 }
+
+/** Which of these reviews the viewer already likes — one query for a whole page. */
+export async function fetchViewerLikedReviewIds(
+	viewerId: string | null,
+	reviewIds: string[],
+): Promise<Set<string>> {
+	if (!viewerId || reviewIds.length === 0) return new Set();
+	const rows = await db
+		.select({ reviewId: reaction.parentId })
+		.from(reaction)
+		.where(
+			and(
+				eq(reaction.userId, viewerId),
+				eq(reaction.parentType, "review"),
+				inArray(reaction.parentId, reviewIds),
+				eq(reaction.kind, "like"),
+			),
+		);
+	return new Set(rows.map((row) => row.reviewId));
+}

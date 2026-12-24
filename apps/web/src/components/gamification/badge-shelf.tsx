@@ -1,11 +1,11 @@
 import { cn } from "@still/ui/lib/utils";
 import { Award } from "lucide-react";
 import Image from "next/image";
-
 import {
 	BADGE_ARTWORK_IMAGE_CLASS,
 	isBadgeArtworkUrl,
 } from "@/lib/badge-artwork";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 type EarnedBadge = {
 	badge: {
@@ -46,7 +46,8 @@ export function BadgeShelf({ badges }: { badges: EarnedBadge[] }) {
 					{badge.iconUrl && isBadgeArtworkUrl(badge.iconUrl) ? (
 						<span className="relative flex h-16 w-14 shrink-0 items-center justify-center overflow-visible pt-1">
 							<Image
-								src={badge.iconUrl}
+								src={tmdbCorsSrc(badge.iconUrl)}
+								crossOrigin={tmdbCrossOrigin(badge.iconUrl)}
 								alt=""
 								width={56}
 								height={64}
@@ -67,7 +68,8 @@ export function BadgeShelf({ badges }: { badges: EarnedBadge[] }) {
 						>
 							{badge.iconUrl ? (
 								<Image
-									src={badge.iconUrl}
+									src={tmdbCorsSrc(badge.iconUrl)}
+									crossOrigin={tmdbCrossOrigin(badge.iconUrl)}
 									alt=""
 									width={28}
 									height={28}

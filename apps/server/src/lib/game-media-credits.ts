@@ -23,12 +23,12 @@ import {
 	wikidataCreditsQuery,
 } from "./game-wikidata-credits";
 import { cachedRead, cacheRedis } from "./redis-cache";
+import { fetchWikidataJson } from "./wikidata-sparql";
 
 const TTL_SEC = 24 * 60 * 60;
 /** The credits query joins voice statements across dubs; Wikidata can take ~5–10s cold. Cached a day after. */
 const WIKIDATA_TIMEOUT_MS = 20_000;
 const IGDB_RETRY_MS = 400;
-const WIKIDATA_SPARQL = "https://query.wikidata.org/sparql";
 /** Generic agent — no patron data leaves the server. */
 const WIKIDATA_USER_AGENT = "Sense/1.0 (game detail credits)";
 
@@ -99,6 +99,17 @@ export async function withTmdbPortraits(
 	};
 }
 
+/** Wikidata is down: IGDB's characters are still worth showing, uncached. */
+export class WikidataCreditsUnavailable extends Error {
+	constructor(
+		igdbId: number,
+		readonly igdbOnly: GameCredits,
+	) {
+		super(`Wikidata credits for game ${igdbId} unavailable`);
+		this.name = "WikidataCreditsUnavailable";
+	}
+}
+
 export async function loadGameCredits(input: {
 	igdbId: number;
 	steamAppId: number | null;
@@ -135,34 +146,24 @@ export async function loadGameCredits(input: {
 	const wikidata = query
 		? parseWikidataCredits(await input.wikidata(query))
 		: { cast: [], crew: [] };
-	if (!wikidata)
-		throw new Error(`Wikidata credits for game ${input.igdbId} unavailable`);
-	const merged = mergeGameCredits(
-		wikidata,
-		mapIgdbCharacters(characterRows as IgdbCharacterRow[]),
-	);
+	const characters = mapIgdbCharacters(characterRows as IgdbCharacterRow[]);
+	if (!wikidata) {
+		throw new WikidataCreditsUnavailable(
+			input.igdbId,
+			mergeGameCredits({ cast: [], crew: [] }, characters),
+		);
+	}
+	const merged = mergeGameCredits(wikidata, characters);
 	return input.tmdbProfile
 		? withTmdbPortraits(merged, input.tmdbProfile)
 		: merged;
 }
 
-async function getWikidata(query: string): Promise<unknown | null> {
-	try {
-		const url = new URL(WIKIDATA_SPARQL);
-		url.searchParams.set("query", query);
-		url.searchParams.set("format", "json");
-		const res = await fetch(url, {
-			headers: {
-				Accept: "application/sparql-results+json",
-				"User-Agent": WIKIDATA_USER_AGENT,
-			},
-			signal: AbortSignal.timeout(WIKIDATA_TIMEOUT_MS),
-		});
-		return res.ok ? await res.json() : null;
-	} catch {
-		return null;
-	}
-}
+const getWikidata: WikidataGet = (query) =>
+	fetchWikidataJson(query, {
+		userAgent: WIKIDATA_USER_AGENT,
+		timeoutMs: WIKIDATA_TIMEOUT_MS,
+	});
 
 const mediaMemory = new BoundedTtlCache<GameMedia>(TTL_SEC * 1000, 500);
 const creditsMemory = new BoundedTtlCache<GameCredits>(TTL_SEC * 1000, 500);
@@ -172,6 +173,8 @@ async function cached<T>(
 	key: string,
 	label: string,
 	loader: () => Promise<T>,
+	/** A partial answer for this request only; never cached. */
+	fallback: (error: unknown) => T | null = () => null,
 ): Promise<T | null> {
 	const hit = memory.get(key);
 	if (hit) return hit;
@@ -181,7 +184,7 @@ async function cached<T>(
 		return value;
 	} catch (error) {
 		console.error(`[games] ${label}`, error);
-		return null;
+		return fallback(error);
 	}
 }
 
@@ -206,7 +209,7 @@ export function fetchGameCredits(
 ): Promise<GameCredits | null> {
 	return cached(
 		creditsMemory,
-		`sense:game-credits:v5:${input.igdbId}:${input.steamAppId ?? ""}`,
+		`sense:game-credits:v7:${input.igdbId}:${input.steamAppId ?? ""}`,
 		`credits ${input.igdbId}`,
 		() =>
 			loadGameCredits({
@@ -218,5 +221,10 @@ export function fetchGameCredits(
 					return (await tmdbApi.personProfile(id))?.profile_path ?? null;
 				},
 			}),
+		(error) =>
+			error instanceof WikidataCreditsUnavailable &&
+			error.igdbOnly.cast.length > 0
+				? error.igdbOnly
+				: null,
 	);
 }

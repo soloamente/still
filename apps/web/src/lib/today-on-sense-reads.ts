@@ -3,6 +3,10 @@ import { cookies } from "next/headers";
 import { serverApi } from "@/lib/server-api";
 import type { TasteMatchedDiscoveryPayload } from "@/lib/taste-matched-discovery";
 import type { TodayCirclePayload } from "@/lib/today-circle";
+import {
+	parseTodayPickCookie,
+	todayPickCookieName,
+} from "@/lib/today-pick-cookie";
 import { TODAY_TZ_COOKIE, type TodayWeekPulse } from "@/lib/today-week-pulse";
 import { traceTiming } from "@/lib/trace-timing";
 
@@ -36,6 +40,24 @@ function decodeCookieTimeZone(raw: string | undefined): string {
 	}
 }
 
+/** Zone the device last reported. UTC on a first visit. */
+export async function readTodayTimeZone(): Promise<string> {
+	const store = await cookies();
+	return decodeCookieTimeZone(store.get(TODAY_TZ_COOKIE)?.value);
+}
+
+/** Pick this browser last showed today, if it told us (`today-pick-cookie`). */
+export async function readTodayPickHint(
+	media: TodayMedia,
+	dayKey: string,
+): Promise<number | null> {
+	const store = await cookies();
+	return parseTodayPickCookie(
+		store.get(todayPickCookieName(media))?.value,
+		dayKey,
+	);
+}
+
 export async function fetchTodayPick(
 	media: TodayMedia = "movie",
 ): Promise<TasteMatchedDiscoveryPayload | null> {
@@ -59,8 +81,7 @@ export async function fetchTodayPick(
 export async function fetchTodayWeek(
 	media: TodayMedia = "movie",
 ): Promise<TodayWeekRead> {
-	const store = await cookies();
-	const timeZone = decodeCookieTimeZone(store.get(TODAY_TZ_COOKIE)?.value);
+	const timeZone = await readTodayTimeZone();
 	const api = await serverApi();
 	const pulse = await traceTiming("home", "today week", () =>
 		api.api.today.week

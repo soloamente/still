@@ -14,19 +14,21 @@ export function useCastCrewSearch(
 ) {
 	const [results, setResults] = useState<CastCrewSearchHit[]>([]);
 	const [totalResults, setTotalResults] = useState(0);
-	const [loading, setLoading] = useState(false);
+	/** Query the current results answer — `loading` is derived from it, so a new
+	 * query never renders as settled with nothing found. */
+	const [settledQuery, setSettledQuery] = useState("");
 	const [setupHint, setSetupHint] = useState<string | null>(null);
 
+	const q = enabled ? query.trim() : "";
+
 	useEffect(() => {
-		const q = query.trim();
-		if (!enabled || !q) {
+		if (!q) {
 			setResults([]);
 			setTotalResults(0);
 			setSetupHint(null);
-			setLoading(false);
+			setSettledQuery("");
 			return;
 		}
-		setLoading(true);
 		const ctrl = new AbortController();
 		const timer = setTimeout(async () => {
 			try {
@@ -57,14 +59,19 @@ export function useCastCrewSearch(
 					setSetupHint(null);
 				}
 			} finally {
-				if (!ctrl.signal.aborted) setLoading(false);
+				if (!ctrl.signal.aborted) setSettledQuery(q);
 			}
 		}, debounceMs);
 		return () => {
 			clearTimeout(timer);
 			ctrl.abort();
 		};
-	}, [query, enabled, debounceMs]);
+	}, [q, debounceMs]);
 
-	return { results, totalResults, loading, setupHint };
+	return {
+		results,
+		totalResults,
+		loading: q !== "" && settledQuery !== q,
+		setupHint,
+	};
 }

@@ -208,7 +208,10 @@ export function buildMeSecurityRoute(
 			if (!user || !current) return status(401, "Sign in");
 			if (limited(user.id)) return status(429, RATE_LIMIT_MESSAGE);
 			if (params.id === current.id) {
-				return status(400, "Use Log out to sign out of this device");
+				return status(
+					400,
+					"To sign out of this device, use Sign out in the account menu",
+				);
 			}
 			const deleted = await store.deleteSession(user.id, params.id);
 			if (!deleted) return status(404, "Device not found");

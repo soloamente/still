@@ -97,7 +97,6 @@ function CatalogueFiltersControl({
 			type="button"
 			className={HOME_LOBBY_FILTERS_TRIGGER_CLASSNAME}
 			aria-label={filtersAria}
-			title={filtersAria}
 		>
 			<IconSlider size="1.125rem" className="shrink-0 opacity-95" aria-hidden />
 			{hasActiveHomeCatalogFilters(filters) ? (
@@ -115,7 +114,6 @@ function CatalogueFiltersControl({
 				href={filtersHref}
 				className={HOME_LOBBY_FILTERS_TRIGGER_CLASSNAME}
 				aria-label={filtersAria}
-				title={filtersAria}
 			>
 				<IconSlider
 					size="1.125rem"
@@ -171,13 +169,7 @@ function HomeCatalogueSearchClearChipToolbar({
 				role="toolbar"
 				aria-label="Search"
 			>
-				<button
-					type="button"
-					className={chipLink}
-					onClick={handleClearSearch}
-					title="Clear search and return to the browse catalogue"
-					aria-label="Clear search"
-				>
+				<button type="button" className={chipLink} onClick={handleClearSearch}>
 					<span className="relative z-10">Clear search</span>
 				</button>
 			</div>

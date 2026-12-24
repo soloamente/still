@@ -17,7 +17,7 @@ import {
 	reduceMeAccountBarActionsSlot,
 } from "@/components/profile/me-account-bar-actions-slot";
 
-/** Actions rendered in `MeAccountTopBar` (Save / Cancel) — registered by account sub-pages. */
+/** Actions rendered in `MeAccountSaveBar` (Save / Cancel) — registered by account sub-pages. */
 export interface MeAccountBarActions {
 	onSave: () => void | Promise<void>;
 	onCancel: () => void;
@@ -82,7 +82,7 @@ export function useRegisterMeAccountBarActions(
 	}, [setActions, actions]);
 }
 
-/** Read registered bar actions (used by `MeAccountTopBar`). */
+/** Read registered bar actions (used by `MeAccountSaveBar`). */
 export function useMeAccountBarActions(): {
 	actions: MeAccountBarActions | null;
 } {

@@ -19,7 +19,11 @@ mock.module("@still/db", () => ({
 					if (table === notificationTable) {
 						insertedNotificationId = String(values.id);
 					}
-					return Promise.resolve();
+					return {
+						onConflictDoNothing: () => ({
+							returning: async () => [{ id: values.id }],
+						}),
+					};
 				},
 			};
 		},

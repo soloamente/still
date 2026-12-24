@@ -2,10 +2,10 @@ import { cn } from "@still/ui/lib/utils";
 import { Film, Tv } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import type { SavedQuoteListingThumb } from "@/lib/quote-saved-types";
 import { savedQuoteListingHref } from "@/lib/quotes-lobby";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Shared tile — flat `bg-background` on the lobby `bg-card` shell. */
 export const QUOTES_LOBBY_CARD_CLASSNAME =
@@ -48,7 +48,8 @@ export function QuotesLobbyListingMeta({
 			>
 				{listing.posterUrl ? (
 					<Image
-						src={listing.posterUrl}
+						src={tmdbCorsSrc(listing.posterUrl)}
+						crossOrigin={tmdbCrossOrigin(listing.posterUrl)}
 						alt=""
 						fill
 						sizes="44px"

@@ -38,31 +38,3 @@ export async function fetchOgHomeBackdropUrl(): Promise<string | null> {
 	}
 	return null;
 }
-
-/** Movie detail backdrop for title OG (poster when no backdrop). */
-export async function fetchOgMovieBackdropUrl(
-	id: string,
-): Promise<string | null> {
-	try {
-		const data = await cachedPublicApiJson<ListingRow | null>(
-			`/api/movies/${encodeURIComponent(id)}`,
-			`og:movie:${id}`,
-		);
-		return data?.backdrop_url ?? data?.poster_url ?? null;
-	} catch {
-		return null;
-	}
-}
-
-/** TV detail backdrop for title OG (poster when no backdrop). */
-export async function fetchOgTvBackdropUrl(id: string): Promise<string | null> {
-	try {
-		const data = await cachedPublicApiJson<ListingRow | null>(
-			`/api/tv/${encodeURIComponent(id)}`,
-			`og:tv:${id}`,
-		);
-		return data?.backdrop_url ?? data?.poster_url ?? null;
-	} catch {
-		return null;
-	}
-}

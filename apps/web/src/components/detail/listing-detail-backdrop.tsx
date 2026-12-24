@@ -3,8 +3,8 @@
 import { cn } from "@still/ui/lib/utils";
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
-
 import { useListingDetailHeroArt } from "@/components/detail/listing-detail-hero-art";
+import { isIgdbCdnUrl, isSteamCdnUrl } from "@/lib/igdb-image-url";
 
 const BACKDROP_CROSSFADE_S = 1.6;
 
@@ -19,10 +19,12 @@ export const LISTING_DETAIL_BACKDROP_MASK_CLASS =
 
 /**
  * Lower scrim in the hero tint: dims the art under the title, kind line and
- * actions so light text keeps its contrast on bright art (skies, snow).
+ * actions so light text keeps its contrast on bright art (skies, snow). It
+ * thins back to transparent at the box foot: the tint layer below fades in
+ * later than this var lands, and an opaque last stop showed as a hard cut.
  */
 export const LISTING_DETAIL_BACKDROP_BOTTOM_SCRIM_CLASS =
-	"absolute inset-0 bg-[linear-gradient(180deg,transparent_38%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_35%,transparent)_58%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_62%,transparent)_76%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_80%,transparent)_100%)]";
+	"absolute inset-0 bg-[linear-gradient(180deg,transparent_38%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_35%,transparent)_58%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_62%,transparent)_74%,color-mix(in_oklab,var(--detail-hero-tint,var(--card))_62%,transparent)_86%,transparent_100%)]";
 
 /** Top scrim keeps the floating pills legible over bright art. */
 export const LISTING_DETAIL_BACKDROP_TOP_SCRIM_CLASS =
@@ -72,6 +74,10 @@ export function ListingDetailBackdrop({
 							fill
 							priority={active.key === slides[0]?.key}
 							sizes="100vw"
+							// IGDB art is pre-sized at 1920px; the optimizer would cap it at 1280.
+							unoptimized={
+								isIgdbCdnUrl(active.src) || isSteamCdnUrl(active.src)
+							}
 							className="object-cover object-[50%_30%]"
 						/>
 					</motion.div>

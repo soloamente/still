@@ -1,188 +1,208 @@
 "use client";
 
-import { Button } from "@still/ui/components/button";
 import { cn } from "@still/ui/lib/utils";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-
-import { MonthRecapPodium } from "@/components/app/month-recap-podium";
-import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
+import { MonthRecapBarPodium } from "@/components/app/month-recap-bar-podium";
+import { PatronPortraitAvatar } from "@/components/profile/patron-portrait-avatar";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
-import {
-	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-	DETAIL_MOTION_PRESSABLE_CLASS,
-} from "@/lib/detail-action-motion";
-import { leaderboardHandleLinkClassName } from "@/lib/home-leaderboard-interactive";
+import { DETAIL_MOTION_PRESSABLE_CLASS } from "@/lib/detail-action-motion";
 import type {
 	MonthRecapCategory,
 	MonthRecapCategoryId,
-	MonthRecapEntry,
 	MonthRecapPayload,
 } from "@/lib/month-recap-types";
+import { inferAnimatedFromProfileUrl } from "@/lib/profile-media";
+import { useLockDrawerScroll } from "@/lib/use-lock-drawer-scroll";
+import {
+	introSettleMs,
+	isTypingTarget,
+	StackCard,
+	stackPeekPx,
+} from "./card-stack";
+import { WHATS_NEW_STACK_TUNING } from "./whats-new-stack-tuning";
 
-const PANEL_EASE = [0.165, 0.84, 0.44, 1] as const;
-
-const footerNavButtonClass = cn(
-	"h-auto min-h-9 shrink-0 rounded-full px-3.5 py-1.5 font-medium text-xs sm:text-sm",
-	DETAIL_MOTION_PRESSABLE_CLASS,
+/** Same scrim as What's New: app modal layer, plain fade, no blur. */
+const OVERLAY_CLASS = cn(
+	APP_MODAL_OVERLAY_CLASS,
+	"place-items-center px-3 py-6 backdrop-blur-none sm:px-6",
 );
 
-/** Celebrated month kicker — same track as What's New release pill. */
-function MonthRecapMonthPill({ label }: { label: string }) {
+const pillButtonClass = cn(
+	"inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 font-medium text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-foreground/60",
+	DETAIL_MOTION_PRESSABLE_CLASS,
+);
+const secondaryButtonClass = cn(
+	pillButtonClass,
+	"bg-background text-foreground [@media(hover:hover)]:hover:bg-background/70",
+);
+const primaryButtonClass = cn(
+	pillButtonClass,
+	"bg-foreground text-background [@media(hover:hover)]:hover:bg-foreground/90",
+);
+
+const CATEGORY_PILL: Record<MonthRecapCategoryId, string> = {
+	films: "Movies",
+	tv: "Shows",
+	episodes: "Episodes",
+	games: "Games",
+	reviews: "Reviews",
+};
+
+const WINNER_ACHIEVEMENT: Record<MonthRecapCategoryId, string> = {
+	films: "logged the most films",
+	tv: "logged the most TV",
+	episodes: "watched the most episodes",
+	games: "finished the most games",
+	reviews: "published the most reviews",
+};
+
+function countNounFor(
+	categoryId: MonthRecapCategoryId,
+): (count: number) => string {
+	return (count) => {
+		const plural = count === 1 ? "" : "s";
+		if (categoryId === "films") return `film${plural}`;
+		if (categoryId === "tv") return `show${plural}`;
+		if (categoryId === "episodes") return `episode${plural}`;
+		if (categoryId === "games") return `game${plural}`;
+		return `review${plural}`;
+	};
+}
+
+function MutedPill({ children }: { children: string }) {
 	return (
-		<span className="inline-flex min-h-7 items-center rounded-full bg-background px-3.5 py-1 font-medium text-[11px] text-muted-foreground tabular-nums tracking-wide">
-			{label}
+		<span className="inline-flex h-8 shrink-0 items-center rounded-full bg-background px-3.5 font-medium text-muted-foreground text-xs tabular-nums">
+			{children}
 		</span>
 	);
 }
 
-/** Opening cover — month + headline only; category podiums start on slide 2. */
-function MonthRecapCoverPanel({ monthLabel }: { monthLabel: string }) {
-	const reduceMotion = useReducedMotion();
-	const itemTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.2, ease: PANEL_EASE };
-
-	return (
-		<div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
-			<motion.div
-				initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ ...itemTransition, delay: reduceMotion ? 0 : 0.06 }}
-				className="flex flex-col items-center"
-			>
-				<MonthRecapMonthPill label={monthLabel} />
-				<h2 className="mt-3 text-balance font-semibold text-foreground text-xl tracking-tight sm:text-2xl">
-					Community highlights
-				</h2>
-			</motion.div>
-			<motion.p
-				initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ ...itemTransition, delay: reduceMotion ? 0 : 0.12 }}
-				className="mt-3 max-w-prose text-pretty text-muted-foreground text-sm leading-relaxed sm:text-base"
-			>
-				See who led Sense last month — most films watched, most TV, and most
-				reviews published.
-			</motion.p>
-		</div>
-	);
-}
-
-/** 1st-place patron for the congratulatory byline under the category title. */
-function monthRecapFirstPlaceEntry(
-	entries: MonthRecapEntry[],
-): MonthRecapEntry | null {
-	const ordered = entries.slice().sort((a, b) => a.rank - b.rank);
-	return ordered.find((entry) => entry.rank === 1) ?? ordered[0] ?? null;
-}
-
-function monthRecapWinnerAchievement(categoryId: MonthRecapCategoryId): string {
-	switch (categoryId) {
-		case "films":
-			return "logged the most films this month";
-		case "tv":
-			return "logged the most TV this month";
-		case "reviews":
-			return "published the most reviews this month";
-		default: {
-			const _exhaustive: never = categoryId;
-			return _exhaustive;
-		}
-	}
-}
-
-function MonthRecapCongratulationsByline({
+/** One recap card — Figma "Community Highlights": pills + title, bar podium, winner + nav. */
+function RecapCardBody({
 	category,
+	monthLabel,
+	index,
+	count,
+	isFront,
+	titleId,
+	descriptionId,
+	onBack,
+	onNext,
+	onClose,
 }: {
 	category: MonthRecapCategory;
+	monthLabel: string;
+	index: number;
+	count: number;
+	isFront: boolean;
+	titleId?: string;
+	descriptionId?: string;
+	onBack: () => void;
+	onNext: () => void;
+	onClose: () => void;
 }) {
-	const winner = monthRecapFirstPlaceEntry(category.entries);
-	if (!winner) return null;
-
-	const displayName = winner.displayName?.trim() || winner.handle;
+	const winner = [...category.entries].sort((a, b) => a.rank - b.rank)[0];
+	const isLast = index === count - 1;
 
 	return (
-		<p className="mt-3 max-w-prose text-pretty text-muted-foreground text-sm leading-relaxed sm:mt-3.5 sm:text-base">
-			<span className="font-medium text-foreground">{displayName}</span>
-			{" · "}
-			<Link
-				href={`/profile/${winner.handle}`}
-				className={leaderboardHandleLinkClassName("text-foreground/90")}
-			>
-				@{winner.handle}
-			</Link>
-			<span> — {monthRecapWinnerAchievement(category.id)}.</span>
-		</p>
+		<>
+			<header className="flex items-center justify-between gap-3 px-2 pt-1">
+				<div className="flex min-w-0 items-center gap-3">
+					<MutedPill>{CATEGORY_PILL[category.id]}</MutedPill>
+					<h2
+						id={titleId}
+						className="truncate font-semibold text-foreground text-lg tracking-tight sm:text-xl"
+					>
+						Community Highlights
+					</h2>
+				</div>
+				<div className="flex shrink-0 items-center gap-2">
+					{/* The footer byline names the month too — drop the pill when space is tight. */}
+					<span className="hidden sm:contents">
+						<MutedPill>{monthLabel}</MutedPill>
+					</span>
+				</div>
+			</header>
+
+			<div className="overflow-hidden rounded-[1.5rem] bg-background px-2 pt-6 sm:px-4">
+				<MonthRecapBarPodium
+					entries={category.entries}
+					isFront={isFront}
+					countNoun={countNounFor(category.id)}
+					label={category.title}
+				/>
+			</div>
+
+			<footer className="flex items-center justify-between gap-3 px-2 pb-1">
+				<div className="flex min-w-0 items-center gap-3">
+					{winner ? (
+						<Link
+							href={`/profile/${winner.handle}`}
+							onClick={onClose}
+							className={cn(
+								"inline-flex min-w-0 shrink-0 items-center gap-2 rounded-full bg-background p-1 pr-4 outline-none focus-visible:ring-2 focus-visible:ring-foreground/60 [@media(hover:hover)]:hover:bg-background/70",
+								DETAIL_MOTION_PRESSABLE_CLASS,
+							)}
+						>
+							<PatronPortraitAvatar
+								handle={winner.handle}
+								avatarUrl={winner.image}
+								name={winner.displayName?.trim() || winner.handle}
+								className="size-8 shrink-0 rounded-full object-cover font-medium text-foreground text-xs"
+								width={32}
+								height={32}
+								isAnimated={inferAnimatedFromProfileUrl(
+									winner.image,
+									winner.avatarIsAnimated,
+								)}
+							/>
+							<span className="truncate font-medium text-base text-foreground">
+								{winner.displayName?.trim() || winner.handle}
+							</span>
+							<span className="hidden truncate text-muted-foreground text-sm sm:inline">
+								@{winner.handle}
+							</span>
+						</Link>
+					) : null}
+					<p
+						id={descriptionId}
+						className="hidden min-w-0 truncate text-muted-foreground text-sm md:block"
+					>
+						{WINNER_ACHIEVEMENT[category.id]} in {monthLabel}.
+					</p>
+				</div>
+				<div className="flex shrink-0 items-center gap-2">
+					{index > 0 ? (
+						<button
+							type="button"
+							className={secondaryButtonClass}
+							onClick={onBack}
+						>
+							<ChevronLeft className="size-4" aria-hidden />
+							Back
+						</button>
+					) : null}
+					<button
+						type="button"
+						className={primaryButtonClass}
+						onClick={isLast ? onClose : onNext}
+						data-card-stack-primary
+					>
+						{isLast ? "Got it" : "Next"}
+					</button>
+				</div>
+			</footer>
+		</>
 	);
-}
-
-function MonthRecapCategoryPanel({
-	category,
-}: {
-	category: MonthRecapCategory;
-}) {
-	const reduceMotion = useReducedMotion();
-	const itemTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.2, ease: PANEL_EASE };
-
-	return (
-		<div className="flex min-h-0 flex-1 flex-col items-center text-center">
-			<motion.div
-				initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ ...itemTransition, delay: reduceMotion ? 0 : 0.06 }}
-				className="flex w-full flex-col items-center"
-			>
-				<h2 className="text-balance font-semibold text-foreground text-xl tracking-tight sm:text-2xl">
-					{category.title}
-				</h2>
-				<MonthRecapCongratulationsByline category={category} />
-			</motion.div>
-
-			<motion.div
-				initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ ...itemTransition, delay: reduceMotion ? 0 : 0.14 }}
-				className="mt-10 w-full sm:mt-12"
-			>
-				<MonthRecapPodium entries={category.entries} categoryId={category.id} />
-			</motion.div>
-		</div>
-	);
-}
-
-type MonthRecapSlide =
-	| { kind: "cover"; key: "cover"; title: "Community highlights" }
-	| {
-			kind: "category";
-			key: MonthRecapCategory["id"];
-			category: MonthRecapCategory;
-	  };
-
-function buildMonthRecapSlides(
-	categories: MonthRecapCategory[],
-): MonthRecapSlide[] {
-	return [
-		{ kind: "cover", key: "cover", title: "Community highlights" },
-		...categories.map((category) => ({
-			kind: "category" as const,
-			key: category.id,
-			category,
-		})),
-	];
-}
-
-function monthRecapSlideLabel(slide: MonthRecapSlide): string {
-	return slide.kind === "cover" ? slide.title : slide.category.title;
 }
 
 /**
- * One-time per month carousel — global Community winners for the prior calendar month.
+ * One-time per month Community highlights — one stacked card per category
+ * (films, TV, reviews), dealt and stepped with the What's New stack motion.
  */
 export function MonthRecapDialog({
 	open,
@@ -193,229 +213,150 @@ export function MonthRecapDialog({
 	payload: MonthRecapPayload;
 	onDismiss: () => void;
 }) {
-	const reduceMotion = useReducedMotion();
+	const reduceMotion = useReducedMotion() ?? false;
 	const titleId = useId();
 	const descriptionId = useId();
 	const [mounted, setMounted] = useState(false);
-	const [slideIndex, setSlideIndex] = useState(0);
+	const [active, setActive] = useState(0);
+	const [intro, setIntro] = useState(true);
+	const stackRef = useRef<HTMLDivElement>(null);
+	const tuning = WHATS_NEW_STACK_TUNING;
 
-	const slides = useMemo(
-		() => buildMonthRecapSlides(payload.categories),
-		[payload.categories],
-	);
-	const slideCount = slides.length;
-	const slide = slides[slideIndex];
-	const isLastSlide = slideIndex >= slideCount - 1;
-
-	const handleDismiss = useCallback(() => {
-		onDismiss();
-		setSlideIndex(0);
-	}, [onDismiss]);
+	const categories = payload.categories;
+	const cardCount = categories.length;
+	const lastIndex = Math.max(cardCount - 1, 0);
+	const stackTopPx = Math.ceil(stackPeekPx(lastIndex, tuning)) + 4;
 
 	useEffect(() => {
 		setMounted(true);
 	}, []);
 
-	useEffect(() => {
-		if (!open) setSlideIndex(0);
-	}, [open]);
+	// Pause Lenis and lock the page — `body` overflow alone does not stop smooth scroll.
+	useLockDrawerScroll(open);
 
 	useEffect(() => {
 		if (!open) return;
-		const prev = document.body.style.overflow;
-		document.body.style.overflow = "hidden";
+		setActive(0);
+		setIntro(true);
+		const id = window.setTimeout(
+			() => setIntro(false),
+			introSettleMs(cardCount, tuning),
+		);
 		return () => {
-			document.body.style.overflow = prev;
+			window.clearTimeout(id);
+			// Re-arm the intro stagger before the next open mounts the cards.
+			setIntro(true);
 		};
-	}, [open]);
+	}, [open, cardCount]);
+
+	const goNext = useCallback(
+		() => setActive((i) => Math.min(i + 1, lastIndex)),
+		[lastIndex],
+	);
+	const goBack = useCallback(() => setActive((i) => Math.max(i - 1, 0)), []);
 
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") handleDismiss();
-			if (e.key === "ArrowRight" && !isLastSlide) {
-				setSlideIndex((i) => Math.min(i + 1, slideCount - 1));
-			}
-			if (e.key === "ArrowLeft" && slideIndex > 0) {
-				setSlideIndex((i) => Math.max(i - 1, 0));
-			}
+			if (isTypingTarget(e.target)) return;
+			if (e.key === "Escape") onDismiss();
+			else if (e.key === "ArrowRight") goNext();
+			else if (e.key === "ArrowLeft") goBack();
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [open, handleDismiss, isLastSlide, slideCount, slideIndex]);
+	}, [open, onDismiss, goNext, goBack]);
 
-	const backdropTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.18, ease: "easeOut" as const };
-	const panelTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.25, ease: PANEL_EASE };
-	const slideTransition = reduceMotion
-		? { duration: 0 }
-		: { duration: 0.22, ease: PANEL_EASE };
+	// Keyboard focus follows the front card's primary action.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `active` re-runs this so focus follows the new front card
+	useEffect(() => {
+		if (!open) return;
+		const id = window.setTimeout(
+			() => {
+				stackRef.current
+					?.querySelector<HTMLElement>(
+						"[data-card-stack-front] [data-card-stack-primary]",
+					)
+					// Programmatic focus shouldn't paint the keyboard ring on open.
+					?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+			},
+			intro ? introSettleMs(cardCount, tuning) : 60,
+		);
+		return () => window.clearTimeout(id);
+	}, [open, active, intro, cardCount]);
 
-	if (!mounted || !slide) return null;
+	if (!mounted || cardCount === 0) return null;
 
 	return createPortal(
-		<AnimatePresence initial={false}>
+		<AnimatePresence>
 			{open ? (
 				<motion.div
-					key="month-recap-backdrop"
+					key="month-recap-overlay"
+					className={OVERLAY_CLASS}
+					style={{
+						backgroundColor: `rgb(0 0 0 / ${tuning.stack.overlayOpacity})`,
+					}}
 					initial={{ opacity: 0 }}
-					animate={{ opacity: 1 }}
-					exit={{ opacity: 0 }}
-					transition={backdropTransition}
-					aria-hidden
-					className={cn(
-						APP_MODAL_OVERLAY_CLASS,
-						"place-items-center px-4 py-8",
-					)}
-					onClick={handleDismiss}
+					animate={{
+						opacity: 1,
+						transition: { duration: tuning.intro.overlayFade, ease: "easeOut" },
+					}}
+					exit={{
+						opacity: 0,
+						transition: {
+							duration: tuning.intro.overlayFade,
+							ease: "easeIn",
+							// Fade the overlay once the last card has left.
+							delay: reduceMotion
+								? 0
+								: (cardCount - 1) * tuning.close.stagger + 0.12,
+						},
+					}}
+					onClick={onDismiss}
 				>
-					<motion.div
+					{/* biome-ignore lint/a11y/useKeyWithClickEvents: click only stops backdrop dismiss; keys handled on window */}
+					<div
+						ref={stackRef}
 						role="dialog"
 						aria-modal="true"
 						aria-labelledby={titleId}
 						aria-describedby={descriptionId}
-						initial={{ opacity: 0, scale: 0.96, y: 10 }}
-						animate={{ opacity: 1, scale: 1, y: 0 }}
-						exit={{ opacity: 0, scale: 0.96, y: 8 }}
-						transition={panelTransition}
+						className="grid w-full max-w-3xl font-sans"
+						style={{
+							paddingTop: stackTopPx,
+							perspective: tuning.stack.perspective,
+							perspectiveOrigin: `50% ${stackTopPx - tuning.stack.vanishAbove}px`,
+						}}
 						onClick={(e) => e.stopPropagation()}
-						className={cn(
-							"t-modal relative flex max-h-[min(92svh,760px)] w-full max-w-lg flex-col overflow-hidden rounded-[2rem] bg-card text-foreground sm:max-w-xl",
-							"is-open",
-						)}
 					>
-						<div className="absolute top-3 right-3 z-10 sm:top-4 sm:right-4">
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-pill"
-								onClick={handleDismiss}
-								aria-label="Close month recap"
-								className="min-h-10 min-w-10 text-muted-foreground"
-							>
-								<X className="size-4" aria-hidden />
-							</Button>
-						</div>
-
-						<div className="flex min-h-0 flex-1 flex-col">
-							<div className="flex min-h-0 flex-1 flex-col px-6 pt-12 pb-14 sm:px-8 sm:pt-14 sm:pb-16">
-								<AnimatePresence mode="wait" initial={false}>
-									<motion.div
-										key={slide.key}
-										id={descriptionId}
-										initial={
-											reduceMotion ? { opacity: 0 } : { opacity: 0, x: 12 }
-										}
-										animate={
-											reduceMotion ? { opacity: 1 } : { opacity: 1, x: 0 }
-										}
-										exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -8 }}
-										transition={slideTransition}
-										className="flex min-h-0 flex-1 flex-col"
-									>
-										<span id={titleId} className="sr-only">
-											{monthRecapSlideLabel(slide)}
-										</span>
-										{slide.kind === "cover" ? (
-											<MonthRecapCoverPanel monthLabel={payload.monthLabel} />
-										) : (
-											<MonthRecapCategoryPanel category={slide.category} />
-										)}
-									</motion.div>
-								</AnimatePresence>
-
-								{slideCount > 1 ? (
-									<div
-										className="mt-8 flex justify-center gap-1.5"
-										role="tablist"
-										aria-label="Month recap slides"
-									>
-										{slides.map((s, index) => (
-											<button
-												key={s.key}
-												type="button"
-												role="tab"
-												aria-selected={index === slideIndex}
-												aria-label={`Slide ${index + 1} of ${slideCount}: ${monthRecapSlideLabel(s)}`}
-												className={cn(
-													"min-h-10 min-w-10 rounded-full px-2 py-2 transition-colors duration-200 ease-out motion-reduce:transition-none",
-													index === slideIndex
-														? "text-foreground"
-														: "text-muted-foreground/60 [@media(hover:hover)]:hover:text-muted-foreground",
-												)}
-												onClick={() => setSlideIndex(index)}
-											>
-												<span
-													className={cn(
-														"mx-auto block size-1.5 rounded-full transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none",
-														index === slideIndex
-															? "scale-125 bg-foreground"
-															: "bg-muted-foreground/50",
-													)}
-													aria-hidden
-												/>
-											</button>
-										))}
-									</div>
-								) : null}
-							</div>
-						</div>
-
-						{slideIndex > 0 ? (
-							<DetailMotionButtonWrap className="absolute bottom-3 left-4 z-10 sm:bottom-3.5 sm:left-5">
-								<Button
-									type="button"
-									variant="ghost"
-									size="pill"
-									className={cn(
-										footerNavButtonClass,
-										"gap-1 bg-background text-muted-foreground",
-										DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-									)}
-									onClick={() => setSlideIndex((i) => Math.max(i - 1, 0))}
+						{categories.map((category, index) => {
+							const isFront = index === active;
+							return (
+								<StackCard
+									key={category.id}
+									depth={index - active}
+									cardCount={cardCount}
+									intro={intro}
+									reduceMotion={reduceMotion}
+									tuning={tuning}
+									contentClassName="flex min-h-0 flex-1 flex-col gap-2.5"
 								>
-									<ChevronLeft className="size-3.5" aria-hidden />
-									Back
-								</Button>
-							</DetailMotionButtonWrap>
-						) : null}
-
-						<DetailMotionButtonWrap className="absolute right-4 bottom-3 z-10 sm:right-5 sm:bottom-3.5">
-							{isLastSlide ? (
-								<Button
-									type="button"
-									variant="default"
-									size="pill"
-									className={cn(
-										footerNavButtonClass,
-										"bg-foreground font-semibold text-background",
-									)}
-									onClick={handleDismiss}
-								>
-									Got it
-								</Button>
-							) : (
-								<Button
-									type="button"
-									variant="default"
-									size="pill"
-									className={cn(
-										footerNavButtonClass,
-										"gap-1 bg-foreground font-semibold text-background",
-									)}
-									onClick={() =>
-										setSlideIndex((i) => Math.min(i + 1, slideCount - 1))
-									}
-								>
-									Next
-									<ChevronRight className="size-3.5" aria-hidden />
-								</Button>
-							)}
-						</DetailMotionButtonWrap>
-					</motion.div>
+									<RecapCardBody
+										category={category}
+										monthLabel={payload.monthLabel}
+										index={index}
+										count={cardCount}
+										isFront={isFront && !intro}
+										titleId={isFront ? titleId : undefined}
+										descriptionId={isFront ? descriptionId : undefined}
+										onBack={goBack}
+										onNext={goNext}
+										onClose={onDismiss}
+									/>
+								</StackCard>
+							);
+						})}
+					</div>
 				</motion.div>
 			) : null}
 		</AnimatePresence>,

@@ -12,6 +12,8 @@ import {
 	useState,
 } from "react";
 
+import { HoverHint } from "@/components/ui/hover-hint";
+
 import "./activity-action-fan.css";
 
 /** Disc diameter. Spacing and the hiding place are measured from this. */
@@ -270,31 +272,31 @@ export function ActivityActionFan({
 					const place = (from: number, to: number) =>
 						from + (to - from) * progress;
 					return (
-						<button
-							key={action.id}
-							className="activity-fan-act"
-							type="button"
-							aria-label={action.label}
-							title={action.label}
-							tabIndex={on ? 0 : -1}
-							style={
-								{
-									width: DOT,
-									height: DOT,
-									marginTop: -R,
-									marginLeft: -R,
-									translate: `${place(hidden.x, spot.x)}px ${place(hidden.y, spot.y)}px`,
-									"--pop": 0.82 + 0.18 * Math.min(progress, 1),
-								} as CSSProperties
-							}
-							onClick={(event) => {
-								event.preventDefault();
-								event.stopPropagation();
-								action.onClick();
-							}}
-						>
-							{action.icon}
-						</button>
+						<HoverHint key={action.id} label={action.label}>
+							<button
+								className="activity-fan-act"
+								type="button"
+								aria-label={action.label}
+								tabIndex={on ? 0 : -1}
+								style={
+									{
+										width: DOT,
+										height: DOT,
+										marginTop: -R,
+										marginLeft: -R,
+										translate: `${place(hidden.x, spot.x)}px ${place(hidden.y, spot.y)}px`,
+										"--pop": 0.82 + 0.18 * Math.min(progress, 1),
+									} as CSSProperties
+								}
+								onClick={(event) => {
+									event.preventDefault();
+									event.stopPropagation();
+									action.onClick();
+								}}
+							>
+								{action.icon}
+							</button>
+						</HoverHint>
 					);
 				})}
 			</div>

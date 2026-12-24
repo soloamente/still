@@ -94,6 +94,13 @@ describe("applyPatronGameLog", () => {
 		});
 	});
 
+	test("null hours on update clear the stored hours", () => {
+		const store = createMemoryGamePatronLibraryStore();
+		applyPatronGameLog(store, baseLogInput({ gameHours: 24 }));
+		applyPatronGameLog(store, baseLogInput({ gameHours: null }));
+		expect(store.getLog("user_a", 42)?.gameHours).toBeNull();
+	});
+
 	test("omitted platform on update keeps stored platform", () => {
 		const store = createMemoryGamePatronLibraryStore();
 		applyPatronGameLog(store, baseLogInput({ gamePlatform: "PlayStation 5" }));

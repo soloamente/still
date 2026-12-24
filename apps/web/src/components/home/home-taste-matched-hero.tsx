@@ -1,12 +1,12 @@
 "use client";
 
-import { env } from "@still/env/web";
-import { TooltipProvider } from "@still/ui/components/tooltip";
-import IconTrashXmarkFill from "@still/ui/icons/trash-xmark-fill";
+import { CheckGlyph12 } from "@still/ui/icons/nucleo-ui/CheckGlyph12";
+import { ClapperboardGlyph18 } from "@still/ui/icons/nucleo-ui/ClapperboardGlyph18";
+import { EyeGlyph18 } from "@still/ui/icons/nucleo-ui/EyeGlyph18";
+import { ThumbsDownGlyph18 } from "@still/ui/icons/nucleo-ui/ThumbsDownGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Check, Plus } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import Link from "next/link";
+import type { Route } from "next";
+import { useRouter } from "next/navigation";
 import {
 	useCallback,
 	useEffect,
@@ -15,60 +15,38 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { toast } from "sonner";
-import { HomeTasteHeroMediaLayer } from "@/components/home/home-taste-hero-media-layer";
+import { useHomeBrowseSurfaceOptional } from "@/components/home/home-browse-surface-context";
 import { HomeTasteMatchedHeroSkeleton } from "@/components/home/home-taste-matched-hero-skeleton";
-import { TodayPickHowWasIt } from "@/components/home/today-pick-how-was-it";
+import {
+	SuggestionActions,
+	type SuggestionStep,
+} from "@/components/home/suggestion-actions";
+import { SuggestionCards } from "@/components/home/suggestion-cards";
+import { SuggestionReasonEyebrow } from "@/components/home/suggestion-eyebrow";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
-import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
-import { FestivalRecognitionIcon } from "@/components/movie/festival-recognition-icon";
-import { MoviePoster } from "@/components/movie/movie-poster";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { useCatalogSearchDialog } from "@/lib/catalog-search-dialog-store";
 import { formatDayKey, pickDailySpotlight } from "@/lib/daily-pick";
-import {
-	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-	DETAIL_MOTION_PRESSABLE_CLASS,
-	useDetailActionMotion,
-} from "@/lib/detail-action-motion";
+import { heroCardIds, neighbourAfterRemoval } from "@/lib/hero-card-order";
 import { readViewerTimeZone } from "@/lib/home-leaderboard-period";
-import {
-	HOME_TASTE_HERO_BAND_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_2K_NUDGE_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_ALIGN_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_INSET_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_MOBILE_DROP_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_MOBILE_NUDGE_CLASSNAME,
-	HOME_TASTE_HERO_BOTTOM_GAP_CLASSNAME,
-	HOME_TASTE_HERO_POSTER_RAIL_CLIP_CLASSNAME,
-	HOME_TASTE_HERO_POSTER_RAIL_EDGE_FADE_WIDTH_PX,
-	HOME_TASTE_HERO_POSTER_RAIL_MOBILE_BLEED_CLASSNAME,
-	HOME_TASTE_HERO_POSTER_RAIL_SCROLL_CLASSNAME,
-	HOME_TASTE_HERO_POSTER_TILE_ACTIVE_CLASSNAME,
-	HOME_TASTE_HERO_POSTER_TILE_IDLE_CLASSNAME,
-	HOME_TASTE_HERO_SECTION_2K_RESERVE_CLASSNAME,
-} from "@/lib/home-taste-hero-layout";
-import { buildTasteHeroTrailerBackgroundSrc } from "@/lib/home-taste-hero-trailer-src";
-import {
-	clampLogRatingDisplay,
-	formatLogRatingDisplay,
-} from "@/lib/log-rating";
+import { clampLogRatingDisplay } from "@/lib/log-rating";
 import { formatTodayYmd } from "@/lib/log-watched-date";
-import type { FestivalIconId } from "@/lib/movie-festival-recognition";
-import { runTextStateSwap } from "@/lib/run-text-state-swap";
+import { announceSavedFlight } from "@/lib/saved-flight";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
-import { isStillApiErrorPayload } from "@/lib/still-api-error-payload";
 import {
 	deleteLog,
-	fetchMovieTitleLogoPath,
-	fetchMovieTrailer,
 	fetchMyLogsForMovie,
 	fetchMyLogsForTv,
 	postLog,
 	postWatchlistAdd,
 } from "@/lib/still-api-fetch";
-import { stillApiOrigin } from "@/lib/still-api-origin";
+import {
+	fetchListingTitleLogoPath,
+	fetchListingTrailer,
+} from "@/lib/suggestion-extras";
+import { suggestionItemFromFilm } from "@/lib/suggestion-item";
+import { filmReasonTitles } from "@/lib/suggestion-reason";
 import {
 	activeIndexAfterRemoval,
 	buildTasteQueueBackfillRunner,
@@ -88,9 +66,8 @@ import {
 	TASTE_TITLE_CONSUMED_EVENT,
 	type TasteTitleConsumedDetail,
 } from "@/lib/taste-title-consumed-events";
-import { tmdbBackdropUrlFromPath } from "@/lib/tmdb-backdrop-url";
-import { tmdbLogoUrlFromPath } from "@/lib/tmdb-logo-url";
 import { tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import {
 	TODAY_CARD_ACTION_CLASSNAME,
 	TODAY_CARD_HEADING_CLASSNAME,
@@ -102,6 +79,7 @@ import {
 	skipTodayPickContinuity,
 	writeTodayPickContinuity,
 } from "@/lib/today-pick-continuity";
+import { todayPickCookie } from "@/lib/today-pick-cookie";
 import {
 	INITIAL_TODAY_PICK_STATE,
 	reduceTodayPick,
@@ -109,11 +87,7 @@ import {
 	todayPickStatusCopy,
 } from "@/lib/today-pick-state";
 import { dispatchTodayWeekRefresh } from "@/lib/today-week-pulse";
-import { useHorizontalRailPointerDrag } from "@/lib/use-horizontal-rail-pointer-drag";
-import {
-	HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
-	useHorizontalRailPosterEdgeOpacity,
-} from "@/lib/use-horizontal-scroll-fades";
+import { useHeroCardOrder } from "@/lib/use-hero-card-order";
 import { useTrackImpressionOnce } from "@/lib/use-track-impression-once";
 
 function moviesFromTastePayload(
@@ -169,171 +143,6 @@ function trackTodayPickAction(
 
 type TodayHeroMedia = "movie" | "tv";
 
-/** Wordmark fallback. TV uses the show route — never `/api/movies/:id/title-logo`. */
-async function fetchSpotlightTitleLogoPath(
-	media: TodayHeroMedia,
-	tmdbId: number,
-): Promise<string | null> {
-	switch (media) {
-		case "movie":
-			return fetchMovieTitleLogoPath(tmdbId);
-		case "tv": {
-			const url = new URL(`/api/tv/${tmdbId}/title-logo`, stillApiOrigin());
-			const response = await fetch(url, { credentials: "include" });
-			if (!response.ok) return null;
-			const data = (await response.json()) as unknown;
-			if (isStillApiErrorPayload(data)) return null;
-			const payload = data as { logoPath?: string | null };
-			return typeof payload.logoPath === "string" && payload.logoPath.length > 0
-				? payload.logoPath
-				: null;
-		}
-		default: {
-			const unhandled: never = media;
-			return unhandled;
-		}
-	}
-}
-
-/** Trailer fallback. TV uses the show route — never `/api/movies/:id/trailer`. */
-async function fetchSpotlightTrailer(
-	media: TodayHeroMedia,
-	tmdbId: number,
-): Promise<{ trailerKey: string; trailerSite: string } | null> {
-	switch (media) {
-		case "movie":
-			return fetchMovieTrailer(tmdbId);
-		case "tv": {
-			const url = new URL(`/api/tv/${tmdbId}/trailer`, stillApiOrigin());
-			const response = await fetch(url, { credentials: "include" });
-			if (!response.ok) return null;
-			const data = (await response.json()) as unknown;
-			if (isStillApiErrorPayload(data)) return null;
-			const payload = data as {
-				trailerKey?: string | null;
-				trailerSite?: string | null;
-			};
-			if (
-				typeof payload.trailerKey !== "string" ||
-				payload.trailerKey.length === 0
-			) {
-				return null;
-			}
-			return {
-				trailerKey: payload.trailerKey,
-				trailerSite:
-					typeof payload.trailerSite === "string" &&
-					payload.trailerSite.length > 0
-						? payload.trailerSite
-						: "YouTube",
-			};
-		}
-		default: {
-			const unhandled: never = media;
-			return unhandled;
-		}
-	}
-}
-
-/** Score, release date, and genres on one line, with a short overview under the title. */
-function TasteHeroLockupMeta({
-	displayAverage,
-	year,
-	releaseLabel,
-	genres,
-	overview,
-	festivalIcon,
-}: {
-	displayAverage: number | null;
-	year: number | null;
-	releaseLabel: string | null;
-	genres: string[];
-	overview: string | null;
-	festivalIcon: FestivalIconId | null;
-}) {
-	const facts: Array<{
-		key: string;
-		spoken: string;
-		value: string;
-		emphasize: boolean;
-	}> = [];
-	if (displayAverage != null) {
-		facts.push({
-			key: "rate",
-			spoken: `Community score ${formatLogRatingDisplay(displayAverage)} out of 10`,
-			value: formatLogRatingDisplay(displayAverage),
-			emphasize: true,
-		});
-	}
-	const release = releaseLabel?.trim() || (year != null ? String(year) : "");
-	if (release.length > 0) {
-		facts.push({
-			key: "release",
-			spoken: `Released ${release}`,
-			value: release,
-			emphasize: false,
-		});
-	}
-	for (const [index, genre] of genres.entries()) {
-		facts.push({
-			key: `genre-${index}`,
-			spoken: index === 0 ? `Genre ${genre}` : genre,
-			value: genre,
-			emphasize: false,
-		});
-	}
-	const blurb = overview?.trim() ?? "";
-	if (facts.length === 0 && festivalIcon == null && blurb.length === 0) {
-		return null;
-	}
-
-	return (
-		<div className="flex min-w-0 flex-col gap-1.5">
-			{facts.length > 0 || festivalIcon != null ? (
-				<div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm sm:justify-start">
-					{facts.map((fact, index) => (
-						<span key={fact.key} className="inline-flex items-center gap-2">
-							{index > 0 ? (
-								<span aria-hidden className="text-pure-white/40">
-									·
-								</span>
-							) : null}
-							<span
-								className={cn(
-									"font-medium text-pure-white/80 tabular-nums",
-									fact.emphasize && "font-semibold text-pure-white",
-								)}
-							>
-								<span className="sr-only">{fact.spoken}</span>
-								<span aria-hidden>{fact.value}</span>
-							</span>
-						</span>
-					))}
-					{festivalIcon != null ? (
-						<span className="inline-flex items-center gap-2 text-pure-white/80">
-							{facts.length > 0 ? (
-								<span aria-hidden className="text-pure-white/40">
-									·
-								</span>
-							) : null}
-							<FestivalRecognitionIcon
-								icon={festivalIcon}
-								className="h-5 w-12 sm:h-6 sm:w-14"
-							/>
-							<span className="text-xs sm:text-sm">Official selection</span>
-						</span>
-					) : null}
-				</div>
-			) : null}
-			{blurb.length > 0 ? (
-				<p className="line-clamp-2 text-pretty font-medium text-pure-white/75 text-sm leading-snug">
-					{blurb}
-				</p>
-			) : null}
-		</div>
-	);
-}
-
 /**
  * `legacy-autoswap` — consumed titles leave the queue immediately (standalone hero).
  * `today-shell` — Today's Pick stays on `just_logged` until the rating step
@@ -358,7 +167,10 @@ function TodayPickEmptyTile({
 	return (
 		<section
 			aria-labelledby={headingId}
-			className={cn(TODAY_SUPPORTING_CARD_CLASSNAME, "min-h-0")}
+			className={cn(
+				TODAY_SUPPORTING_CARD_CLASSNAME,
+				"min-h-0 rounded-[2rem] bg-card",
+			)}
 		>
 			<h3 id={headingId} className={TODAY_CARD_HEADING_CLASSNAME}>
 				Today’s pick
@@ -399,28 +211,36 @@ export function HomeTasteMatchedHero({
 	initial,
 	completionMode = "legacy-autoswap",
 	media = "movie",
+	viewerUserId = "",
+	initialPickId = null,
 }: {
 	initial?: TasteMatchedDiscoveryPayload | null;
 	completionMode?: HomeTasteHeroCompletionMode;
 	/** Movie keeps film routes and instant Watched. TV is show-scoped. */
 	media?: TodayHeroMedia;
+	/** Known on the server, so the daily pick is right before the session loads. */
+	viewerUserId?: string;
+	/** Today's pick worked out on the server, centred in the first paint. */
+	initialPickId?: number | null;
 }) {
+	const router = useRouter();
+	// Films and series stay mounted side by side; only the open one may play.
+	const activeBrowse = useHomeBrowseSurfaceOptional()?.activeBrowse;
+	const isOpenSide =
+		activeBrowse == null || activeBrowse === (media === "tv" ? "tv" : "movies");
 	const isTodayShell = completionMode === "today-shell";
 	/** Stable read for callbacks shared with the standalone hero (no dep churn). */
 	const isTodayShellRef = useRef(isTodayShell);
 	isTodayShellRef.current = isTodayShell;
-	const sessionUserId = authClient.useSession().data?.user.id ?? "";
+	const sessionUserId = authClient.useSession().data?.user.id ?? viewerUserId;
 	/** Skips made before a pin exists or session hydrates — first persist must merge these. */
 	const pendingSkipsRef = useRef<number[]>([]);
-	const reduceMotion = useReducedMotion();
-	const motionProps = useDetailActionMotion();
 	const openQuickLog = useQuickLog((s) => s.open);
 	const [pickState, dispatchPick] = useReducer(
 		reduceTodayPick,
 		INITIAL_TODAY_PICK_STATE,
 	);
 	const pickStateRef = useRef(pickState);
-	const pickAnotherButtonRef = useRef<HTMLButtonElement>(null);
 	/** Once the queue met the quality bar, a short backfill gap must not flash the empty tile. */
 	const queueQualifiedRef = useRef(false);
 	/** Auto-advance on `complete` once per title — the effect must not loop. */
@@ -435,31 +255,29 @@ export function HomeTasteMatchedHero({
 		initial && !initial.coldStart ? (initial.genrePhrase ?? null) : null,
 	);
 	const [loading, setLoading] = useState(initial === undefined);
-	const [activeIndex, setActiveIndex] = useState(0);
+	const [activeIndex, setActiveIndex] = useState(() =>
+		Math.max(
+			0,
+			movies.findIndex((film) => film.tmdbId === initialPickId),
+		),
+	);
+	/** The day's pick. Browsing the row does not change it. */
+	const [todayPickId, setTodayPickId] = useState<number | null>(initialPickId);
+	/** The patron has scrolled the row, so refreshes must not pull them back. */
+	const [patronMoved, setPatronMoved] = useState(false);
+	const patronMovedRef = useRef(patronMoved);
+	patronMovedRef.current = patronMoved;
 	const [watchlistBusy, setWatchlistBusy] = useState(false);
 	const [instantLogBusy, setInstantLogBusy] = useState(false);
 	const [undoBusy, setUndoBusy] = useState(false);
-	const watchedButtonRef = useRef<HTMLButtonElement>(null);
-	const focusWatchedAfterUndoRef = useRef(false);
+	const moreButtonRef = useRef<HTMLButtonElement>(null);
+	const focusMoreAfterUndoRef = useRef(false);
 	const [priorLogCount, setPriorLogCount] = useState(0);
-	const [spotlightLogoPath, setSpotlightLogoPath] = useState<string | null>(
-		null,
-	);
-	const [resolvedTrailer, setResolvedTrailer] = useState<{
-		trailerKey: string;
-		trailerSite: string;
-	} | null>(null);
-	/** Tail poster ids that should play the enter animation after backfill. */
-	const [enteringPosterIds, setEnteringPosterIds] = useState<Set<number>>(
-		() => new Set(),
-	);
-	const posterRailRef = useRef<HTMLDivElement>(null);
 	const moviesRef = useRef(movies);
 	const activeIndexRef = useRef(activeIndex);
 	const backfillSchedulerRef = useRef<ReturnType<
 		typeof createTasteQueueBackfillScheduler
 	> | null>(null);
-	const posterRailContentKey = movies.map((film) => film.tmdbId).join(",");
 
 	/** Day-seeded spotlight among the current for-you queue (Today shell only). */
 	function resolveTodayHeroIndex(films: { tmdbId: number }[]): number {
@@ -474,7 +292,8 @@ export function HomeTasteMatchedHero({
 				pin?.skippedIds ?? [],
 				pendingSkipsRef.current,
 			),
-			pinnedId: pin?.tmdbId ?? null,
+			// A new tab has no pin of its own yet: keep the card the server painted.
+			pinnedId: pin ? pin.tmdbId : initialPickId,
 		});
 		if (heroId == null) return 0;
 		const index = films.findIndex((film) => film.tmdbId === heroId);
@@ -540,7 +359,36 @@ export function HomeTasteMatchedHero({
 				skippedIds: pin?.skippedIds ?? [],
 			});
 		}
+		setTodayPickId(film?.tmdbId ?? null);
 		return index;
+	}
+
+	/** A background refresh keeps the card the patron scrolled to, if it is still here. */
+	function indexAfterRefresh(films: TasteMatchMovie[], pick: number): number {
+		if (!patronMovedRef.current) return pick;
+		const kept = films.findIndex(
+			(film) => film.tmdbId === spotlightTmdbIdRef.current,
+		);
+		return kept >= 0 ? kept : pick;
+	}
+
+	/**
+	 * Where to go once `tmdbId` has left. Finishing today's pick brings in the
+	 * next one; finishing any other card moves on to the card beside it.
+	 */
+	function indexAfterLeaving(
+		tmdbId: number,
+		remaining: TasteMatchMovie[],
+	): number {
+		const wasTodayPick = todayPickIdRef.current === tmdbId;
+		const pick = commitTodayHeroIndex(
+			remaining,
+			tasteMatchedRailTitle(genrePhrase),
+		);
+		if (wasTodayPick) return pick;
+		const beside = neighbourAfterRemoval(cardOrderRef.current, tmdbId);
+		const index = remaining.findIndex((film) => film.tmdbId === beside);
+		return index >= 0 ? index : pick;
 	}
 
 	useEffect(() => {
@@ -642,35 +490,21 @@ export function HomeTasteMatchedHero({
 				if (heldIndex >= 0) setActiveIndex(heldIndex);
 			} else if (isTodayShell) {
 				setActiveIndex(
-					commitTodayHeroIndex(next, tasteMatchedRailTitle(nextGenrePhrase)),
+					indexAfterRefresh(
+						next,
+						commitTodayHeroIndex(next, tasteMatchedRailTitle(nextGenrePhrase)),
+					),
 				);
 			}
 		},
 		[fetchTasteForYou, isTodayShell, media, sessionUserId],
 	);
 
-	const applyMoviesFromBackfill = useCallback((next: TasteMatchMovie[]) => {
-		const prev = moviesRef.current;
-		const addedIds = next
-			.filter((film) => !prev.some((row) => row.tmdbId === film.tmdbId))
-			.map((film) => film.tmdbId);
-		if (addedIds.length > 0) {
-			setEnteringPosterIds((current) => {
-				const merged = new Set(current);
-				for (const id of addedIds) {
-					merged.add(id);
-				}
-				return merged;
-			});
-		}
-		setMovies(next);
-	}, []);
-
 	useEffect(() => {
 		const scheduler = createTasteQueueBackfillScheduler({
 			runBackfill: buildTasteQueueBackfillRunner({
 				getMovies: () => moviesRef.current,
-				setMovies: applyMoviesFromBackfill,
+				setMovies,
 				fetchForYou: fetchTasteForYou,
 			}),
 		});
@@ -679,29 +513,7 @@ export function HomeTasteMatchedHero({
 			scheduler.cancel();
 			backfillSchedulerRef.current = null;
 		};
-	}, [applyMoviesFromBackfill, fetchTasteForYou]);
-
-	const clearEnteringPosterId = useCallback((tmdbId: number) => {
-		setEnteringPosterIds((current) => {
-			if (!current.has(tmdbId)) return current;
-			const next = new Set(current);
-			next.delete(tmdbId);
-			return next;
-		});
-	}, []);
-	const { isDragging: isPosterRailDragging, shouldSuppressClick } =
-		useHorizontalRailPointerDrag(posterRailRef, movies.length > 1);
-
-	// Posters lose opacity at clipped edges — long left runway before wrapper clip.
-	useHorizontalRailPosterEdgeOpacity(
-		posterRailRef,
-		movies.length > 1,
-		posterRailContentKey,
-		{
-			fadeWidthPx: HOME_TASTE_HERO_POSTER_RAIL_EDGE_FADE_WIDTH_PX,
-			minOpacity: 0,
-		},
-	);
+	}, [fetchTasteForYou]);
 
 	const safeActiveIndex = Math.min(activeIndex, Math.max(movies.length - 1, 0));
 	const spotlight = movies[safeActiveIndex] ?? null;
@@ -712,44 +524,29 @@ export function HomeTasteMatchedHero({
 	 */
 	const spotlightTmdbId = spotlight?.tmdbId ?? null;
 	const spotlightTmdbIdRef = useRef(spotlightTmdbId);
-	const titleSwapRef = useRef<HTMLSpanElement>(null);
-	const reasonSwapRef = useRef<HTMLSpanElement>(null);
-	/** First paint already has the right copy — do not swap on mount. */
-	const skipFirstTextSwapRef = useRef(true);
-	/** useReducedMotion hydrates after mount; skip that rerun unless copy changed. */
-	const prevSwapTitleRef = useRef(spotlight?.title ?? "");
-	const prevSwapReasonRef = useRef(tasteMatchedRailTitle(genrePhrase));
+	useEffect(() => {
+		if (!isTodayShell || todayPickId == null) return;
+		const dayKey = formatDayKey(readViewerTimeZone());
+		// biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is missing in Safari and Firefox.
+		document.cookie = todayPickCookie(media, dayKey, todayPickId);
+	}, [isTodayShell, media, todayPickId]);
+
+	const todayPickIdRef = useRef(todayPickId);
+	todayPickIdRef.current = todayPickId;
+	const cardOrder = useHeroCardOrder({
+		ids: heroCardIds(
+			movies.map((film) => film.tmdbId),
+			spotlightTmdbId,
+		),
+		activeId: spotlightTmdbId,
+		patronMoved,
+	});
+	const cardOrderRef = useRef(cardOrder);
+	cardOrderRef.current = cardOrder;
 
 	useEffect(() => {
 		spotlightTmdbIdRef.current = spotlightTmdbId;
 	}, [spotlightTmdbId]);
-
-	useEffect(() => {
-		if (skipFirstTextSwapRef.current) {
-			skipFirstTextSwapRef.current = false;
-			return;
-		}
-		const nextTitle = spotlight?.title ?? "";
-		const nextReason = tasteMatchedRailTitle(genrePhrase);
-		if (
-			prevSwapTitleRef.current === nextTitle &&
-			prevSwapReasonRef.current === nextReason
-		) {
-			return;
-		}
-		prevSwapTitleRef.current = nextTitle;
-		prevSwapReasonRef.current = nextReason;
-		if (reduceMotion) {
-			if (titleSwapRef.current) titleSwapRef.current.textContent = nextTitle;
-			if (reasonSwapRef.current) reasonSwapRef.current.textContent = nextReason;
-			return;
-		}
-		if (titleSwapRef.current) runTextStateSwap(titleSwapRef.current, nextTitle);
-		if (reasonSwapRef.current) {
-			runTextStateSwap(reasonSwapRef.current, nextReason);
-		}
-		// Spotlight copy is read from the current pick; only the id should trigger a swap.
-	}, [spotlightTmdbId, reduceMotion]);
 
 	const mediaBoundRef = useRef(media);
 	/** Latest catalogue — an in-flight for-you refresh must not land on the other tab. */
@@ -765,6 +562,7 @@ export function HomeTasteMatchedHero({
 		if (mediaChanged) {
 			mediaBoundRef.current = media;
 			dispatchPick({ type: "pick_another" });
+			setPatronMoved(false);
 		}
 		// A server refresh drops consumed titles — keep a completed Today pick
 		// in the rail so the complete-phase advance can skip it once.
@@ -827,9 +625,12 @@ export function HomeTasteMatchedHero({
 		setLoading(false);
 		setActiveIndex(
 			isTodayShell
-				? commitTodayHeroIndex(
+				? indexAfterRefresh(
 						nextFilms,
-						tasteMatchedRailTitle(nextGenrePhrase),
+						commitTodayHeroIndex(
+							nextFilms,
+							tasteMatchedRailTitle(nextGenrePhrase),
+						),
 					)
 				: 0,
 		);
@@ -885,45 +686,23 @@ export function HomeTasteMatchedHero({
 	}, [initial, isTodayShell, media, sessionUserId]);
 
 	useEffect(() => {
-		const rail = posterRailRef.current;
-		if (!rail) return;
-		const activePoster = rail.querySelector<HTMLElement>(
-			`[data-taste-poster-index="${safeActiveIndex}"]`,
-		);
-		activePoster?.scrollIntoView({
-			behavior: reduceMotion ? "auto" : "smooth",
-			inline: "nearest",
-			block: "nearest",
-		});
-	}, [reduceMotion, safeActiveIndex]);
-
-	useEffect(() => {
 		if (spotlightTmdbId == null) {
-			setSpotlightLogoPath(null);
 			return;
 		}
-		// Paint the wordmark we already hold while the fresh lookup is in flight.
-		setSpotlightLogoPath(
-			moviesRef.current.find((film) => film.tmdbId === spotlightTmdbId)
-				?.logoPath ?? null,
-		);
 		let cancelled = false;
-		void fetchSpotlightTitleLogoPath(media, spotlightTmdbId).then(
-			(logoPath) => {
-				if (cancelled || !logoPath) return;
-				setSpotlightLogoPath(logoPath);
-				setMovies((prev) =>
-					prev.some(
-						(film) =>
-							film.tmdbId === spotlightTmdbId && film.logoPath !== logoPath,
-					)
-						? prev.map((film) =>
-								film.tmdbId === spotlightTmdbId ? { ...film, logoPath } : film,
-							)
-						: prev,
-				);
-			},
-		);
+		void fetchListingTitleLogoPath(media, spotlightTmdbId).then((logoPath) => {
+			if (cancelled || !logoPath) return;
+			setMovies((prev) =>
+				prev.some(
+					(film) =>
+						film.tmdbId === spotlightTmdbId && film.logoPath !== logoPath,
+				)
+					? prev.map((film) =>
+							film.tmdbId === spotlightTmdbId ? { ...film, logoPath } : film,
+						)
+					: prev,
+			);
+		});
 		return () => {
 			cancelled = true;
 		};
@@ -931,23 +710,11 @@ export function HomeTasteMatchedHero({
 
 	useEffect(() => {
 		if (spotlightTmdbId == null) {
-			setResolvedTrailer(null);
 			return;
 		}
-		const seeded =
-			moviesRef.current.find((film) => film.tmdbId === spotlightTmdbId) ?? null;
-		setResolvedTrailer(
-			seeded?.trailerKey
-				? {
-						trailerKey: seeded.trailerKey,
-						trailerSite: seeded.trailerSite ?? "YouTube",
-					}
-				: null,
-		);
 		let cancelled = false;
-		void fetchSpotlightTrailer(media, spotlightTmdbId).then((row) => {
+		void fetchListingTrailer(media, spotlightTmdbId).then((row) => {
 			if (cancelled || !row?.trailerKey) return;
-			setResolvedTrailer(row);
 			setMovies((prev) =>
 				prev.some(
 					(film) =>
@@ -1026,9 +793,7 @@ export function HomeTasteMatchedHero({
 			if (isTodayShellRef.current) {
 				// Record the skip before choosing the next day-seeded hero.
 				rememberTodayPickSkip(tmdbId, dayKey);
-				setActiveIndex(
-					commitTodayHeroIndex(remaining, tasteMatchedRailTitle(genrePhrase)),
-				);
+				setActiveIndex(indexAfterLeaving(tmdbId, remaining));
 			} else {
 				setActiveIndex((prev) =>
 					activeIndexAfterRemoval(index, prev, snapshot.length - 1),
@@ -1064,7 +829,9 @@ export function HomeTasteMatchedHero({
 						pendingLogId: previousPin.pendingLogId,
 					});
 				}
-				toast.error("Couldn't update suggestions");
+				toast.failed("Couldn't update suggestions", () =>
+					handleNotInterested(tmdbId),
+				);
 			}
 		},
 		[genrePhrase, media, sessionUserId],
@@ -1131,28 +898,34 @@ export function HomeTasteMatchedHero({
 		[genrePhrase, media, sessionUserId],
 	);
 
-	const handleAddToWatchlist = useCallback(async () => {
-		if (!spotlight || watchlistBusy) return;
-		setWatchlistBusy(true);
-		try {
-			const result = await postWatchlistAdd(
-				media === "tv"
-					? { tvId: spotlight.tmdbId }
-					: { movieId: spotlight.tmdbId },
-			);
-			if (!result.ok) throw new Error("watchlist failed");
-			if (isTodayShell) {
-				trackTodayPickAction("watchlist", spotlight.tmdbId, {}, media);
-				dispatchPick({ type: "watchlisted", tmdbId: spotlight.tmdbId });
-			} else {
-				handleTitleConsumed(spotlight.tmdbId);
+	const handleAddToWatchlist = useCallback(
+		async function run() {
+			if (!spotlight || watchlistBusy) return;
+			setWatchlistBusy(true);
+			try {
+				const result = await postWatchlistAdd(
+					media === "tv"
+						? { tvId: spotlight.tmdbId }
+						: { movieId: spotlight.tmdbId },
+				);
+				if (!result.ok) throw new Error("watchlist failed");
+				announceSavedFlight({
+					imageUrl: tmdbPosterUrlFromPath(spotlight.posterPath, "w342"),
+				});
+				if (isTodayShell) {
+					trackTodayPickAction("watchlist", spotlight.tmdbId, {}, media);
+					dispatchPick({ type: "watchlisted", tmdbId: spotlight.tmdbId });
+				} else {
+					handleTitleConsumed(spotlight.tmdbId);
+				}
+			} catch {
+				toast.failed("Couldn't add this to your watchlist", () => run());
+			} finally {
+				setWatchlistBusy(false);
 			}
-		} catch {
-			toast.error("Couldn't update watchlist");
-		} finally {
-			setWatchlistBusy(false);
-		}
-	}, [handleTitleConsumed, isTodayShell, media, spotlight, watchlistBusy]);
+		},
+		[handleTitleConsumed, isTodayShell, media, spotlight, watchlistBusy],
+	);
 
 	const handleOpenQuickLog = useCallback(() => {
 		if (!spotlight) return;
@@ -1208,63 +981,66 @@ export function HomeTasteMatchedHero({
 	]);
 
 	/** Today **Watched** — saves the diary log immediately (no sheet); rating comes after. */
-	const handleInstantWatched = useCallback(async () => {
-		if (!spotlight || instantLogBusy) return;
-		const tmdbId = spotlight.tmdbId;
-		setInstantLogBusy(true);
-		try {
-			const result = await postLog(
-				buildTodayInstantLogPayload({
+	const handleInstantWatched = useCallback(
+		async function run() {
+			if (!spotlight || instantLogBusy) return;
+			const tmdbId = spotlight.tmdbId;
+			setInstantLogBusy(true);
+			try {
+				const result = await postLog(
+					buildTodayInstantLogPayload({
+						tmdbId,
+						priorLogCount,
+						todayYmd: formatTodayYmd(),
+					}),
+				);
+				if (!result.ok) {
+					console.error("[today] instant log failed", result.error);
+					throw new Error("instant log failed");
+				}
+				const created = result.data as { id?: unknown } | null;
+				trackTodayPickAction(
+					"watched",
 					tmdbId,
-					priorLogCount,
-					todayYmd: formatTodayYmd(),
-				}),
-			);
-			if (!result.ok) {
-				console.error("[today] instant log failed", result.error);
-				throw new Error("instant log failed");
+					{
+						rewatch: priorLogCount > 0,
+					},
+					media,
+				);
+				const logId = typeof created?.id === "string" ? created.id : null;
+				// Stay on just_logged — do not mark consumed until the rating step settles.
+				dispatchPick({
+					type: "logged",
+					tmdbId,
+					logId,
+				});
+				const dayKey = formatDayKey(readViewerTimeZone());
+				const pin = readTodayPickContinuity({ media, dayKey });
+				persistTodayPickContinuity({
+					film: spotlight,
+					reason: pin?.reason ?? tasteMatchedRailTitle(genrePhrase),
+					media,
+					dayKey,
+					skippedIds: pin?.skippedIds ?? [],
+					pendingLogId: logId,
+				});
+				setPriorLogCount((count) => count + 1);
+				dispatchTodayWeekRefresh();
+			} catch {
+				toast.failed("Couldn't add this to your diary", () => run());
+			} finally {
+				setInstantLogBusy(false);
 			}
-			const created = result.data as { id?: unknown } | null;
-			trackTodayPickAction(
-				"watched",
-				tmdbId,
-				{
-					rewatch: priorLogCount > 0,
-				},
-				media,
-			);
-			const logId = typeof created?.id === "string" ? created.id : null;
-			// Stay on just_logged — do not mark consumed until the rating step settles.
-			dispatchPick({
-				type: "logged",
-				tmdbId,
-				logId,
-			});
-			const dayKey = formatDayKey(readViewerTimeZone());
-			const pin = readTodayPickContinuity({ media, dayKey });
-			persistTodayPickContinuity({
-				film: spotlight,
-				reason: pin?.reason ?? tasteMatchedRailTitle(genrePhrase),
-				media,
-				dayKey,
-				skippedIds: pin?.skippedIds ?? [],
-				pendingLogId: logId,
-			});
-			setPriorLogCount((count) => count + 1);
-			dispatchTodayWeekRefresh();
-		} catch {
-			toast.error("Couldn't save to your diary");
-		} finally {
-			setInstantLogBusy(false);
-		}
-	}, [
-		genrePhrase,
-		instantLogBusy,
-		media,
-		priorLogCount,
-		sessionUserId,
-		spotlight,
-	]);
+		},
+		[
+			genrePhrase,
+			instantLogBusy,
+			media,
+			priorLogCount,
+			sessionUserId,
+			spotlight,
+		],
+	);
 
 	/** Deletes the log Today just created and reopens the pick's actions. */
 	const handleUndoLog = useCallback(async () => {
@@ -1308,9 +1084,9 @@ export function HomeTasteMatchedHero({
 			}
 			setPriorLogCount((count) => Math.max(0, count - 1));
 			dispatchTodayWeekRefresh();
-			focusWatchedAfterUndoRef.current = true;
+			focusMoreAfterUndoRef.current = true;
 		} catch {
-			toast.error("Couldn't undo — the log is still in your diary");
+			toast.error("Couldn't undo. The film is still in your diary.");
 		} finally {
 			setUndoBusy(false);
 		}
@@ -1388,27 +1164,19 @@ export function HomeTasteMatchedHero({
 			(film) => film.tmdbId !== completedId,
 		);
 		setMovies(remaining);
-		setActiveIndex(
-			commitTodayHeroIndex(remaining, tasteMatchedRailTitle(genrePhrase)),
-		);
+		setActiveIndex(indexAfterLeaving(completedId, remaining));
 		dispatchPick({ type: "pick_another" });
 		backfillSchedulerRef.current?.schedule();
 	}, [genrePhrase, isTodayShell, media, pickState, sessionUserId]);
 
 	useEffect(() => {
 		// Undo remounts the actions — return focus to Watched, where the patron started.
-		if (pickPhase === "active" && focusWatchedAfterUndoRef.current) {
-			focusWatchedAfterUndoRef.current = false;
-			watchedButtonRef.current?.focus();
+		if (pickPhase === "active" && focusMoreAfterUndoRef.current) {
+			focusMoreAfterUndoRef.current = false;
+			moreButtonRef.current?.focus();
 			return;
 		}
-		if (!pickDone) return;
-		// Pressed actions (Watched, Save/Skip) unmount — keep keyboard focus in the hero.
-		const focused = document.activeElement;
-		if (!focused || focused === document.body) {
-			pickAnotherButtonRef.current?.focus();
-		}
-	}, [pickDone, pickPhase]);
+	}, [pickPhase]);
 
 	const todayShowsEmptyTile =
 		!payload ||
@@ -1444,26 +1212,9 @@ export function HomeTasteMatchedHero({
 		return null;
 	}
 
-	const backdropUrl =
-		tmdbBackdropUrlFromPath(spotlight.backdropPath ?? null, "w1280") ??
-		tmdbPosterUrlFromPath(spotlight.posterPath, "w780");
-	const trailerKey =
-		spotlight.trailerKey ?? resolvedTrailer?.trailerKey ?? null;
-	const trailerSite =
-		spotlight.trailerSite ?? resolvedTrailer?.trailerSite ?? null;
-	// Stable SSR + client origin — avoids hydration mismatch on iframe `src`.
-	const trailerSrc =
-		trailerKey && !reduceMotion
-			? buildTasteHeroTrailerBackgroundSrc(
-					trailerSite,
-					trailerKey,
-					env.NEXT_PUBLIC_SERVER_URL,
-				)
-			: null;
-	const titleLogoUrl = tmdbLogoUrlFromPath(
-		spotlightLogoPath ?? spotlight.logoPath ?? null,
-		"w500",
-	);
+	const shownItems = movies
+		.filter((film) => cardOrder.includes(film.tmdbId))
+		.map((film) => suggestionItemFromFilm(film, media));
 	const hasAverage =
 		spotlight.communityAverage != null &&
 		(spotlight.communityRatingsCount ?? 0) > 0 &&
@@ -1471,395 +1222,131 @@ export function HomeTasteMatchedHero({
 	const displayAverage = hasAverage
 		? clampLogRatingDisplay(spotlight.communityAverage ?? 0)
 		: null;
-	const festivalIcon = spotlight.festivalIcon as
-		| FestivalIconId
-		| null
-		| undefined;
+
+	const handleSettle = (tmdbId: number) => {
+		setPatronMoved(true);
+		// Moving on from a finished card retires it, as the old strip did.
+		if (pickDone) {
+			handlePickAnother(tmdbId);
+			return;
+		}
+		const index = movies.findIndex((film) => film.tmdbId === tmdbId);
+		if (index >= 0) setActiveIndex(index);
+	};
+
+	const handleOpenDetail = (film: TasteMatchMovie) => {
+		if (!isTodayShell) return;
+		trackTodayPickAction("open_detail", film.tmdbId, {}, media);
+		const dayKey = formatDayKey(readViewerTimeZone());
+		persistTodayPickContinuity({
+			film,
+			reason: tasteMatchedRailTitle(genrePhrase),
+			media,
+			dayKey,
+			skippedIds: readTodayPickContinuity({ media, dayKey })?.skippedIds ?? [],
+		});
+	};
+
+	const openCard = (tmdbId: number) => {
+		const film = movies.find((row) => row.tmdbId === tmdbId);
+		if (film) handleOpenDetail(film);
+	};
+
+	// The card moves to the rating as soon as Watched is pressed, not when the save lands.
+	const finishedId = pickDone || instantLogBusy ? spotlight.tmdbId : null;
+	const spotlightStep: SuggestionStep =
+		justLoggedId || instantLogBusy ? "rate" : pickDone ? "done" : "choose";
+	const statusCopy =
+		pickStatusCopy ?? (instantLogBusy ? "Added to your diary" : null);
+	const finishedStatus = statusCopy ? (
+		<p className="flex items-center gap-1 font-medium text-pure-white text-sm sm:text-base">
+			<CheckGlyph12 aria-hidden className="mr-1" />
+			{statusCopy}
+			{spotlightStep === "rate" ? (
+				<button
+					type="button"
+					className="pointer-events-auto relative inline-flex cursor-pointer items-center rounded-full px-2.5 py-1 text-pure-white/70 outline-none transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2 focus-visible:ring-2 focus-visible:ring-pure-white disabled:pointer-events-none motion-reduce:transition-none [@media(hover:hover)]:hover:text-pure-white"
+					disabled={undoBusy || !justLoggedId}
+					onClick={() => void handleUndoLog()}
+				>
+					Undo
+				</button>
+			) : null}
+		</p>
+	) : null;
 
 	return (
-		<section
-			aria-label={isTodayShell ? "Today’s pick" : "Films matched to your taste"}
-			className={cn(
-				"relative isolate w-full min-w-0",
-				HOME_TASTE_HERO_SECTION_2K_RESERVE_CLASSNAME,
-				HOME_TASTE_HERO_BOTTOM_GAP_CLASSNAME,
-			)}
-		>
-			<HomeTasteHeroMediaLayer
-				tmdbId={spotlight.tmdbId}
-				backdropUrl={backdropUrl}
-				trailerSrc={trailerSrc}
+		<>
+			{isTodayShell ? (
+				<p className="sr-only" aria-live="polite">
+					{pickStatusCopy ?? ""}
+				</p>
+			) : null}
+			<SuggestionCards
+				items={shownItems}
+				order={cardOrder}
+				activeId={spotlight.tmdbId}
+				isOpen={isOpenSide}
+				label={media === "tv" ? "Suggested shows" : "Suggested films"}
+				patronMoved={patronMoved}
+				finishedId={finishedId}
+				status={finishedStatus}
+				onSettle={handleSettle}
+				onOpen={openCard}
+				renderEyebrow={(id) => {
+					const film = movies.find((row) => row.tmdbId === id);
+					const isToday = isTodayShell && id === todayPickId;
+					return (
+						<SuggestionReasonEyebrow
+							lead={isToday ? "Today’s pick" : null}
+							titles={film ? filmReasonTitles(film, media) : []}
+						/>
+					);
+				}}
+				renderActions={(item) => {
+					const isSpotlight = item.id === spotlight.tmdbId;
+					return (
+						<SuggestionActions
+							step={isSpotlight ? spotlightStep : "choose"}
+							logId={isSpotlight ? justLoggedId : null}
+							averageRating={displayAverage}
+							watchlistBusy={isSpotlight && watchlistBusy}
+							onAddToWatchlist={() => void handleAddToWatchlist()}
+							onRated={handleRatingSettled}
+							onNext={() => handlePickAnother()}
+							menu={{
+								title: item.title,
+								triggerRef: isSpotlight ? moreButtonRef : undefined,
+								items: [
+									{
+										label: isSpotlight ? quickLogLabel : "Watched",
+										Icon: EyeGlyph18,
+										// A film saves at once and asks for a rating here. A show
+										// opens Quick Log, because it needs the season or episode.
+										onSelect:
+											isTodayShell && media !== "tv"
+												? () => void handleInstantWatched()
+												: handleOpenQuickLog,
+									},
+									{
+										label: "Not interested",
+										Icon: ThumbsDownGlyph18,
+										onSelect: () => void handleNotInterested(item.id),
+									},
+									{
+										label: media === "tv" ? "Open show page" : "Open film page",
+										Icon: ClapperboardGlyph18,
+										onSelect: () => {
+											openCard(item.id);
+											router.push(item.href as Route);
+										},
+									},
+								],
+							}}
+						/>
+					);
+				}}
 			/>
-			<div className="relative z-10 overflow-visible rounded-[2rem] bg-transparent">
-				<div
-					className={cn(
-						"relative z-10 flex min-h-0 flex-col overflow-visible",
-						HOME_TASTE_HERO_BAND_CLASSNAME,
-						HOME_TASTE_HERO_BAND_CONTENT_ALIGN_CLASSNAME,
-					)}
-				>
-					<div
-						className={cn(
-							"relative z-20 mt-auto flex min-h-0 w-full flex-col gap-3 overflow-visible px-3 pb-1 sm:mt-0 sm:gap-2",
-							HOME_TASTE_HERO_BAND_CONTENT_INSET_CLASSNAME,
-							// Nudge title + actions + posters together — rating must not slide under buttons.
-							HOME_TASTE_HERO_BAND_CONTENT_MOBILE_DROP_CLASSNAME,
-							HOME_TASTE_HERO_BAND_CONTENT_2K_NUDGE_CLASSNAME,
-							"sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:px-6",
-						)}
-					>
-						<div
-							className={cn(
-								"mx-auto flex min-w-0 max-w-[min(100%,34rem)] shrink-0 flex-col gap-2 text-center sm:mx-0 sm:gap-3 sm:text-left",
-							)}
-						>
-							<div
-								className={cn(
-									"flex flex-col gap-2 sm:gap-3",
-									HOME_TASTE_HERO_BAND_CONTENT_MOBILE_NUDGE_CLASSNAME,
-								)}
-							>
-								<p className="flex text-balance text-pure-white/75 text-xs tracking-wide max-sm:flex-col max-sm:items-center max-sm:gap-1 sm:inline-flex sm:items-center sm:gap-2 sm:text-sm">
-									<span className="inline-flex items-center gap-2">
-										<svg
-											xmlns="http://www.w3.org/2000/svg"
-											viewBox="0 0 18 18"
-											width="18"
-											height="18"
-											className="size-4 shrink-0 text-pure-white sm:size-5"
-											aria-hidden
-										>
-											<title>Taste match</title>
-											<path
-												d="m16.6094,7.5176c-.001,0-.001-.0005-.001-.0005-.8115-1.4336-3.1787-4.7671-7.6084-4.7671S2.2031,6.0835,1.3906,7.5176c-.5244.9282-.5244,2.0366.001,2.9653.8125,1.4336,3.1797,4.7671,7.6084,4.7671s6.7959-3.3335,7.6094-4.7676c.5244-.9282.5244-2.0366,0-2.9648Z"
-												fill="currentColor"
-												opacity="0.4"
-											/>
-											<path
-												d="m11.9805,8.2861l-1.7139-.5527-.5527-1.7139c-.0996-.3096-.3887-.5195-.7139-.5195s-.6143.21-.7139.5195l-.5527,1.7139-1.7139.5527c-.3096.1001-.5195.3882-.5195.7139s.21.6138.5195.7139l1.7139.5527.5527,1.7139c.0996.3096.3887.5195.7139.5195s.6143-.21.7139-.5195l.5527-1.7139,1.7139-.5527c.3096-.1001.5195-.3882.5195-.7139s-.21-.6138-.5195-.7139Z"
-												fill="currentColor"
-											/>
-										</svg>
-										{isTodayShell ? (
-											<span className="font-semibold text-pure-white">
-												Today’s pick
-											</span>
-										) : null}
-									</span>
-									{isTodayShell ? (
-										<span aria-hidden className="hidden sm:inline">
-											·
-										</span>
-									) : null}
-									<span ref={reasonSwapRef} className="t-text-swap">
-										{tasteMatchedRailTitle(genrePhrase)}
-									</span>
-								</p>
-								<Link
-									href={
-										media === "tv"
-											? `/tv/${spotlight.tmdbId}`
-											: `/movies/${spotlight.tmdbId}`
-									}
-									className="group mx-auto block min-w-0 sm:mx-0"
-									onClick={
-										isTodayShell
-											? () => {
-													trackTodayPickAction(
-														"open_detail",
-														spotlight.tmdbId,
-														{},
-														media,
-													);
-													const dayKey = formatDayKey(readViewerTimeZone());
-													persistTodayPickContinuity({
-														film: spotlight,
-														reason: tasteMatchedRailTitle(genrePhrase),
-														media,
-														dayKey,
-														skippedIds:
-															readTodayPickContinuity({
-																media,
-																dayKey,
-															})?.skippedIds ?? [],
-													});
-												}
-											: undefined
-									}
-								>
-									{titleLogoUrl ? (
-										<div className="relative mx-auto h-[clamp(2.25rem,5.5vw,5.75rem)] w-full max-w-[min(100%,14rem)] sm:mx-0 sm:max-w-[min(100%,32rem)]">
-											{/* biome-ignore lint/performance/noImgElement: TMDb wordmark — native img avoids Next optimizer edge cases on remote logos. */}
-											<img
-												src={titleLogoUrl}
-												alt=""
-												className="mx-auto size-full max-h-full max-w-full object-contain object-center drop-shadow-[0_2px_24px_rgba(0,0,0,0.45)] sm:mx-0 sm:object-left"
-											/>
-											<span ref={titleSwapRef} className="t-text-swap sr-only">
-												{spotlight.title}
-											</span>
-										</div>
-									) : (
-										<h2 className="text-balance font-sans font-semibold text-[clamp(1.75rem,5.5vw,3.25rem)] text-pure-white leading-[0.95] tracking-[-0.03em]">
-											<span ref={titleSwapRef} className="t-text-swap">
-												{spotlight.title}
-											</span>
-										</h2>
-									)}
-								</Link>
-								<TasteHeroLockupMeta
-									displayAverage={displayAverage}
-									year={spotlight.year}
-									releaseLabel={spotlight.releaseLabel ?? null}
-									genres={spotlight.genres ?? []}
-									overview={spotlight.overview ?? null}
-									festivalIcon={festivalIcon ?? null}
-								/>
-							</div>
-							{isTodayShell ? (
-								<p className="sr-only" aria-live="polite">
-									{pickStatusCopy ?? ""}
-								</p>
-							) : null}
-							{pickDone ? (
-								<div className="relative z-30 flex flex-col items-center gap-3 pt-0.5 sm:items-start sm:pt-1">
-									<div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 sm:justify-start">
-										<p className="inline-flex items-center gap-2 font-medium text-pure-white text-sm">
-											<Check
-												className="size-4 shrink-0 stroke-[2.5]"
-												aria-hidden
-											/>
-											{pickStatusCopy}
-										</p>
-										{justLoggedId ? (
-											<button
-												type="button"
-												className={cn(
-													"inline-flex min-h-11 items-center rounded-full px-2 font-medium text-pure-white/75 text-sm underline-offset-4 transition-colors duration-150 motion-reduce:transition-none [@media(hover:hover)]:hover:text-pure-white [@media(hover:hover)]:hover:underline",
-													"disabled:pointer-events-none disabled:opacity-50",
-													"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-												)}
-												disabled={undoBusy}
-												onClick={() => void handleUndoLog()}
-											>
-												Undo
-											</button>
-										) : null}
-										<button
-											ref={pickAnotherButtonRef}
-											type="button"
-											className={cn(
-												"inline-flex min-h-11 items-center justify-center rounded-full bg-pure-white px-5 font-medium text-absolute-black text-sm transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none",
-												"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-											)}
-											onClick={() => handlePickAnother()}
-										>
-											Pick another
-										</button>
-									</div>
-									{justLoggedId ? (
-										<TodayPickHowWasIt
-											key={justLoggedId}
-											logId={justLoggedId}
-											averageRating={displayAverage}
-											onSettled={handleRatingSettled}
-										/>
-									) : null}
-								</div>
-							) : (
-								<TooltipProvider delay={0} closeDelay={80}>
-									<div className="relative z-30 flex flex-wrap items-center justify-center gap-2 pt-1 sm:justify-start">
-										<DetailIconTooltip label={quickLogLabel}>
-											<motion.button
-												ref={watchedButtonRef}
-												type="button"
-												className={cn(
-													"inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-background text-foreground sm:size-12",
-													DETAIL_MOTION_PRESSABLE_CLASS,
-													"disabled:pointer-events-none disabled:opacity-50",
-													"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-												)}
-												style={motionProps.style}
-												whileHover={motionProps.hover}
-												whileTap={motionProps.tap}
-												transition={motionProps.buttonTransition}
-												aria-label={quickLogLabel}
-												// Movie Today saves instantly. TV Today opens Quick Log (show scope).
-												// The standalone hero keeps the Quick Log sheet.
-												disabled={media === "tv" ? false : instantLogBusy}
-												onClick={
-													isTodayShell && media !== "tv"
-														? () => void handleInstantWatched()
-														: handleOpenQuickLog
-												}
-											>
-												<Plus
-													className="size-4 shrink-0 stroke-[2.25] sm:size-5"
-													aria-hidden
-												/>
-											</motion.button>
-										</DetailIconTooltip>
-										<div className="flex items-center gap-1.5 sm:gap-2">
-											<button
-												type="button"
-												className={cn(
-													"inline-flex min-h-11 items-center justify-center rounded-full bg-pure-white px-5 font-medium text-absolute-black text-sm transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none",
-													"disabled:pointer-events-none disabled:opacity-50",
-												)}
-												disabled={watchlistBusy}
-												onClick={() => void handleAddToWatchlist()}
-											>
-												Add to watchlist
-											</button>
-											<DetailIconTooltip label="Not interested">
-												<button
-													type="button"
-													className={cn(
-														"inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-background text-foreground transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none sm:hidden",
-														DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-														"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-													)}
-													aria-label="Not interested"
-													onClick={() =>
-														void handleNotInterested(spotlight.tmdbId)
-													}
-												>
-													<IconTrashXmarkFill
-														className="size-4 shrink-0 sm:size-5"
-														aria-hidden
-													/>
-												</button>
-											</DetailIconTooltip>
-											<button
-												type="button"
-												className={cn(
-													"hidden min-h-11 items-center justify-center rounded-full bg-background px-5 font-medium text-foreground text-sm transition-[transform,background-color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none sm:inline-flex",
-													DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-												)}
-												onClick={() =>
-													void handleNotInterested(spotlight.tmdbId)
-												}
-											>
-												Not interested
-											</button>
-										</div>
-									</div>
-								</TooltipProvider>
-							)}
-						</div>
-
-						{movies.length > 0 ? (
-							<div
-								className={cn(
-									"relative z-10",
-									HOME_TASTE_HERO_POSTER_RAIL_CLIP_CLASSNAME,
-									HOME_TASTE_HERO_POSTER_RAIL_MOBILE_BLEED_CLASSNAME,
-								)}
-							>
-								<div
-									ref={posterRailRef}
-									data-lenis-prevent-wheel
-									className={cn(
-										HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
-										HOME_TASTE_HERO_POSTER_RAIL_SCROLL_CLASSNAME,
-										"cursor-grab select-none",
-										isPosterRailDragging && "cursor-grabbing",
-									)}
-									role="listbox"
-									aria-label={
-										media === "tv"
-											? "Browse taste-matched shows"
-											: "Browse taste-matched films"
-									}
-								>
-									<AnimatePresence initial={false} mode="sync">
-										{movies.map((film, index) => {
-											const isActive = index === safeActiveIndex;
-											const shouldEnter =
-												!reduceMotion && enteringPosterIds.has(film.tmdbId);
-											return (
-												<motion.button
-													key={film.tmdbId}
-													type="button"
-													data-taste-poster-index={index}
-													role="option"
-													aria-selected={isActive}
-													aria-label={`Show ${film.title}`}
-													// No layout FLIP — on mobile it stacks tiles on top of each other.
-													layout={false}
-													initial={
-														shouldEnter ? { opacity: 0, scale: 0.96 } : false
-													}
-													animate={{ opacity: 1, scale: 1 }}
-													exit={
-														reduceMotion
-															? undefined
-															: { opacity: 0, scale: 0.96 }
-													}
-													transition={
-														reduceMotion
-															? { duration: 0 }
-															: { duration: 0.15, ease: "easeOut" }
-													}
-													onAnimationComplete={() => {
-														if (shouldEnter) {
-															clearEnteringPosterId(film.tmdbId);
-														}
-													}}
-													className={cn(
-														// No fill or radius here — a second plate behind the poster reads as a different corner.
-														"relative shrink-0 bg-transparent p-0 transition-[transform,opacity] duration-200 ease-out [--edge-opacity:1] motion-reduce:transition-none",
-														// Keep pointer gestures on the button — not a floating browser image drag.
-														"[&_img]:pointer-events-none [&_img]:[-webkit-user-drag:none]",
-														isActive
-															? cn(
-																	HOME_TASTE_HERO_POSTER_TILE_ACTIVE_CLASSNAME,
-																	"z-1 scale-[1.03] opacity-(--edge-opacity)",
-																)
-															: cn(
-																	HOME_TASTE_HERO_POSTER_TILE_IDLE_CLASSNAME,
-																	"opacity-[calc(0.8*var(--edge-opacity))] [@media(hover:hover)]:opacity-(--edge-opacity) [@media(hover:hover)]:hover:scale-[1.02]",
-																),
-													)}
-													onDragStart={(event) => {
-														event.preventDefault();
-													}}
-													onClick={() => {
-														// Grab-drag should not change the spotlight title.
-														if (shouldSuppressClick()) return;
-														// Choosing a different poster after completion is an explicit pick-another.
-														if (pickDone) {
-															if (!isActive) handlePickAnother(film.tmdbId);
-															return;
-														}
-														setActiveIndex(index);
-													}}
-												>
-													<MoviePoster
-														movieId={film.tmdbId}
-														title={film.title}
-														posterUrl={tmdbPosterUrlFromPath(
-															film.posterPath,
-															"w342",
-														)}
-														className="aspect-2/3 w-full"
-														frameClassName={cn(
-															"w-full rounded-[1.5rem] border-0 bg-transparent",
-															// Image must not keep its own radius inside the frame.
-															"[&_img]:rounded-none!",
-														)}
-														linkable={false}
-													/>
-												</motion.button>
-											);
-										})}
-									</AnimatePresence>
-								</div>
-							</div>
-						) : null}
-					</div>
-				</div>
-			</div>
-		</section>
+		</>
 	);
 }

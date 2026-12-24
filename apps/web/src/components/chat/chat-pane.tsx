@@ -6,13 +6,13 @@ import { Input } from "@still/ui/components/input";
 import { cn } from "@still/ui/lib/utils";
 import { ArrowLeft, Send } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { useRegisterRealtimeRoom } from "@/components/realtime/realtime-root-provider";
 import { useRealtimeHeartbeat } from "@/hooks/use-realtime-connection";
 import { useRealtimeSubscription } from "@/hooks/use-realtime-subscription";
 import { api } from "@/lib/api";
 import { formatDistanceToNowStrict } from "@/lib/format";
+import { toast } from "@/lib/toast";
 
 type Thread = {
 	thread: {
@@ -123,7 +123,7 @@ export function ChatPane({ threads: initialThreads }: { threads: Thread[] }) {
 				}
 			} catch {}
 		};
-		ws.onerror = () => toast.error("Lost connection — retry by refreshing");
+		ws.onerror = () => toast.error("Connection lost. Refresh to reconnect.");
 		return () => {
 			ws.close();
 			wsRef.current = null;
@@ -191,7 +191,7 @@ export function ChatPane({ threads: initialThreads }: { threads: Thread[] }) {
 			if (msg) setMessages((prev) => [...prev, msg]);
 		} catch (err) {
 			console.error(err);
-			toast.error("Couldn't send");
+			toast.error("Couldn't send your message. Try again.");
 			setDraft(body);
 		}
 	}, [activeId, draft]);

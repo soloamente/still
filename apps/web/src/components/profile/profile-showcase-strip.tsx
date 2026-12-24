@@ -13,14 +13,19 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { toast } from "sonner";
 
 import { useQuickLog } from "@/components/log/quick-log-sheet";
 import { PersonCreditPortrait } from "@/components/movie/person-credit-portrait";
+import {
+	ProfileShowcaseGamePickerPopover,
+	type ShowcaseGamePick,
+} from "@/components/profile/profile-showcase-game-picker-popover";
 import { ProfileShowcaseListingPickerPopover } from "@/components/profile/profile-showcase-listing-picker-popover";
 import { useReviewDetail } from "@/components/review/review-detail-sheet";
 import { api } from "@/lib/api";
+import type { ProfileCategory } from "@/lib/profile-category";
 import {
+	isGameShowcaseItem,
 	MAX_SHOWCASE_ITEMS,
 	type ProfileShowcaseTile,
 	type ShowcaseItem,
@@ -37,7 +42,12 @@ import {
 	type ShowcaseTvScopeOption,
 } from "@/lib/profile-showcase-scopes";
 import { fetchMyLogsForMovie, fetchMyLogsForTv } from "@/lib/still-api-fetch";
-import { tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import {
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { useAvatarGroupHover } from "@/lib/use-avatar-group-hover";
 import {
 	HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
@@ -70,7 +80,8 @@ function ShowcasePoster({
 	if (posterUrl) {
 		return (
 			<Image
-				src={posterUrl}
+				src={tmdbCorsSrc(posterUrl)}
+				crossOrigin={tmdbCrossOrigin(posterUrl)}
 				alt=""
 				fill
 				unoptimized
@@ -158,7 +169,7 @@ function ShowcaseTileButton({
 					TILE_ASPECT_CLASSNAME,
 					"block w-full",
 				)}
-				aria-label={`${tile.kind === "tv" ? "TV show" : "Film"}: ${ariaTitle}`}
+				aria-label={`${tile.kind === "tv" ? "TV show" : tile.kind === "game" ? "Game" : "Film"}: ${ariaTitle}`}
 			>
 				<ShowcasePoster title={tile.title} posterUrl={posterUrl} />
 			</Link>
@@ -215,22 +226,31 @@ export function ProfileShowcaseStrip({
 	isMe,
 	items: itemsProp,
 	className,
+	category = "screen",
 }: {
 	handle: string;
 	isMe: boolean;
+	/** Every stored slot (both sides) — this strip shows the `category` side. */
 	items: ProfileShowcaseTile[];
 	className?: string;
+	/** Movies & TV shows film/TV/review slots; Games shows game slots. */
+	category?: ProfileCategory;
 }) {
+	const isGames = category === "games";
 	const router = useRouter();
 	const scrollRef = useRef<HTMLUListElement>(null);
 	const setAvatarShifts = useAvatarGroupHover(scrollRef);
 	const openQuickLog = useQuickLog((s) => s.open);
-	const [tiles, setTiles] = useState(itemsProp);
+	const [allTiles, setAllTiles] = useState(itemsProp);
+	const tiles = useMemo(
+		() => allTiles.filter((tile) => isGameShowcaseItem(tile) === isGames),
+		[allTiles, isGames],
+	);
 	const [saving, setSaving] = useState(false);
 	const [tvScopePick, setTvScopePick] = useState<TvScopePickState | null>(null);
 
 	useEffect(() => {
-		setTiles(itemsProp);
+		setAllTiles(itemsProp);
 	}, [itemsProp]);
 
 	const reservedKeys = useMemo(
@@ -250,32 +270,37 @@ export function ProfileShowcaseStrip({
 
 	const persistTiles = useCallback(
 		async (nextTiles: ProfileShowcaseTile[]) => {
+			// The PATCH stores both sides — keep the other side's slots as they are.
+			const combined = [
+				...allTiles.filter((tile) => isGameShowcaseItem(tile) !== isGames),
+				...nextTiles,
+			];
 			setSaving(true);
 			try {
 				const res = await api.api.profiles.me.showcase.patch({
-					items: tilesToShowcaseItems(nextTiles),
+					items: tilesToShowcaseItems(combined),
 				});
 				if (res.error) {
 					const message =
 						typeof (res.error as { value?: { error?: string } }).value
 							?.error === "string"
 							? (res.error as { value: { error: string } }).value.error
-							: "Could not update showcase";
+							: "Couldn't update showcase";
 					toast.error(message);
 					return false;
 				}
-				setTiles(nextTiles);
-				toast.success("Showcase updated");
+				setAllTiles(combined);
+				toast.success(isGames ? "Spotlight updated" : "Showcase updated");
 				router.refresh();
 				return true;
 			} catch {
-				toast.error("Could not update showcase");
+				toast.error("Couldn't update showcase");
 				return false;
 			} finally {
 				setSaving(false);
 			}
 		},
-		[router],
+		[router, allTiles, isGames],
 	);
 
 	const appendShowcaseFromItem = useCallback(
@@ -390,6 +415,28 @@ export function ProfileShowcaseStrip({
 		[appendShowcaseFromItem, tvScopePick],
 	);
 
+	const handlePickGame = useCallback(
+		async (game: ShowcaseGamePick) => {
+			const item: ShowcaseItem = { kind: "game", id: game.igdbId };
+			if (reservedKeys.has(showcaseItemKey(item))) {
+				toast.error("Already in your spotlight");
+				return;
+			}
+			if (tiles.length >= MAX_SHOWCASE_ITEMS) {
+				toast.error(`You can spotlight up to ${MAX_SHOWCASE_ITEMS} games`);
+				return;
+			}
+			await persistTiles([
+				...tiles,
+				showcaseItemToTile(item, {
+					title: game.title,
+					posterPath: game.coverUrl,
+				}),
+			]);
+		},
+		[persistTiles, reservedKeys, tiles],
+	);
+
 	const handleRemove = useCallback(
 		async (tile: ProfileShowcaseTile) => {
 			const key = tileToKey(tile);
@@ -431,7 +478,7 @@ export function ProfileShowcaseStrip({
 				"profile-showcase-strip mx-auto w-full max-w-lg text-left",
 				className,
 			)}
-			aria-label="Showcase"
+			aria-label={isGames ? "Games spotlight" : "Showcase"}
 		>
 			{tvScopePick ? (
 				<div
@@ -514,28 +561,54 @@ export function ProfileShowcaseStrip({
 										className="t-avatar shrink-0"
 										onMouseEnter={() => setAvatarShifts(slotIndex, "in")}
 									>
-										<ProfileShowcaseListingPickerPopover
-											trigger={
-												<button
-													type="button"
-													className={cn(
-														TILE_POSTER_CLASSNAME,
-														TILE_ASPECT_CLASSNAME,
-														"flex min-h-10 min-w-10 flex-col items-center justify-center gap-1 border border-muted-foreground/30 border-dashed bg-background/70 text-muted-foreground",
-													)}
-													aria-label="Add showcase item"
-													disabled={saving}
-												>
-													<Plus className="size-5" aria-hidden />
-													<span className="font-medium text-[9px] uppercase tracking-[0.12em]">
-														Add
-													</span>
-												</button>
-											}
-											disabled={saving}
-											reservedKeys={reservedKeys}
-											onPick={(hit) => void handlePickListing(hit)}
-										/>
+										{isGames ? (
+											<ProfileShowcaseGamePickerPopover
+												handle={handle}
+												trigger={
+													<button
+														type="button"
+														className={cn(
+															TILE_POSTER_CLASSNAME,
+															TILE_ASPECT_CLASSNAME,
+															"flex min-h-10 min-w-10 flex-col items-center justify-center gap-1 border border-muted-foreground/30 border-dashed bg-background/70 text-muted-foreground",
+														)}
+														aria-label="Add a game to your spotlight"
+														disabled={saving}
+													>
+														<Plus className="size-5" aria-hidden />
+														<span className="font-medium text-[9px] uppercase tracking-[0.12em]">
+															Add
+														</span>
+													</button>
+												}
+												disabled={saving}
+												reservedKeys={reservedKeys}
+												onPick={(game) => void handlePickGame(game)}
+											/>
+										) : (
+											<ProfileShowcaseListingPickerPopover
+												trigger={
+													<button
+														type="button"
+														className={cn(
+															TILE_POSTER_CLASSNAME,
+															TILE_ASPECT_CLASSNAME,
+															"flex min-h-10 min-w-10 flex-col items-center justify-center gap-1 border border-muted-foreground/30 border-dashed bg-background/70 text-muted-foreground",
+														)}
+														aria-label="Add showcase item"
+														disabled={saving}
+													>
+														<Plus className="size-5" aria-hidden />
+														<span className="font-medium text-[9px] uppercase tracking-[0.12em]">
+															Add
+														</span>
+													</button>
+												}
+												disabled={saving}
+												reservedKeys={reservedKeys}
+												onPick={(hit) => void handlePickListing(hit)}
+											/>
+										)}
 									</li>
 								);
 							})

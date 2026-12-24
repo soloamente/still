@@ -2,14 +2,13 @@
 
 import { cn } from "@still/ui/lib/utils";
 import { Loader2 } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import { CataloguePosterTile } from "@/components/catalogue/catalogue-poster-tile";
 import { DiaryTvEpisodeDialog } from "@/components/diary/diary-tv-episode-dialog";
 import { DiaryTvGroupCell } from "@/components/diary/diary-tv-group-cell";
+import { MoviePoster } from "@/components/movie/movie-poster";
 import {
 	chooseDiaryTvPoster,
 	completeDiaryTvDialogClose,
@@ -18,13 +17,14 @@ import {
 	dismissDiaryTvDialog,
 	syncDiaryTvDialogToGrid,
 } from "@/lib/diary-tv-episode-dialog-session";
+import { gameLogCaption } from "@/lib/game-log-caption";
 import {
 	HOME_LOBBY_CATALOGUE_GRID_CLASSNAME,
 	HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
 	HOME_LOBBY_CATALOGUE_POSTER_GRID_MONOCHROME_CLASSNAME,
 	HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
 } from "@/lib/home-lobby-catalogue-layout";
-import { formatLogRatingDisplay, logRatingToDisplay } from "@/lib/log-rating";
+import { isTopStoredLogRating } from "@/lib/log-rating";
 import {
 	type DiaryResultRow,
 	type FetchMyDiaryOpts,
@@ -43,26 +43,6 @@ function rowKey(row: DiaryResultRow): string {
 	if (row.kind === "movie") return `movie:${row.log.id}`;
 	if (row.kind === "game") return `game:${row.log.id}`;
 	return `tv:${row.tv.tmdbId}`;
-}
-
-function gameDiaryCaption(
-	row: Extract<DiaryResultRow, { kind: "game" }>,
-): string {
-	const score =
-		row.log.rating != null
-			? formatLogRatingDisplay(logRatingToDisplay(row.log.rating))
-			: "—";
-	const status =
-		row.log.gameStatus === "finished"
-			? "Finished"
-			: row.log.gameStatus === "dropped"
-				? "Dropped"
-				: "Playing";
-	const hours =
-		row.log.gameHours != null && row.log.gameHours.length > 0
-			? `${row.log.gameHours} h`
-			: "— h";
-	return `${score} · ${status} · ${hours}`;
 }
 
 const SCROLL_MARGIN_PX = 280;
@@ -243,19 +223,23 @@ export function DiaryLobbyInfinite({
 
 	const showSentinel = footerState !== "exhausted";
 
+	// Observes afresh after every append: a new observer always reports once, so a
+	// list whose end is still in range keeps loading.
 	useEffect(() => {
+		void items;
 		if (!showSentinel) return;
 		const el = sentinelRef.current;
 		if (!el) return;
 		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry?.isIntersecting) void loadMoreRef.current();
+			(entries) => {
+				// Newest last: a busy page gets "left" and "came back" in one delivery.
+				if (entries.at(-1)?.isIntersecting) void loadMoreRef.current();
 			},
 			{ root: null, rootMargin: `${SCROLL_MARGIN_PX}px`, threshold: 0 },
 		);
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [showSentinel]);
+	}, [showSentinel, items]);
 
 	useEffect(() => {
 		queueMicrotask(() => peekIfRoomForMore());
@@ -266,33 +250,25 @@ export function DiaryLobbyInfinite({
 			items.map((item, index) => {
 				const key = rowKey(item);
 				if (item.kind === "game") {
+					const { caption, subline } = gameLogCaption(item.log);
 					return (
-						<Link
-							key={key}
-							href={`/games/${item.game.igdbId}`}
-							className={cn(
-								HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME,
-								HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
-								"min-w-0",
-							)}
-						>
-							<div className="relative aspect-2/3 w-full overflow-hidden rounded-2xl bg-background">
-								{item.game.coverUrl ? (
-									<Image
-										src={item.game.coverUrl}
-										alt=""
-										fill
-										className="object-cover"
-										sizes="(max-width: 640px) 33vw, 160px"
-										priority={index < 6}
-										unoptimized
-									/>
-								) : null}
-							</div>
-							<p className="mt-2 text-center text-foreground text-xs">
-								{gameDiaryCaption(item)}
-							</p>
-						</Link>
+						<div key={key} className="min-w-0">
+							<MoviePoster
+								movieId={item.game.igdbId}
+								listingKind="game"
+								title={item.game.title}
+								posterUrl={item.game.coverUrl}
+								className={HOME_LOBBY_CATALOGUE_POSTER_LINK_CLASSNAME}
+								frameClassName={HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME}
+								hoverEffect="elevation"
+								posterScrim="sampled"
+								posterCaption={caption}
+								posterCaptionSubline={subline}
+								accessibleLabelSuffix={`, ${[caption, subline].filter(Boolean).join(", ")}`}
+								foil={isTopStoredLogRating(item.log.rating)}
+								priority={index < 6}
+							/>
+						</div>
 					);
 				}
 				if (item.kind === "tvGroup") {
@@ -308,6 +284,7 @@ export function DiaryLobbyInfinite({
 								item.primaryScope.seasonNumber,
 								item.primaryScope.episodeNumber,
 							)}
+							topRated={isTopStoredLogRating(item.showRating)}
 							expanded={activeShow?.key === key}
 							concealPoster={concealedKey === key}
 							onPosterClick={() => handlePosterClick(key)}
@@ -328,9 +305,10 @@ export function DiaryLobbyInfinite({
 									watchedAt: item.log.watchedAt,
 									createdAt: item.log.createdAt,
 									rating: item.log.rating,
+									categoryRatings: item.log.categoryRatings,
 									liked: item.log.liked,
 									rewatch: item.log.rewatch,
-									note: null,
+									note: item.log.note,
 									watchVenue: item.log.watchVenue ?? undefined,
 								},
 								movie: {

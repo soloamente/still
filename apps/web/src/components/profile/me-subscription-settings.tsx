@@ -1,32 +1,42 @@
 "use client";
 
 import { type PlanTierId, tierRank } from "@still/plans";
-import { Button } from "@still/ui/components/button";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
-import {
-	MeAccountContentReveal,
-	MeAccountRevealItem,
-} from "@/components/profile/me-account-content-reveal";
-import {
-	MeSettingsPanel,
-	MeSettingsSection,
-} from "@/components/profile/me-settings-layout";
 import { MeSubscriptionIdentityCard } from "@/components/profile/me-subscription-identity-card";
 import { useSettingsForm } from "@/components/profile/settings-form-context";
+import {
+	SETTINGS_PILL_CLASS,
+	SettingsGroup,
+	SettingsPage,
+	SettingsRow,
+} from "@/components/profile/settings-rows";
 import { openInviteEarnDialog } from "@/components/referrals/invite-earn-dialog-root";
 import { authClient } from "@/lib/auth-client";
+import { errorCopy } from "@/lib/error-copy";
 import { fetchSyncPolarCheckoutClient } from "@/lib/fetch-sync-polar-checkout-client";
 import { fetchSyncPolarSubscriptionClient } from "@/lib/fetch-sync-polar-subscription-client";
 import type { SubscriptionBillingStatus } from "@/lib/subscription-identity-card";
+import { toast } from "@/lib/toast";
+
+/** In place: a router navigation would reopen Settings over itself. */
+function dropCheckoutParams(): void {
+	const url = new URL(window.location.href);
+	url.searchParams.delete("checkout");
+	url.searchParams.delete("checkout_id");
+	window.history.replaceState(
+		window.history.state,
+		"",
+		url.pathname + url.search,
+	);
+}
 
 /** Settings → Subscription — identity card, Polar portal, upgrade CTAs, invite. */
 export function MeSubscriptionSettings() {
 	const router = useRouter();
 	const searchParams = useSearchParams();
-	const { profile, effectiveTier, displayName } = useSettingsForm();
+	const { profile, effectiveTier, draft } = useSettingsForm();
 	const { data: session } = authClient.useSession();
 	const [portalLoading, setPortalLoading] = useState(false);
 
@@ -82,10 +92,7 @@ export function MeSubscriptionSettings() {
 
 		// Success dialog on /home handles checkout=success — keep sync-only path here.
 		if (checkoutSuccess) {
-			const url = new URL(window.location.href);
-			url.searchParams.delete("checkout");
-			url.searchParams.delete("checkout_id");
-			router.replace(url.pathname + url.search, { scroll: false });
+			dropCheckoutParams();
 			return;
 		}
 
@@ -101,9 +108,7 @@ export function MeSubscriptionSettings() {
 				// Webhook remains source of truth when sync fails.
 			}
 
-			const url = new URL(window.location.href);
-			url.searchParams.delete("checkout_id");
-			router.replace(url.pathname + url.search, { scroll: false });
+			dropCheckoutParams();
 		}
 
 		void finalizeCheckoutReturn();
@@ -115,10 +120,10 @@ export function MeSubscriptionSettings() {
 		try {
 			await authClient.customer.portal();
 		} catch (error) {
-			const message =
-				error instanceof Error
-					? error.message
-					: "Could not open billing portal";
+			const message = errorCopy(
+				error,
+				"Couldn't open the billing page. Try again.",
+			);
 			toast.error(message);
 		} finally {
 			setPortalLoading(false);
@@ -126,47 +131,39 @@ export function MeSubscriptionSettings() {
 	};
 
 	return (
-		<MeAccountContentReveal className="flex min-h-0 flex-1 flex-col space-y-0">
-			<MeAccountRevealItem className="flex min-h-0 flex-1 flex-col">
-				<div className="flex min-h-0 flex-1 flex-col gap-12 pb-4 lg:gap-14 [&>*:first-child]:min-h-0 [&>*:first-child]:flex-1 [&>*:not(:first-child)]:flex-none">
-					{/* Identity stage replaces the old plan-status + Upgrade panels. */}
-					<MeSubscriptionIdentityCard
-						handle={profile.handle}
-						displayName={displayName}
-						avatarUrl={session?.user?.image ?? null}
-						effectiveTier={effectiveTier}
-						subscriptionTier={subscriptionTier}
-						planOverride={planOverride}
-						subscriptionStatus={subscriptionStatus}
-						billingInterval={billingInterval}
-						canManagePolarBilling={canManagePolarBilling}
-						portalLoading={portalLoading}
-						onManage={() => void handleManageSubscription()}
-						showAttunedUpgrade={showAttunedUpgrade}
-						showImmersedUpgrade={showImmersedUpgrade}
-					/>
+		<SettingsPage>
+			<MeSubscriptionIdentityCard
+				handle={profile.handle}
+				displayName={draft.displayName}
+				staffRole={session?.user?.role ?? null}
+				createdAt={session?.user?.createdAt ?? null}
+				effectiveTier={effectiveTier}
+				subscriptionTier={subscriptionTier}
+				planOverride={planOverride}
+				subscriptionStatus={subscriptionStatus}
+				billingInterval={billingInterval}
+				canManagePolarBilling={canManagePolarBilling}
+				portalLoading={portalLoading}
+				onManage={() => void handleManageSubscription()}
+				showAttunedUpgrade={showAttunedUpgrade}
+				showImmersedUpgrade={showImmersedUpgrade}
+			/>
 
-					<MeSettingsSection
-						title="Invite & earn"
-						description="Share Sense with friends — they get 10% off their first paid plan and you unlock milestone rewards."
+			<SettingsGroup title="Invite and earn">
+				<SettingsRow
+					title="Invite friends to Sense"
+					description="They get 10% off their first paid plan. You earn badges, subscription months and profile flair."
+					stacked
+				>
+					<button
+						type="button"
+						className={SETTINGS_PILL_CLASS}
+						onClick={openInviteEarnDialog}
 					>
-						<MeSettingsPanel className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-							<p className="max-w-md text-muted-foreground text-sm leading-relaxed">
-								Copy your personal link and track Scout badges, subscription
-								months, and profile flair as invites qualify.
-							</p>
-							<Button
-								type="button"
-								variant="secondary"
-								className="h-11 shrink-0 rounded-full px-6 transition-transform duration-150 ease-out active:scale-[0.96] motion-reduce:active:scale-100"
-								onClick={openInviteEarnDialog}
-							>
-								Invite friends
-							</Button>
-						</MeSettingsPanel>
-					</MeSettingsSection>
-				</div>
-			</MeAccountRevealItem>
-		</MeAccountContentReveal>
+						Invite friends
+					</button>
+				</SettingsRow>
+			</SettingsGroup>
+		</SettingsPage>
 	);
 }

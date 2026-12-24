@@ -1,25 +1,33 @@
 import type { Metadata } from "next";
+
+import "./_marketing/landing-canvas.css";
 import { headers } from "next/headers";
 import { APP_METADATA_DEFAULT_TITLE, APP_NAME } from "@/lib/app-brand";
-import { fetchLandingPopularRows } from "@/lib/fetch-landing-hero-posters";
-import {
-	OG_HOME_PATH,
-	ogImageMetadataFields,
-} from "@/lib/og/og-image-metadata";
+import { shareImageMetadataFields } from "@/lib/link-previews/share-image";
+import { OG_HOME_PATH } from "@/lib/og/og-image-metadata";
 import { getSiteOrigin } from "@/lib/site-origin";
+import { LandingBento } from "./_marketing/landing-bento";
 import {
 	LANDING_METADATA_DESCRIPTION,
 	LANDING_SKIP_HREF,
-} from "./_marketing/landing-copy";
+} from "./_marketing/landing-content";
+import { LandingExtension } from "./_marketing/landing-extension";
 import { LandingFooter } from "./_marketing/landing-footer";
-import { LandingHero } from "./_marketing/landing-hero";
-import { pickLandingHeroPosters } from "./_marketing/landing-hero-still";
+import { LandingLogTry } from "./_marketing/landing-log-try";
+import { LandingClosing, LandingFaq } from "./_marketing/landing-lower";
 import { LANDING_SKIP_LINK_CLASS } from "./_marketing/landing-mobbin-hero";
 import { LandingNav } from "./_marketing/landing-nav";
-import { LandingProduct } from "./_marketing/landing-product";
+import { LandingProfileDemo } from "./_marketing/landing-profile-demo";
+import { LandingTaste } from "./_marketing/landing-spotlights";
+import { LandingTop } from "./_marketing/landing-top";
+import { LandingWall } from "./_marketing/landing-wall";
 
 export async function generateMetadata(): Promise<Metadata> {
 	const origin = getSiteOrigin(await headers());
+	const share = shareImageMetadataFields("/", {
+		url: OG_HOME_PATH,
+		alt: APP_NAME,
+	});
 
 	return {
 		title: APP_METADATA_DEFAULT_TITLE,
@@ -30,13 +38,13 @@ export async function generateMetadata(): Promise<Metadata> {
 			siteName: APP_NAME,
 			title: APP_METADATA_DEFAULT_TITLE,
 			description: LANDING_METADATA_DESCRIPTION,
-			...ogImageMetadataFields(OG_HOME_PATH).openGraph,
+			...share.openGraph,
 		},
 		twitter: {
 			card: "summary_large_image",
 			title: APP_METADATA_DEFAULT_TITLE,
 			description: LANDING_METADATA_DESCRIPTION,
-			...ogImageMetadataFields(OG_HOME_PATH).twitter,
+			...share.twitter,
 		},
 	};
 }
@@ -47,17 +55,25 @@ export async function generateMetadata(): Promise<Metadata> {
  * where the `(app)` layout sends un-onboarded patrons on to `/onboarding`.
  */
 export default async function LandingPage() {
-	const posters = pickLandingHeroPosters(await fetchLandingPopularRows());
-
 	return (
-		<div className="min-h-dvh bg-background text-foreground">
+		<div className="landing-canvas min-h-dvh">
 			<a href={LANDING_SKIP_HREF} className={LANDING_SKIP_LINK_CLASS}>
 				Skip to content
 			</a>
 			<LandingNav />
-			<main id="main-content">
-				<LandingHero posters={posters} />
-				<LandingProduct />
+			{/* No tab bar here, so drop the app shell's bottom reserve. */}
+			<main id="main-content" className="pb-0!">
+				<LandingTop />
+				<LandingWall />
+				<div className="flex flex-col gap-2 px-2 sm:gap-3 sm:px-3">
+					<LandingProfileDemo />
+					<LandingLogTry />
+					<LandingTaste />
+					<LandingBento />
+					<LandingExtension />
+				</div>
+				<LandingFaq />
+				<LandingClosing />
 			</main>
 			<LandingFooter />
 		</div>

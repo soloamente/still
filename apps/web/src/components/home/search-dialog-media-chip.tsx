@@ -2,9 +2,12 @@
 
 import {
 	IconSearchDialogCinema,
+	IconSearchDialogGames,
+	IconSearchDialogMusic,
 	IconSearchDialogPeople,
 	IconSearchDialogTv,
 } from "@still/ui/icons/search-dialog-glyphs";
+import { cn } from "@still/ui/lib/utils";
 import { motion, useReducedMotion } from "motion/react";
 import {
 	cycleSearchListingKind,
@@ -26,6 +29,14 @@ function mediaChipIcon(kind: SearchDialogListingKind) {
 			return (
 				<IconSearchDialogPeople size={18} className="shrink-0" aria-hidden />
 			);
+		case "game":
+			return (
+				<IconSearchDialogGames size={18} className="shrink-0" aria-hidden />
+			);
+		case "music":
+			return (
+				<IconSearchDialogMusic size={18} className="shrink-0" aria-hidden />
+			);
 		default: {
 			const _exhaustive: never = kind;
 			return _exhaustive;
@@ -34,14 +45,17 @@ function mediaChipIcon(kind: SearchDialogListingKind) {
 }
 
 /**
- * Inline Movies / Shows / People switch — Tab cycles the next catalogue.
+ * Inline Movies / Shows / People / Games / Music switch — Tab cycles the next catalogue.
  */
 export function SearchDialogMediaChip({
 	listingKind,
 	onToggle,
+	tabIsTaken = false,
 }: {
 	listingKind: SearchDialogListingKind;
 	onToggle: () => void;
+	/** Tab finishes the typed name instead, so its hint steps back. */
+	tabIsTaken?: boolean;
 }) {
 	const reduceMotion = useReducedMotion();
 	const currentLabel = searchDialogListingKindLabel(listingKind);
@@ -55,7 +69,11 @@ export function SearchDialogMediaChip({
 		<button
 			type="button"
 			onClick={onToggle}
-			aria-label={`${currentLabel}. Tab for ${nextLabel}`}
+			aria-label={
+				tabIsTaken
+					? `${currentLabel}. Switch to ${nextLabel}`
+					: `${currentLabel}. Tab for ${nextLabel}`
+			}
 			className="search-dialog-media-chip inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-background py-1.5 pr-1.5 pl-3.5 font-medium text-foreground"
 		>
 			<motion.span
@@ -74,7 +92,12 @@ export function SearchDialogMediaChip({
 			>
 				{currentLabel}
 			</span>
-			<span className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-2 text-sm leading-none">
+			<span
+				className={cn(
+					"inline-flex items-center gap-1 rounded-full bg-card px-2.5 py-2 text-sm leading-none transition-opacity duration-150 motion-reduce:transition-none",
+					tabIsTaken && "opacity-40",
+				)}
+			>
 				<kbd className="font-medium">TAB</kbd>
 				<span className="text-muted-foreground">for</span>
 				<span ref={nextLabelRef} className="t-text-swap">

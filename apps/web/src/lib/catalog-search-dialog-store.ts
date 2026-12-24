@@ -4,7 +4,7 @@ import type { SearchTag } from "@/lib/search-query-tags";
 
 /** Opens catalogue search already filtered to one studio and films or shows. */
 export type CatalogSearchOpenSeed = {
-	listingKind: "movie" | "tv";
+	listingKind: "movie" | "tv" | "game" | "music";
 	tags: SearchTag[];
 };
 

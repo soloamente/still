@@ -70,6 +70,16 @@ class PresenceDevStore implements ListingPresenceRedis {
 		return this.hashes.get(key)?.get(field) ?? null;
 	}
 
+	async hmget(
+		key: string,
+		...fields: string[]
+	): Promise<Record<string, string | null>> {
+		const hash = this.hashes.get(key);
+		return Object.fromEntries(
+			fields.map((field) => [field, hash?.get(field) ?? null]),
+		);
+	}
+
 	async hdel(key: string, field: string): Promise<void> {
 		this.hashes.get(key)?.delete(field);
 	}

@@ -13,6 +13,10 @@ import { Elysia, t } from "elysia";
 import { context } from "../context";
 import { makeId } from "../lib/cuid";
 import { deliverNotification } from "../lib/notification-delivery";
+import {
+	PUBLIC_PROFILE_COLUMNS,
+	PUBLIC_USER_COLUMNS,
+} from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import { publishRealtimeEvent } from "../lib/realtime-publish";
 import { routeBody } from "../lib/route-body";
@@ -69,7 +73,11 @@ async function threadsForUser(userId: string) {
 		.where(inArray(chatThread.id, ids))
 		.orderBy(desc(chatThread.lastMessageAt));
 	const allMembers = await db
-		.select({ chatMember, user, profile })
+		.select({
+			chatMember,
+			user: PUBLIC_USER_COLUMNS,
+			profile: PUBLIC_PROFILE_COLUMNS,
+		})
 		.from(chatMember)
 		.leftJoin(user, eq(chatMember.userId, user.id))
 		.leftJoin(profile, eq(profile.userId, user.id))
@@ -164,7 +172,11 @@ export const chatRoute = new Elysia({ prefix: "/api/chat", tags: ["chat"] })
 
 			const limit = Math.min(Number(query.limit ?? 50), 100);
 			const rows = await db
-				.select({ chatMessage, user, profile })
+				.select({
+					chatMessage,
+					user: PUBLIC_USER_COLUMNS,
+					profile: PUBLIC_PROFILE_COLUMNS,
+				})
 				.from(chatMessage)
 				.leftJoin(user, eq(chatMessage.userId, user.id))
 				.leftJoin(profile, eq(profile.userId, user.id))

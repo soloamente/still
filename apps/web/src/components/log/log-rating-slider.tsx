@@ -19,6 +19,7 @@ import {
 	clampLogRatingDisplay,
 	formatLogRatingDisplay,
 } from "@/lib/log-rating";
+import { useSliderTouchGate } from "@/lib/use-slider-touch-gate";
 
 /** transitions.dev card-resize tokens on width/left — off while dragging for 0.1 precision. */
 const TRACK_FILL_MOTION_CLASS = "log-rating-slider__fill-motion";
@@ -296,6 +297,7 @@ export function LogRatingSlider({
 	/** Live pointer value while dragging — defers 0 commits so parent state stays stable. */
 	const [dragValue, setDragValue] = useState<number | null>(null);
 	const isDraggingRef = useRef(false);
+	const touchGate = useSliderTouchGate();
 	const dragValueRef = useRef<number | null>(null);
 	const dragRectRef = useRef<DOMRect | null>(null);
 
@@ -394,9 +396,7 @@ export function LogRatingSlider({
 		[onChange, value],
 	);
 
-	function onTrackPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-		if (e.button !== 0) return;
-		e.preventDefault();
+	function startDrag(e: ReactPointerEvent<HTMLDivElement>) {
 		const el = trackRef.current;
 		if (!el) return;
 		dragRectRef.current = el.getBoundingClientRect();
@@ -406,16 +406,25 @@ export function LogRatingSlider({
 		setFromPointer(e.clientX);
 	}
 
+	function onTrackPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+		if (e.button !== 0) return;
+		if (!touchGate.press(e)) return;
+		e.preventDefault();
+		startDrag(e);
+	}
+
 	function onTrackPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-		if (!isDraggingRef.current) return;
-		setFromPointer(e.clientX);
+		if (touchGate.move(e)) startDrag(e);
+		else if (isDraggingRef.current) setFromPointer(e.clientX);
 	}
 
 	function onTrackPointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+		if (touchGate.release()) startDrag(e);
 		finishDrag(e.pointerId);
 	}
 
 	function onTrackPointerCancel(e: ReactPointerEvent<HTMLDivElement>) {
+		touchGate.cancel();
 		finishDrag(e.pointerId);
 	}
 
@@ -445,7 +454,7 @@ export function LogRatingSlider({
 				aria-valuenow={displayValue}
 				aria-valuetext={`${formatLogRatingDisplay(displayValue)} out of 10`}
 				className={cn(
-					"log-rating-slider__track relative isolate w-full cursor-grab touch-none select-none overflow-hidden [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+					"log-rating-slider__track relative isolate w-full cursor-grab touch-pan-y select-none overflow-hidden [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 					variant === "compact"
 						? "h-10 min-h-10 rounded-xl focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 						: "h-14 rounded-2xl focus-visible:ring-offset-2 focus-visible:ring-offset-card",

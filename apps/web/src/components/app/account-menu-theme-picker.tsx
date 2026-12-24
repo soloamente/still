@@ -4,7 +4,6 @@ import { cn } from "@still/ui/lib/utils";
 import { motion, useReducedMotion } from "motion/react";
 import { useTheme } from "next-themes";
 import { useCallback, useMemo } from "react";
-import { toast } from "sonner";
 
 import { useAppThemeShell } from "@/components/app/app-theme-shell";
 import { usePatronEntitlements } from "@/components/plans/use-patron-entitlements";
@@ -16,6 +15,7 @@ import {
 	resolveAppTheme,
 } from "@/lib/app-themes";
 import { PROFILE_PREF_APP_THEME } from "@/lib/profile-preferences";
+import { toast } from "@/lib/toast";
 
 /**
  * Home-style filter chips for palette switching inside the account menu's

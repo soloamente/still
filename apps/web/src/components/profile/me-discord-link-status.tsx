@@ -1,8 +1,8 @@
 "use client";
 
 import IconDiscordBrand from "@still/ui/icons/discord-brand";
+import { CheckGlyph12 } from "@still/ui/icons/nucleo-ui/CheckGlyph12";
 import { cn } from "@still/ui/lib/utils";
-import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { PatronPortraitAvatar } from "@/components/profile/patron-portrait-avatar";
@@ -61,7 +61,7 @@ function EndpointTile({
 	children: ReactNode;
 }) {
 	return (
-		<div className="flex w-24 shrink-0 flex-col items-center gap-2 text-center sm:w-28">
+		<div className="flex w-20 shrink-0 flex-col items-center gap-2 text-center sm:w-28">
 			<div className="relative flex size-12 items-center justify-center overflow-hidden rounded-2xl bg-background">
 				{children}
 			</div>
@@ -114,7 +114,7 @@ export function MeDiscordLinkStatus({
 			<p className="sr-only">
 				{copy.pill}. {copy.footer}
 			</p>
-			<div className="flex items-start justify-between gap-3 px-5 py-6 sm:px-6">
+			<div className="flex items-start justify-between gap-1 px-3 py-6 sm:gap-3 sm:px-6">
 				<EndpointTile label={APP_NAME} roleLabel={formatAtHandle(handle)}>
 					<PatronPortraitAvatar
 						handle={handle}
@@ -134,7 +134,7 @@ export function MeDiscordLinkStatus({
 					/>
 					<p
 						className={cn(
-							"mx-2.5 shrink-0 rounded-full px-4 py-2 font-semibold text-sm",
+							"mx-1.5 shrink-0 rounded-full px-3 py-2 font-semibold text-sm sm:mx-2.5 sm:px-4",
 							live
 								? "bg-emerald-400 text-zinc-950"
 								: "bg-background text-muted-foreground",
@@ -167,7 +167,7 @@ export function MeDiscordLinkStatus({
 							className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-400 text-zinc-950"
 							aria-hidden
 						>
-							<Check className="size-3 stroke-[2.5]" />
+							<CheckGlyph12 aria-hidden className="size-3" />
 						</span>
 					) : (
 						<span

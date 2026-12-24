@@ -1,4 +1,7 @@
 import { withCoverPosterPaths } from "./list-cover-posters";
+import type { fetchPatronAvatarBadgeMaps } from "./patron-avatar-badge";
+import { planTierForUserId } from "./patron-plan-tier";
+import { staffRoleForUserId } from "./patron-staff-role";
 import { serializePatronProfileForClient } from "./profile-media";
 
 type FeedAt = Date | string;
@@ -97,16 +100,20 @@ export function readFeedActorUserId(payload: unknown): string | null {
 /** Map joined profile rows to the slim person shape feed avatars consume. */
 export function enrichFeedActivityPayload(
 	payload: unknown,
-	logCounts: ReadonlyMap<string, number> = new Map(),
+	badges?: Awaited<ReturnType<typeof fetchPatronAvatarBadgeMaps>>,
 ): unknown {
 	if (!payload || typeof payload !== "object") return payload;
 	const row = payload as FeedActivityPersonPayload;
 	if (!("profile" in row)) return payload;
 	const userId = readFeedActorUserId(row);
-	const logsCount = userId ? (logCounts.get(userId) ?? 0) : 0;
 	return {
 		...row,
-		profile: serializePatronProfileForClient(row.profile ?? null, logsCount),
+		profile: serializePatronProfileForClient(
+			row.profile ?? null,
+			(userId && badges?.logCounts.get(userId)) || 0,
+			userId && badges ? planTierForUserId(userId, badges.planTiers) : "still",
+			userId && badges ? staffRoleForUserId(userId, badges.staffRoles) : null,
+		),
 	};
 }
 

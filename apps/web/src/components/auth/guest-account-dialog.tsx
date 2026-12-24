@@ -171,7 +171,7 @@ function GuestAccountDialogPanel({
 										)}
 										onClick={onClose}
 									>
-										Log in
+										Sign in
 									</Button>
 								</DetailMotionButtonWrap>
 								<DetailMotionButtonWrap>

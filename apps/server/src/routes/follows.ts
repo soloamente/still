@@ -13,6 +13,7 @@ import {
 import { invalidateMutualFollowCache } from "../lib/mutual-follow-cache";
 import { deliverNotification } from "../lib/notification-delivery";
 import { serializePatronProfileForClient } from "../lib/profile-media";
+import { PUBLIC_USER_COLUMNS } from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import {
 	assertEmailVerified,
@@ -179,7 +180,7 @@ export const followsRoute = new Elysia({
 			const rows = await db
 				.select({
 					userId: follow.followerId,
-					user,
+					user: PUBLIC_USER_COLUMNS,
 					profile,
 					createdAt: follow.createdAt,
 				})
@@ -224,7 +225,7 @@ export const followsRoute = new Elysia({
 			const rows = await db
 				.select({
 					userId: follow.followingId,
-					user,
+					user: PUBLIC_USER_COLUMNS,
 					profile,
 					createdAt: follow.createdAt,
 				})

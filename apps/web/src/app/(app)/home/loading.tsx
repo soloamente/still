@@ -1,6 +1,6 @@
-import { LobbyCatalogueLoading } from "@/components/app/lobby-catalogue-loading";
+import { HeroLobbyLoading } from "@/components/app/hero-lobby-loading";
 
-/** Route loader for `/home` — layout-matching lobby skeleton (overrides `(app)/loading.tsx`). */
+/** Route loader for `/home` (overrides `(app)/loading.tsx`). */
 export default function HomeLoading() {
-	return <LobbyCatalogueLoading />;
+	return <HeroLobbyLoading rail="episodes" />;
 }

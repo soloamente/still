@@ -2,15 +2,15 @@
 
 import { cn } from "@still/ui/lib/utils";
 import type { AnyFieldApi } from "@tanstack/react-form";
-import { Eye, EyeOff } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import type * as React from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
 	AuthFieldErrors,
 	AuthMotionInput,
 	authFieldErrorId,
 } from "@/components/auth/auth-motion-field";
+import { PasswordPeek, PeekEye } from "@/components/auth/password-peek";
 import { isCapsLockOn, passwordToggleLabel } from "@/lib/auth-field-a11y";
 
 /**
@@ -61,6 +61,8 @@ export function Field({
 	const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 	const [isCapsLocked, setIsCapsLocked] = useState(false);
 	const capsHintId = useId();
+	const inputRef = useRef<HTMLInputElement>(null);
+	const textScrollRef = useRef(0);
 
 	const isPassword = type === "password";
 	const errorMessage = field.state.meta.errors.find(Boolean) as
@@ -80,11 +82,13 @@ export function Field({
 		<div className={cn(className)}>
 			<div className="relative">
 				<AuthMotionInput
+					ref={inputRef}
 					aria-describedby={describedBy}
 					aria-invalid={errorMessage ? true : undefined}
 					className={cn(
 						FLOATING_INPUT_CLASS,
-						isPassword && "pr-12",
+						// Kerning off: letters must not shift when the peek hands over.
+						isPassword && "pr-12 [font-kerning:none]",
 						inputClassName,
 					)}
 					id={field.name}
@@ -111,19 +115,28 @@ export function Field({
 					{label}
 				</label>
 				{isPassword ? (
+					<PasswordPeek
+						inputRef={inputRef}
+						textScrollRef={textScrollRef}
+						value={field.state.value as string}
+						visible={isPasswordVisible}
+					/>
+				) : null}
+				{isPassword ? (
 					<button
 						aria-controls={field.name}
 						aria-label={passwordToggleLabel(isPasswordVisible)}
 						aria-pressed={isPasswordVisible}
 						className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-xl text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/35 [@media(hover:hover)]:hover:text-foreground"
-						onClick={() => setIsPasswordVisible((visible) => !visible)}
+						onClick={() => {
+							textScrollRef.current = inputRef.current?.scrollLeft ?? 0;
+							setIsPasswordVisible((visible) => !visible);
+						}}
+						// Keeps the caret in the field, and the field at its focused size.
+						onMouseDown={(event) => event.preventDefault()}
 						type="button"
 					>
-						{isPasswordVisible ? (
-							<EyeOff aria-hidden className="size-4.5" />
-						) : (
-							<Eye aria-hidden className="size-4.5" />
-						)}
+						<PeekEye visible={isPasswordVisible} />
 					</button>
 				) : null}
 			</div>

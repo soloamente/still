@@ -3,14 +3,12 @@ import { cn } from "@still/ui/lib/utils";
 import type { ReactNode } from "react";
 
 /**
- * Flat `bg-card` controls on `bg-background` panels (Mobbin-style): no border
- * or focus ring chrome. `Input` / `Textarea` defaults add rings — we override
- * them here and neutralize `aria-invalid` rings so errors read from copy only.
- * Subtle lift on focus: `muted/32` reads clearly against both `bg-card` fields and the
- * `bg-background` settings panels without adding ring chrome.
+ * Flat `bg-card` controls on `bg-background` panels (Mobbin-style): no border.
+ * `aria-invalid` rings are off so errors read from copy only. Focus keeps a soft
+ * ring: a surface shift alone is invisible in Calm, where muted equals card.
  */
 const fieldControlClass =
-	"h-11 rounded-xl border-0 border-transparent bg-card px-3 text-base text-foreground shadow-none outline-none ring-0 focus-visible:border-0 focus-visible:bg-muted/32 focus-visible:outline-none focus-visible:ring-0 aria-invalid:border-destructive/40 aria-invalid:ring-0";
+	"h-11 rounded-xl border-0 border-transparent bg-card px-3 text-base text-foreground shadow-none outline-none ring-0 focus-visible:border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/25 aria-invalid:border-destructive/40 aria-invalid:ring-0";
 
 export function meFieldControlClass(extra?: string) {
 	return cn(fieldControlClass, extra);

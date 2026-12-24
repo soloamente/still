@@ -5,6 +5,8 @@ import {
 	list,
 	listItem,
 	log,
+	musicLog,
+	musicSaved,
 	profile,
 	tasteDismissedMovie,
 	tvWatch,
@@ -80,6 +82,13 @@ export async function clearUserLibrary(
 		.where(eq(log.userId, userId))
 		.returning({ id: log.id });
 
+	// Music keeps its own diary and Listen later. Connected services stay connected.
+	const musicLogs = await db
+		.delete(musicLog)
+		.where(eq(musicLog.userId, userId))
+		.returning({ id: musicLog.id });
+	await db.delete(musicSaved).where(eq(musicSaved.userId, userId));
+
 	const watchlist = await db
 		.delete(watchlistItem)
 		.where(eq(watchlistItem.userId, userId))
@@ -121,7 +130,7 @@ export async function clearUserLibrary(
 		.where(eq(profile.userId, userId));
 
 	return {
-		logs: logs.length,
+		logs: logs.length + musicLogs.length,
 		watchlist: watchlist.length,
 		tvProgress: tvProgress.length,
 		favorites,

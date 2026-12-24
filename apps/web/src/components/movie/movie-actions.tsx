@@ -16,10 +16,10 @@ import {
 	Pencil,
 	Plus,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { useMovieDetailUserState } from "@/components/movie/use-movie-detail-user-state";
 import { useReviewComposer } from "@/components/review/review-composer";
+import { toast } from "@/lib/toast";
 
 /**
  * Diary + watchlist cluster on the movie detail header — kept above hero imagery overlap

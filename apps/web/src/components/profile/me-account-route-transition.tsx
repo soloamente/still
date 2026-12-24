@@ -1,76 +1,57 @@
 "use client";
 
 import { cn } from "@still/ui/lib/utils";
-import { usePathname } from "next/navigation";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
+import { useSettingsSurface } from "@/components/profile/settings-surface-context";
 import { readPageSlideMs } from "@/lib/css-duration";
-import {
-	meAccountNavIndex,
-	resolveMeAccountNavPath,
-} from "@/lib/me-account-nav";
+import { meAccountNavIndex } from "@/lib/me-account-nav";
 
-type SlideLayer = {
-	key: string;
-	content: ReactNode;
-	phase: "enter" | "exit";
-};
-
-/** transitions.dev page side-by-side — slide + blur between `/me/*` sidebar routes. */
+/** transitions.dev page side-by-side: slide and blur between settings sections. */
 export function MeAccountRouteTransition({
-	children,
+	path,
+	renderSection,
 }: {
-	children: ReactNode;
+	path: string;
+	renderSection: (path: string) => ReactNode;
 }) {
-	const pathname = usePathname() ?? "";
-	const resolvedPath = resolveMeAccountNavPath(pathname);
-	const cacheRef = useRef<{ path: string; node: ReactNode }>({
-		path: resolvedPath,
-		node: children,
-	});
-	const [layers, setLayers] = useState<SlideLayer[]>([
-		{ key: resolvedPath, content: children, phase: "enter" },
-	]);
+	const { scrollToTop } = useSettingsSurface();
+	const [shownPath, setShownPath] = useState(path);
+	const [leavingPath, setLeavingPath] = useState<string | null>(null);
 	const [direction, setDirection] = useState<"forward" | "back">("forward");
 	const [isActive, setIsActive] = useState(false);
 
-	useLayoutEffect(() => {
-		if (resolvedPath === cacheRef.current.path) {
-			cacheRef.current.node = children;
-			return;
-		}
-
-		const outgoing = cacheRef.current;
-		const prevIdx = meAccountNavIndex(outgoing.path);
-		const nextIdx = meAccountNavIndex(resolvedPath);
-		setDirection(nextIdx >= prevIdx ? "forward" : "back");
-
-		setLayers([
-			{ key: outgoing.path, content: outgoing.node, phase: "exit" },
-			{ key: resolvedPath, content: children, phase: "enter" },
-		]);
+	// During render, so the section that is leaving is never unmounted first.
+	if (shownPath !== path) {
+		setShownPath(path);
+		setLeavingPath(shownPath);
+		setDirection(
+			meAccountNavIndex(path) >= meAccountNavIndex(shownPath)
+				? "forward"
+				: "back",
+		);
 		setIsActive(false);
+	}
 
-		cacheRef.current = { path: resolvedPath, node: children };
+	const settledPath = useRef(path);
+	useLayoutEffect(() => {
+		if (settledPath.current === path) return;
+		settledPath.current = path;
+		// Before paint, so a long section never hands its scroll to the next one.
+		scrollToTop();
 
-		const frame = window.requestAnimationFrame(() => {
-			setIsActive(true);
-		});
-
-		const timeoutMs = readPageSlideMs();
-
+		const frame = window.requestAnimationFrame(() => setIsActive(true));
 		const timeoutId = window.setTimeout(() => {
-			setLayers([{ key: resolvedPath, content: children, phase: "enter" }]);
+			setLeavingPath(null);
 			setIsActive(false);
-		}, timeoutMs);
-
+		}, readPageSlideMs());
 		return () => {
 			window.cancelAnimationFrame(frame);
 			window.clearTimeout(timeoutId);
 		};
-	}, [resolvedPath, children]);
+	}, [path, scrollToTop]);
 
-	const isAnimating = layers.length > 1;
+	const isAnimating = leavingPath !== null && leavingPath !== path;
 
 	return (
 		<div
@@ -81,19 +62,22 @@ export function MeAccountRouteTransition({
 			)}
 			data-direction={direction}
 		>
-			{layers.map((layer) => (
+			{isAnimating ? (
 				<section
-					key={`${layer.key}-${layer.phase}`}
-					className={cn(
-						"t-page flex h-full min-h-0 flex-col",
-						layer.phase === "enter" ? "is-enter" : "is-exit",
-					)}
-					data-page-id={layer.key}
-					aria-hidden={layer.phase === "exit"}
+					key={leavingPath}
+					className="t-page is-exit flex h-full min-h-0 flex-col"
+					aria-hidden
+					inert
 				>
-					{layer.content}
+					{renderSection(leavingPath)}
 				</section>
-			))}
+			) : null}
+			<section
+				key={path}
+				className="t-page is-enter flex h-full min-h-0 flex-col"
+			>
+				{renderSection(path)}
+			</section>
 		</div>
 	);
 }

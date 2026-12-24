@@ -9,6 +9,16 @@ import {
 } from "@/lib/movie-detail-sections";
 
 /**
+ * TMDb `original` (up to 3840px) → `w1280`. The hero renders through the
+ * image optimizer, whose widest output is 1280px (`deviceSizes` in
+ * `next.config.ts`), so `original` only made the optimizer download and
+ * shrink a multi-megabyte file before the first paint of the art.
+ */
+function heroBackdropSrc(src: string): string {
+	return src.replace(/(image\.tmdb\.org\/t\/p\/)original\//, "$1w1280/");
+}
+
+/**
  * Backdrop stills for the hero: the main TMDb backdrop first, then a few
  * landscape stills. Deduped by source; capped so the crossfade stays calm.
  */
@@ -19,8 +29,10 @@ export function buildListingDetailBackdropSlides(
 ): ListingDetailBackdropSlide[] {
 	const out: ListingDetailBackdropSlide[] = [];
 	const seen = new Set<string>();
-	const push = (key: string, src: string | null | undefined) => {
-		if (!src || seen.has(src) || out.length >= max) return;
+	const push = (key: string, raw: string | null | undefined) => {
+		if (!raw || out.length >= max) return;
+		const src = heroBackdropSrc(raw);
+		if (seen.has(src)) return;
 		seen.add(src);
 		out.push({ key, src });
 	};
@@ -71,7 +83,10 @@ export function ListingDetailHero({
 	logoUrl,
 	hasBackdrop,
 	posterMedia,
+	notice,
+	studios,
 	kindBits = [],
+	genres,
 	actions,
 	synopsis,
 	metaBits,
@@ -84,8 +99,14 @@ export function ListingDetailHero({
 	logoUrl: string | null;
 	hasBackdrop: boolean;
 	posterMedia: ReactNode;
+	/** Above the title art: "Not available yet" / "Coming soon" pill. */
+	notice?: ReactNode;
+	/** Directly under the title art: studio / creator logos. */
+	studios?: ReactNode;
 	/** Under the title: kind then genres, e.g. Movie · Adventure · Drama. */
 	kindBits?: string[];
+	/** Films and shows: genre chips in place of `kindBits`. */
+	genres?: ReactNode;
 	actions: ReactNode;
 	synopsis: ReactNode;
 	/** Facts line under the synopsis: date, runtime, rating, country, status. */
@@ -118,11 +139,24 @@ export function ListingDetailHero({
 			}
 		>
 			{hasBackdrop ? null : <div className="mb-7 w-full">{posterMedia}</div>}
-			<ListingDetailTitleLockup title={title} logoUrl={logoUrl} />
+			{/* The notice floats above the visible title art so it never shifts the title off the art's foot. */}
+			<div className="flex w-full flex-col items-center">
+				<ListingDetailTitleLockup
+					title={title}
+					logoUrl={logoUrl}
+					notice={notice}
+				/>
+			</div>
+			{studios ? (
+				<div className="flex w-full flex-col items-center [&>*]:mt-2">
+					{studios}
+				</div>
+			) : null}
 			<ListingDetailHeroDotLine
 				bits={kindBits}
 				className="mt-3 text-foreground/80 text-sm"
 			/>
+			{genres ? <div className="mt-2">{genres}</div> : null}
 			<ListingDetailHeroArtDots className="mt-2.5" />
 			<div className="mt-5 flex w-full justify-center">{actions}</div>
 			<div className="flex w-full flex-col items-center">{synopsis}</div>

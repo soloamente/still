@@ -37,6 +37,7 @@ function CatalogGrid({
 				<button
 					key={`${listingKind}-${hit.id}`}
 					type="button"
+					aria-label={hit.title}
 					className="min-w-0 cursor-pointer rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
 					onClick={() => onPick(hit.id, listingKind)}
 				>

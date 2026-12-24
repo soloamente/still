@@ -16,6 +16,7 @@ import {
 import { eq } from "drizzle-orm";
 import type { ReactElement } from "react";
 
+import { ConfirmEmailCodeEmail } from "./emails/confirm-email-code";
 import { DeleteAccountEmail } from "./emails/delete-account";
 import { renderAuthEmail } from "./emails/render-email";
 import { ResetPasswordEmail } from "./emails/reset-password";
@@ -32,6 +33,7 @@ import {
 	handleDiscordAccountUnlinked,
 	kickDiscordPresenceGuildOnUserDelete,
 } from "./lib/discord-oauth-callback";
+import { emailChangeGuard } from "./lib/email-change-guard";
 import { polarClient } from "./lib/payments";
 import { buildPolarCheckoutProducts } from "./lib/polar-checkout-products";
 import { sendEmail } from "./lib/send-email";
@@ -216,7 +218,6 @@ export function createAuth() {
 			: undefined;
 	const databaseHooks = buildDatabaseHooks();
 	const isDevelopment = env.NODE_ENV === "development";
-	const shouldSendVerificationEmail = !isDevelopment;
 
 	return betterAuth({
 		database: drizzleAdapter(db, {
@@ -226,6 +227,7 @@ export function createAuth() {
 		}),
 		...(socialProviders ? { socialProviders } : {}),
 		databaseHooks,
+		hooks: { before: emailChangeGuard },
 		...(socialProviders
 			? {
 					account: {
@@ -256,12 +258,9 @@ export function createAuth() {
 				: []),
 		],
 		emailVerification: {
-			/**
-			 * Local dev often runs on LAN/mobile and doesn't have a convenient way
-			 * to complete email-link verification. Keep verification enabled in
-			 * production while skipping auto-send in development.
-			 */
-			sendOnSignUp: shouldSendVerificationEmail,
+			// Setup asks for an emailed code, so sign-up sends no link of its own.
+			// The link is still what the "Verify your email" banner sends.
+			sendOnSignUp: false,
 			autoSignInAfterVerification: true,
 			expiresIn: 60 * 60 * 24,
 			sendVerificationEmail: async ({ user, url }) => {
@@ -351,15 +350,26 @@ export function createAuth() {
 			lastLoginMethod({
 				customResolveMethod: (ctx) => resolveExtraLoginMethod(ctx.path),
 			}),
-			// 6-digit email sign-in code. Sign-up is open, so a code for a new
-			// email creates the account. Codes are stored hashed.
+			// 6-digit email codes, for signing in and for confirming the address
+			// during setup. Sign-up is open, so a sign-in code for a new email
+			// creates the account. Codes are stored hashed.
 			emailOTP({
 				otpLength: EMAIL_SIGN_IN_CODE.length,
 				expiresIn: EMAIL_SIGN_IN_CODE.expiresInSeconds,
 				allowedAttempts: EMAIL_SIGN_IN_CODE.allowedAttempts,
 				storeOTP: "hashed",
+				// Only before the address is confirmed: see `emailChangeGuard`.
+				changeEmail: { enabled: true },
 				sendVerificationOTP: async ({ email, otp, type }) => {
 					if (!shouldSendEmailOtp(type)) return;
+					if (type !== "sign-in") {
+						await sendAuthEmail(
+							email,
+							ConfirmEmailCodeEmail({ code: otp }),
+							"Your Sense code",
+						);
+						return;
+					}
 					await sendAuthEmail(
 						email,
 						SignInCodeEmail({ code: otp }),

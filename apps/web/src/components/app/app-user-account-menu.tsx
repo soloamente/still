@@ -56,7 +56,7 @@ export const accountMenuItemClassName = cn(
 	"not-data-[variant=destructive]:[@media(hover:hover)]:hover:bg-background",
 );
 
-/** Primary destinations — same weight and inset rhythm as Log out (without destructive chrome). */
+/** Primary destinations — same weight and inset rhythm as Sign out (without destructive chrome). */
 export const accountMenuPrimaryItemClassName = cn(
 	accountMenuItemClassName,
 	"font-semibold",
@@ -88,7 +88,7 @@ export const accountMenuContentClassName = cn(
 );
 
 /**
- * Rich account dropdown body: identity block, primary patron routes, settings, log out.
+ * Rich account dropdown body: identity block, primary patron routes, settings, sign out.
  */
 const STAFF_ROLES = ["owner", "admin", "moderator", "support"];
 
@@ -126,6 +126,7 @@ export function AppUserAccountMenuBody({
 						)}
 						planTier={user.planTier ?? null}
 						staffRole={user.staffRole ?? null}
+						presencePicker="start"
 					/>
 					<div className="min-w-0 flex-1">
 						<div className="flex flex-col gap-0">
@@ -299,7 +300,7 @@ export function AppUserAccountMenuBody({
 						})
 					}
 				>
-					Log out
+					Sign out
 				</DropdownMenuItem>
 			</DropdownMenuGroup>
 

@@ -32,6 +32,8 @@ function summaryPills(rows: readonly GameRequirementRow[]): string[] {
 	return pills;
 }
 
+type RequirementsTier = "minimum" | "recommended";
+
 function TierChip({ tier }: { tier: "minimum" | "recommended" }) {
 	return tier === "recommended" ? (
 		<span className="inline-flex h-6 items-center rounded-full bg-foreground px-2.5 font-semibold text-[0.6875rem] text-background uppercase tracking-wide">
@@ -44,15 +46,36 @@ function TierChip({ tier }: { tier: "minimum" | "recommended" }) {
 	);
 }
 
+/**
+ * Recommended is the spec to aim for, so it gets the brightest tile; Minimum
+ * recedes toward the card. Mixed from theme colors, no borders (surface depth only).
+ */
+const REQUIREMENTS_CARD_SURFACE_CLASS: Record<
+	"minimum" | "recommended",
+	string
+> = {
+	recommended:
+		"bg-[color-mix(in_oklab,var(--background),var(--foreground)_6%)]",
+	minimum: "bg-background/50",
+};
+
 function RequirementsCard({
 	tier,
 	rows,
+	className,
 }: {
-	tier: "minimum" | "recommended";
+	tier: RequirementsTier;
 	rows: readonly GameRequirementRow[];
+	className?: string;
 }) {
 	return (
-		<li className="flex min-w-0 flex-col gap-5 rounded-3xl bg-background p-5 text-left sm:p-6">
+		<li
+			className={cn(
+				"flex min-w-0 flex-col gap-5 rounded-3xl p-5 text-left sm:p-6",
+				REQUIREMENTS_CARD_SURFACE_CLASS[tier],
+				className,
+			)}
+		>
 			<div className="flex items-center justify-between gap-3">
 				<h3 className="font-semibold text-base text-foreground">
 					{tier === "recommended" ? "To play well" : "To run it"}
@@ -74,6 +97,11 @@ function RequirementsCard({
 		</li>
 	);
 }
+
+const TIER_OPTIONS: { id: RequirementsTier; label: string }[] = [
+	{ id: "minimum", label: "Minimum" },
+	{ id: "recommended", label: "Recommended" },
+];
 
 type RequirementsPlatform = "windows" | "mac" | "linux";
 
@@ -130,11 +158,16 @@ export function GameSystemRequirements({
 	const [selected, setSelected] = useState<RequirementsPlatform>(
 		available[0] ?? "windows",
 	);
+	/** Phones show one spec at a time; both sit side by side from `sm`. */
+	const [phoneTier, setPhoneTier] = useState<RequirementsTier>("minimum");
 	const platform = available.includes(selected)
 		? selected
 		: (available[0] ?? "windows");
 	const minimum = parseGameRequirements(byPlatform[platform]?.minimum);
 	const recommended = parseGameRequirements(byPlatform[platform]?.recommended);
+	const hasBothTiers = minimum.length > 0 && recommended.length > 0;
+	const phoneHidden = (tier: RequirementsTier) =>
+		hasBothTiers && phoneTier !== tier ? "max-sm:hidden" : undefined;
 	const pills = summaryPills(minimum.length ? minimum : recommended);
 	const hasRequirements = available.length > 0;
 	const showSection = hasRequirements || pcPlatforms.length > 0;
@@ -180,19 +213,36 @@ export function GameSystemRequirements({
 									))}
 								</ul>
 							) : null}
+							{hasBothTiers ? (
+								<div className="sm:hidden">
+									<SegmentedPillToolbar
+										layoutId="game-requirements-tier"
+										aria-label="Spec to show"
+										value={phoneTier}
+										onChange={setPhoneTier}
+										options={TIER_OPTIONS}
+									/>
+								</div>
+							) : null}
 							<ul
 								className={cn(
 									"grid w-full grid-cols-1 gap-3 sm:gap-4",
-									minimum.length && recommended.length
-										? "sm:grid-cols-2"
-										: "mx-auto max-w-md",
+									hasBothTiers ? "sm:grid-cols-2" : "mx-auto max-w-md",
 								)}
 							>
 								{minimum.length ? (
-									<RequirementsCard tier="minimum" rows={minimum} />
+									<RequirementsCard
+										tier="minimum"
+										rows={minimum}
+										className={phoneHidden("minimum")}
+									/>
 								) : null}
 								{recommended.length ? (
-									<RequirementsCard tier="recommended" rows={recommended} />
+									<RequirementsCard
+										tier="recommended"
+										rows={recommended}
+										className={phoneHidden("recommended")}
+									/>
 								) : null}
 							</ul>
 						</div>

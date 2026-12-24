@@ -93,7 +93,7 @@ export function MeProfileVisibilityToggle({
 			};
 
 	return (
-		<TooltipProvider delay={280} closeDelay={80}>
+		<TooltipProvider>
 			<LayoutGroup id="settings-profile-visibility">
 				<fieldset className="m-0 flex w-fit items-center rounded-full border-0 bg-card p-1">
 					<legend className="sr-only">Profile visibility</legend>

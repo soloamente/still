@@ -103,7 +103,7 @@ export function ProfileTabToolbar({
 					HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
 					"justify-center gap-0 pb-0 sm:overflow-visible",
 				)}
-				data-lenis-prevent-wheel
+				data-lenis-prevent-horizontal
 			>
 				<SegmentedPillToolbar
 					layoutId="profile-catalog-tab-pill"

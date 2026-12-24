@@ -8,8 +8,14 @@ import {
 	ProfileReviewTile,
 } from "@/components/profile/profile-reviews-panel";
 import { ProfileSocialEmpty } from "@/components/profile/profile-social-empty";
-import { fetchProfileReviews } from "@/lib/fetch-profile-reviews-client";
+import {
+	fetchProfileReviews,
+	type ProfileReviewsKind,
+} from "@/lib/fetch-profile-reviews-client";
 import { useInfinitePager } from "@/lib/use-infinite-pager";
+
+/** Stable empty seed — an inline `[]` would re-run the pager's reset effect every render. */
+const NO_SEEDS: ProfileReviewRow[] = [];
 
 /**
  * Patron reviews tab — paginated grid; loads all visible reviews via infinite scroll.
@@ -17,25 +23,28 @@ import { useInfinitePager } from "@/lib/use-infinite-pager";
 export function ProfileReviewsInfinitePanel({
 	handle,
 	isMe = false,
+	kind = "screen",
 }: {
 	handle: string;
 	isMe?: boolean;
+	/** `game` on the profile **Games** category. */
+	kind?: ProfileReviewsKind;
 }) {
 	const loadMore = useCallback(
 		async (page: number, signal: AbortSignal) => {
-			const res = await fetchProfileReviews(handle, page, { signal });
+			const res = await fetchProfileReviews(handle, page, { signal, kind });
 			if ("error" in res) return { error: true as const };
 			const nextCursor = page < res.total_pages ? page + 1 : null;
 			return { items: res.results, nextCursor };
 		},
-		[handle],
+		[handle, kind],
 	);
 
 	const { items, footerState, sentinelRef, retry } = useInfinitePager<
 		ProfileReviewRow,
 		number
 	>({
-		seeds: [],
+		seeds: NO_SEEDS,
 		initialCursor: 1,
 		loadMore,
 		getKey: (row) => row.review.id,
@@ -59,7 +68,11 @@ export function ProfileReviewsInfinitePanel({
 			<ProfileSocialEmpty
 				icon={MessageCircle}
 				title="No reviews yet"
-				body="Published write-ups show up here with ratings, reactions, and the film they are about."
+				body={
+					kind === "game"
+						? "Published game reviews show up here with ratings, reactions, and the game they are about."
+						: "Published write-ups show up here with ratings, reactions, and the film they are about."
+				}
 			/>
 		);
 	}
@@ -90,7 +103,7 @@ export function ProfileReviewsInfinitePanel({
 							className="rounded-full bg-background px-4 py-2 font-medium text-foreground text-sm"
 							onClick={retry}
 						>
-							Could not load reviews — try again
+							Couldn't load reviews — try again
 						</button>
 					) : null}
 				</div>

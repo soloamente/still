@@ -3,32 +3,26 @@
 import { cn } from "@still/ui/lib/utils";
 import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
-import type { ComponentPropsWithoutRef, Dispatch, SetStateAction } from "react";
-import { useState } from "react";
-
+import type { ComponentPropsWithoutRef } from "react";
 import { PatronPortraitAvatar } from "@/components/profile/patron-portrait-avatar";
-import {
-	MentionHoverPreviewLayer,
-	type MentionHoverPreviewState,
-	useMentionHoverPreviewHandlers,
-} from "@/components/review/mention-hover-preview";
+import { MentionHoverCard } from "@/components/review/mention-hover-card";
 import { castCrewMetaLine } from "@/lib/cast-crew-search-query";
 import {
 	type ContentMentionPart,
 	parseBodyWithMentions,
 } from "@/lib/content-mentions";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 const MENTION_LINK_CLASS =
-	"inline-flex max-w-full items-baseline gap-0.5 font-medium text-foreground/90 underline decoration-foreground/25 underline-offset-2 transition-colors [@media(hover:hover)]:hover:text-desert-orange [@media(hover:hover)]:hover:decoration-desert-orange/40";
+	"font-medium text-foreground/90 underline decoration-foreground/25 underline-offset-2 transition-colors [@media(hover:hover)]:hover:text-desert-orange [@media(hover:hover)]:hover:decoration-desert-orange/40";
 
 /** Name + outbound arrow — stored tokens hide `#` / `@` prefixes from readers. */
 function MentionLinkContent({ label }: { label: string }) {
 	return (
-		<span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">
-			<span>{label}</span>
+		<span>
+			{label}
 			<ArrowUpRight
-				className="size-3.5 shrink-0 translate-y-px opacity-80"
+				className="ml-0.5 inline size-3.5 align-[-0.15em] opacity-80"
 				aria-hidden
 			/>
 		</span>
@@ -44,66 +38,10 @@ type BodyWithMentionsProps = {
 	onMentionClick?: () => void;
 } & Omit<ComponentPropsWithoutRef<"span">, "children">;
 
-function mentionPartHref(part: ContentMentionPart): string | null {
-	if (part.type === "text") return null;
-	return part.href;
-}
-
 function mentionPartKey(part: ContentMentionPart, index: number): string {
 	if (part.type === "text") return `text-${index}-${part.value.length}`;
-	return `${part.type}-${part.href}-${part.label}`;
-}
-
-type MentionEntityPart = Exclude<ContentMentionPart, { type: "text" }>;
-
-/** Shared hover preview wiring for listing, person, and patron mention links. */
-function MentionLinkWithPreview({
-	part,
-	linkClassName,
-	onMentionClick,
-	setPreview,
-}: {
-	part: MentionEntityPart;
-	linkClassName: string;
-	onMentionClick?: () => void;
-	setPreview: Dispatch<SetStateAction<MentionHoverPreviewState | null>>;
-}) {
-	const hoverHandlers = useMentionHoverPreviewHandlers(part, setPreview);
-	const pointerProps = {
-		onPointerEnter: hoverHandlers.onPointerEnter,
-		onPointerMove: hoverHandlers.onPointerMove,
-		onPointerLeave: hoverHandlers.onPointerLeave,
-	};
-
-	if (onMentionClick) {
-		return (
-			<button
-				type="button"
-				className={cn(
-					linkClassName,
-					"inline cursor-pointer bg-transparent p-0",
-				)}
-				onClick={(event) => {
-					event.stopPropagation();
-					onMentionClick();
-				}}
-				{...pointerProps}
-			>
-				<MentionLinkContent label={part.label} />
-			</button>
-		);
-	}
-
-	return (
-		<Link
-			href={part.href}
-			className={linkClassName}
-			onClick={(event) => event.stopPropagation()}
-			{...pointerProps}
-		>
-			<MentionLinkContent label={part.label} />
-		</Link>
-	);
+	// A review can tag the same title twice; the index keeps those keys apart.
+	return `${part.type}-${index}-${part.href}`;
 }
 
 /** Renders review/comment copy with clickable listing, person, and patron links. */
@@ -116,34 +54,28 @@ export function BodyWithMentions({
 }: BodyWithMentionsProps) {
 	const parts = parseBodyWithMentions(body);
 	const linkClassName = mentionLinkClassName ?? MENTION_LINK_CLASS;
-	const [preview, setPreview] = useState<MentionHoverPreviewState | null>(null);
 
 	return (
-		<>
-			<span className={className} {...rest}>
-				{parts.map((part, index) => {
-					const partKey = mentionPartKey(part, index);
+		<span className={className} {...rest}>
+			{parts.map((part, index) => {
+				const partKey = mentionPartKey(part, index);
 
-					if (part.type === "text") {
-						return <span key={partKey}>{part.value}</span>;
-					}
+				if (part.type === "text") {
+					return <span key={partKey}>{part.value}</span>;
+				}
 
-					const href = mentionPartHref(part);
-					if (!href) return null;
-
-					return (
-						<MentionLinkWithPreview
-							key={partKey}
-							part={part}
-							linkClassName={linkClassName}
-							onMentionClick={onMentionClick}
-							setPreview={setPreview}
-						/>
-					);
-				})}
-			</span>
-			<MentionHoverPreviewLayer preview={preview} />
-		</>
+				return (
+					<MentionHoverCard
+						key={partKey}
+						part={part}
+						className={linkClassName}
+						onMentionClick={onMentionClick}
+					>
+						<MentionLinkContent label={part.label} />
+					</MentionHoverCard>
+				);
+			})}
+		</span>
 	);
 }
 
@@ -152,6 +84,7 @@ export const ReviewBodyWithMentions = BodyWithMentions;
 
 /** Compact row for the composer `#` listing picker. */
 export function ListingMentionPickerRow({
+	id,
 	title,
 	subtitle,
 	posterUrl,
@@ -159,6 +92,8 @@ export function ListingMentionPickerRow({
 	onSelect,
 	onMouseEnter,
 }: {
+	/** Lets a search field point at this row with `aria-activedescendant`. */
+	id?: string;
 	title: string;
 	subtitle: string;
 	posterUrl: string | null;
@@ -170,6 +105,7 @@ export function ListingMentionPickerRow({
 	return (
 		<button
 			type="button"
+			id={id}
 			role="option"
 			aria-selected={active}
 			className={cn(
@@ -186,7 +122,8 @@ export function ListingMentionPickerRow({
 			<div className="relative size-10 shrink-0 overflow-hidden rounded-lg bg-muted/40">
 				{posterUrl ? (
 					<Image
-						src={posterUrl}
+						src={tmdbCorsSrc(posterUrl)}
+						crossOrigin={tmdbCrossOrigin(posterUrl)}
 						alt=""
 						fill
 						sizes="40px"
@@ -207,6 +144,7 @@ export function ListingMentionPickerRow({
 
 /** Compact row for the composer `@` cast/crew picker. */
 export function PersonMentionPickerRow({
+	id,
 	name,
 	subtitle,
 	profileUrl,
@@ -214,6 +152,8 @@ export function PersonMentionPickerRow({
 	onSelect,
 	onMouseEnter,
 }: {
+	/** Lets a search field point at this row with `aria-activedescendant`. */
+	id?: string;
 	name: string;
 	subtitle: string;
 	profileUrl: string | null;
@@ -224,6 +164,7 @@ export function PersonMentionPickerRow({
 	return (
 		<button
 			type="button"
+			id={id}
 			role="option"
 			aria-selected={active}
 			className={cn(
@@ -239,7 +180,8 @@ export function PersonMentionPickerRow({
 			<div className="relative size-10 shrink-0 overflow-hidden rounded-full bg-muted/40">
 				{profileUrl ? (
 					<Image
-						src={profileUrl}
+						src={tmdbCorsSrc(profileUrl)}
+						crossOrigin={tmdbCrossOrigin(profileUrl)}
 						alt=""
 						fill
 						sizes="40px"
@@ -260,6 +202,7 @@ export function PersonMentionPickerRow({
 
 /** Compact row for the composer `@` patron picker. */
 export function PatronMentionPickerRow({
+	id,
 	displayName,
 	handle,
 	portraitUrl,
@@ -267,6 +210,8 @@ export function PatronMentionPickerRow({
 	onSelect,
 	onMouseEnter,
 }: {
+	/** Lets a search field point at this row with `aria-activedescendant`. */
+	id?: string;
 	displayName: string;
 	handle: string;
 	portraitUrl: string | null;
@@ -277,6 +222,7 @@ export function PatronMentionPickerRow({
 	return (
 		<button
 			type="button"
+			id={id}
 			role="option"
 			aria-selected={active}
 			className={cn(

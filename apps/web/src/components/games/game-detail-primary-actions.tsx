@@ -5,12 +5,11 @@ import IconPen2Fill from "@still/ui/icons/pen-2-fill";
 import { cn } from "@still/ui/lib/utils";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import {
 	ListingDetailTrailerCircleButton,
-	ListingDetailTrailerSheet,
+	type TrailerVideo,
 } from "@/components/detail/listing-detail-trailer";
 import {
 	type GameViewerLog,
@@ -18,7 +17,6 @@ import {
 } from "@/components/games/game-quick-log-sheet";
 import { AddToListControl } from "@/components/list/add-to-list-control";
 import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
-import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { DetailWatchlistButton } from "@/components/movie/detail-watchlist-button";
 import { useReviewComposer } from "@/components/review/review-composer";
 import { authClient } from "@/lib/auth-client";
@@ -31,8 +29,9 @@ import {
 	isDirectGameTrailerUrl,
 	youtubeVideoIdFromUrl,
 } from "@/lib/game-trailer-url";
-import { buildListingTrailerPlayerSrc } from "@/lib/listing-trailer-embed-src";
+import { announceSavedFlight } from "@/lib/saved-flight";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { toast } from "@/lib/toast";
 
 /**
  * Hero action row — same circles and pill as a film page.
@@ -66,27 +65,19 @@ export function GameDetailPrimaryActions({
 	const motionProps = useDetailActionMotion();
 	const [inWishlist, setInWishlist] = useState(viewerWishlist);
 	const [wishlistBusy, setWishlistBusy] = useState(false);
-	const [trailerOpen, setTrailerOpen] = useState(false);
 
 	const youtubeId = youtubeVideoIdFromUrl(trailerUrl);
-	const directTrailer = !youtubeId && isDirectGameTrailerUrl(trailerUrl);
-	const showTrailer = youtubeId != null || directTrailer;
-	const trailerEmbedSrc = useMemo(() => {
-		if (!trailerOpen || !youtubeId) return null;
-		const origin =
-			typeof window !== "undefined" ? window.location.origin : undefined;
-		return buildListingTrailerPlayerSrc("YouTube", youtubeId, origin);
-	}, [trailerOpen, youtubeId]);
+	const trailer = useMemo<TrailerVideo | null>(() => {
+		if (youtubeId) return { kind: "site", site: "YouTube", key: youtubeId };
+		return trailerUrl && isDirectGameTrailerUrl(trailerUrl)
+			? { kind: "file", url: trailerUrl }
+			: null;
+	}, [trailerUrl, youtubeId]);
 
 	const circle = cn(
 		"inline-flex size-12 shrink-0 items-center justify-center rounded-full bg-background text-foreground",
 		"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 		"disabled:pointer-events-none disabled:opacity-40",
-	);
-	/** Leading “Watch trailer” text pill before the first log — same as film/TV. */
-	const trailerPill = cn(
-		"inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-background px-4 font-medium text-foreground text-sm sm:px-5 sm:text-base",
-		DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	);
 	const primaryPill = cn(
 		"inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-foreground px-4 py-3 font-semibold text-background text-sm sm:px-5 sm:text-base",
@@ -145,10 +136,12 @@ export function GameDetailPrimaryActions({
 				},
 			);
 			if (!res.ok) throw new Error("wishlist failed");
+			if (next) announceSavedFlight({ imageUrl: coverUrl });
 		} catch {
 			setInWishlist(!next);
-			toast.error(
-				next ? "Could not save to wishlist" : "Could not update wishlist",
+			toast.failed(
+				next ? "Couldn't save to wishlist" : "Couldn't update wishlist",
+				() => toggleWishlist(),
 			);
 		} finally {
 			setWishlistBusy(false);
@@ -156,14 +149,14 @@ export function GameDetailPrimaryActions({
 	}
 
 	return (
-		<TooltipProvider delay={0} closeDelay={80}>
+		<TooltipProvider>
 			<LayoutGroup id={`game-detail-actions-${gameId}`}>
 				<motion.div
 					layout
 					className="flex w-full max-w-md origin-center items-center justify-center gap-2 sm:gap-3"
 				>
 					<AnimatePresence mode="popLayout" initial={false}>
-						{showTrailer ? (
+						{trailer ? (
 							<motion.div
 								key="trailer-slot"
 								layout
@@ -174,9 +167,9 @@ export function GameDetailPrimaryActions({
 							>
 								<ListingDetailTrailerCircleButton
 									title={title}
-									circleClassName={hasLog ? circle : trailerPill}
-									label={hasLog ? undefined : "Watch trailer"}
-									onOpen={() => setTrailerOpen(true)}
+									circleClassName={circle}
+									video={trailer}
+									artworkUrl={coverUrl}
 									layout
 								/>
 							</motion.div>
@@ -271,7 +264,12 @@ export function GameDetailPrimaryActions({
 								transition={motionProps.swapTransition}
 							>
 								<AddToListControl
-									media={{ listingKind: "game", gameId, title }}
+									media={{
+										listingKind: "game",
+										gameId,
+										title,
+										posterUrl: coverUrl,
+									}}
 								/>
 							</motion.div>
 						) : (
@@ -297,35 +295,6 @@ export function GameDetailPrimaryActions({
 					</AnimatePresence>
 				</motion.div>
 			</LayoutGroup>
-			{youtubeId ? (
-				<ListingDetailTrailerSheet
-					title={title}
-					open={trailerOpen}
-					onOpenChange={setTrailerOpen}
-					embedSrc={trailerEmbedSrc}
-				/>
-			) : null}
-			{directTrailer ? (
-				<DetailVaulSheet
-					open={trailerOpen}
-					onOpenChange={setTrailerOpen}
-					title={`Trailer — ${title}`}
-					description={`Trailer for ${title}`}
-					appStack
-				>
-					<div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-10">
-						<video
-							className="aspect-video w-full rounded-2xl bg-background object-cover"
-							controls
-							playsInline
-							preload="metadata"
-							src={trailerUrl ?? undefined}
-						>
-							<track kind="captions" />
-						</video>
-					</div>
-				</DetailVaulSheet>
-			) : null}
 		</TooltipProvider>
 	);
 }

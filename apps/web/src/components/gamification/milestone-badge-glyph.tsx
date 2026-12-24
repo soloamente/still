@@ -1,11 +1,11 @@
 import { cn } from "@still/ui/lib/utils";
 import { Award } from "lucide-react";
 import Image from "next/image";
-
 import {
 	BADGE_ARTWORK_IMAGE_CLASS,
 	isBadgeArtworkUrl,
 } from "@/lib/badge-artwork";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /**
  * Regular heptagon clip (flat-top) — matches profile milestone tray silhouette.
@@ -61,7 +61,8 @@ export function MilestoneBadgeGlyph({
 				)}
 			>
 				<Image
-					src={iconUrl}
+					src={tmdbCorsSrc(iconUrl)}
+					crossOrigin={tmdbCrossOrigin(iconUrl)}
 					alt={name}
 					width={68}
 					height={80}
@@ -83,7 +84,8 @@ export function MilestoneBadgeGlyph({
 		>
 			{iconUrl ? (
 				<Image
-					src={iconUrl}
+					src={tmdbCorsSrc(iconUrl)}
+					crossOrigin={tmdbCrossOrigin(iconUrl)}
 					alt=""
 					width={28}
 					height={28}

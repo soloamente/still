@@ -4,9 +4,9 @@ import { IconSearchDialogLists } from "@still/ui/icons/search-dialog-glyphs";
 import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
-
 import type { ListBoardRow } from "@/lib/list-board-row";
 import { listBoardRowPosterUrl } from "@/lib/list-cover-image";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /**
  * List rows for the search dialog when the `lists` tag is active.
@@ -37,7 +37,8 @@ export function SearchDialogListResults({
 							<div className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-background shadow-sm">
 								{thumb ? (
 									<Image
-										src={thumb}
+										src={tmdbCorsSrc(thumb)}
+										crossOrigin={tmdbCrossOrigin(thumb)}
 										alt=""
 										width={44}
 										height={44}

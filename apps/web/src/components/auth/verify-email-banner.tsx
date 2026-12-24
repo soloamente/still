@@ -2,8 +2,8 @@
 
 import { Button } from "@still/ui/components/button";
 import { useState } from "react";
-import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
+import { toast } from "@/lib/toast";
 
 /** Minimal session slice passed from the `(app)` RSC layout — avoids `server-only` imports. */
 export type VerifyEmailBannerSession = {
@@ -49,12 +49,12 @@ export function VerifyEmailBanner({
 				callbackURL: "/home",
 			});
 			if (error) {
-				toast.error(error.message ?? "Could not send verification email");
+				toast.error(error.message ?? "Couldn't send verification email");
 				return;
 			}
 			toast.success("Verification email sent");
 		} catch {
-			toast.error("Could not send verification email");
+			toast.error("Couldn't send verification email");
 		} finally {
 			setResending(false);
 		}

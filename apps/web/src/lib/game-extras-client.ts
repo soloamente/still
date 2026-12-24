@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-import { stillApiOrigin } from "@/lib/still-api-origin";
+import {
+	type GameResource,
+	useGameResource,
+} from "@/lib/game-media-credits-client";
 
 /** Mirrors `GameDetailExtras` from `apps/server/src/lib/game-detail-extras.ts`. */
 export type GameRelatedGame = {
@@ -17,6 +18,43 @@ export type GameAwardEntry = {
 	category: string | null;
 	status: "won" | "nominated";
 	year: number | null;
+};
+
+/** Mirrors `GameFacts` from `apps/server/src/lib/game-igdb-facts.ts`. */
+export type GameLanguage = {
+	name: string;
+	audio: boolean;
+	subtitles: boolean;
+	interface: boolean;
+};
+
+export type GameLinkKind =
+	| "official"
+	| "wiki"
+	| "wikipedia"
+	| "reddit"
+	| "discord"
+	| "youtube"
+	| "twitch";
+
+export type GameRelease = { platform: string; date: string };
+
+export type GameCompany = {
+	id: number;
+	name: string;
+	logoUrl: string | null;
+	developer: boolean;
+	publisher: boolean;
+};
+
+export type GameFacts = {
+	companies: GameCompany[];
+	themes: string[];
+	engines: string[];
+	releases: GameRelease[];
+	ageRatings: { board: string; label: string }[];
+	languages: GameLanguage[];
+	links: { kind: GameLinkKind; url: string }[];
 };
 
 export type GameDetailExtras = {
@@ -38,7 +76,9 @@ export type GameDetailExtras = {
 		players: { score: number; count: number } | null;
 		steam: { label: string; positivePercent: number; total: number } | null;
 	};
-	awards: GameAwardEntry[];
+	facts: GameFacts;
+	/** IGDB's own picks, closest first. */
+	similar: GameRelatedGame[];
 	series: {
 		name: string;
 		games: (GameRelatedGame & { isCurrent: boolean })[];
@@ -52,26 +92,13 @@ export type GameDetailExtras = {
 	};
 };
 
-/** Info-tab extras — loaded after the page paints; `null` while loading or on failure. */
-export function useGameExtras(gameId: number): GameDetailExtras | null {
-	const [extras, setExtras] = useState<GameDetailExtras | null>(null);
+export function useGameExtras(gameId: number): GameResource<GameDetailExtras> {
+	return useGameResource<GameDetailExtras>(gameId, "extras");
+}
 
-	useEffect(() => {
-		const controller = new AbortController();
-		setExtras(null);
-		fetch(`${stillApiOrigin()}/api/games/${gameId}/extras`, {
-			credentials: "include",
-			signal: controller.signal,
-		})
-			.then(async (res) => {
-				if (!res.ok) return;
-				setExtras((await res.json()) as GameDetailExtras);
-			})
-			.catch(() => {
-				// Aborted on unmount, or offline — the sections just stay hidden.
-			});
-		return () => controller.abort();
-	}, [gameId]);
-
-	return extras;
+/** Separate from extras: the awards source is slow and often busy. */
+export function useGameAwards(
+	gameId: number,
+): GameResource<{ awards: GameAwardEntry[] }> {
+	return useGameResource<{ awards: GameAwardEntry[] }>(gameId, "awards");
 }

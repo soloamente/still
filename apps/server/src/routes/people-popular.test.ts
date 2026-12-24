@@ -5,6 +5,7 @@ import { peopleRoute } from "./people";
 
 mock.module("../lib/tmdb", () => ({
 	tmdbApi: {
+		personCredits: async () => ({ id: 1, name: "Test Patron" }),
 		personPopular: async () => ({
 			results: [
 				{

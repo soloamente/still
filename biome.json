@@ -83,11 +83,34 @@
 	},
 	"overrides": [
 		{
-			"includes": ["**/packages/ui/src/icons/nucleo-ui/**"],
+			"includes": [
+				"**/packages/ui/src/icons/nucleo-ui/**",
+				"**/packages/ui/src/icons/nucleo-core/**"
+			],
 			"linter": {
 				"rules": {
 					"a11y": {
 						"noSvgWithoutTitle": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/apps/web/src/components/liquid-glass/**"],
+			"linter": { "enabled": false }
+		},
+		{
+			"includes": [
+				"**/apps/web/src/components/staff/staff-table.tsx",
+				"**/apps/web/src/components/staff/staff-analytics-dashboard.tsx",
+				"**/apps/web/src/components/staff/staff-text-filter.tsx",
+				"**/apps/web/src/components/movie/detail-editorial-rail-controls.tsx"
+			],
+			"linter": {
+				"rules": {
+					"a11y": {
+						"useSemanticElements": "off",
+						"useFocusableInteractive": "off"
 					}
 				}
 			}

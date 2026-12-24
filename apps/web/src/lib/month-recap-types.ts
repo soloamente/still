@@ -3,7 +3,12 @@ import type { PlanTierId } from "@still/plans";
 import type { DiaryMetalTier } from "@/lib/diary-metal-tier";
 import type { StaffRole } from "@/lib/staff-role-labels";
 
-export type MonthRecapCategoryId = "films" | "tv" | "reviews";
+export type MonthRecapCategoryId =
+	| "films"
+	| "tv"
+	| "episodes"
+	| "games"
+	| "reviews";
 
 export type MonthRecapEntry = {
 	rank: number;

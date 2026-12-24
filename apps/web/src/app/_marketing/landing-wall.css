@@ -1,0 +1,26 @@
+/*
+ * The two rows of covers slide in opposite directions as the page scrolls.
+ * Tied to the scroll position, so nothing moves on its own.
+ */
+.landing-wall-row {
+	margin-left: -12vw;
+}
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: view()) {
+		.landing-wall-row {
+			animation: landing-wall-slide linear both;
+			animation-timeline: view();
+		}
+		.landing-wall-row[data-reverse] {
+			animation-direction: reverse;
+		}
+	}
+}
+@keyframes landing-wall-slide {
+	from {
+		transform: translateX(8vw);
+	}
+	to {
+		transform: translateX(-14vw);
+	}
+}

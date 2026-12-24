@@ -13,7 +13,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-
 import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import {
 	COUNTRY_FLAG_RIM_SHADOW,
@@ -32,6 +31,7 @@ import {
 	findStreamingPricesForProvider,
 	type StreamingServicePrices,
 } from "@/lib/streaming-offer-prices";
+import { tmdbCorsSrc } from "@/lib/tmdb-poster-url";
 import {
 	useHorizontalRailPosterEdgeOpacity,
 	useHorizontalScrollFades,
@@ -215,7 +215,7 @@ export function MovieDetailStreaming({
 			{theatricalOnly ? (
 				<>
 					<p className="font-sans text-foreground text-lg">
-						Only in cinemas for now
+						Only in theaters for now
 					</p>
 					<p className="mx-auto mt-2 max-w-sm text-balance font-editorial text-muted-foreground text-sm leading-relaxed">
 						No streaming or rental options are listed yet. Check back when it
@@ -255,7 +255,7 @@ export function MovieDetailStreaming({
 				/>
 				<div
 					ref={providerRailRef}
-					data-lenis-prevent-wheel
+					data-lenis-prevent-horizontal
 					className="scrollbar-none flex flex-nowrap items-start gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]"
 					role="tablist"
 					aria-label="Streaming and rental services"
@@ -293,13 +293,14 @@ export function MovieDetailStreaming({
 								<span className="relative z-10 flex size-14 items-center justify-center overflow-hidden rounded-2xl bg-background">
 									{provider.logoPath ? (
 										<Image
-											src={TMDB_LOGO(provider.logoPath)}
+											src={tmdbCorsSrc(TMDB_LOGO(provider.logoPath))}
 											alt=""
 											width={56}
 											height={56}
 											className="size-full object-cover"
 											// Provider logos are tiny TMDb assets — skip Vercel optimization.
 											unoptimized
+											crossOrigin="anonymous"
 										/>
 									) : (
 										<span className="font-semibold text-[10px] uppercase tracking-wide">

@@ -14,9 +14,9 @@ const bronze = (id: string, category: string) => ({
 });
 
 describe("badge-prestige", () => {
-	test("hides volume milestone badges from profile showcase", () => {
+	test("leaves film-count badges to the cinema card", () => {
 		expect(isProfileShowcaseBadge(bronze("watch_1", "watch_milestone"))).toBe(
-			true,
+			false,
 		);
 		expect(isProfileShowcaseBadge(bronze("watch_10", "watch_milestone"))).toBe(
 			false,
@@ -35,7 +35,7 @@ describe("badge-prestige", () => {
 
 	test("pickProfileShowcaseBadges prefers higher prestige", () => {
 		const rows = pickProfileShowcaseBadges([
-			{ badge: bronze("watch_1", "watch_milestone") },
+			{ badge: bronze("rev_1", "reviewer") },
 			{
 				badge: {
 					id: "prestige_voice",
@@ -46,6 +46,6 @@ describe("badge-prestige", () => {
 			},
 			{ badge: bronze("watch_10", "watch_milestone") },
 		]);
-		expect(rows.map((r) => r.badge.id)).toEqual(["prestige_voice", "watch_1"]);
+		expect(rows.map((r) => r.badge.id)).toEqual(["prestige_voice", "rev_1"]);
 	});
 });

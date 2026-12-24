@@ -17,10 +17,10 @@ const LINKED_DATE = new Intl.DateTimeFormat("en", {
 });
 
 const TILE_CLASS =
-	"flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.25rem] bg-background px-2 py-4 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-foreground/35 [@media(hover:hover)]:hover:bg-background/70";
+	"flex w-full cursor-pointer flex-col items-center gap-2 rounded-[1.25rem] bg-card px-2 py-4 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-foreground/35 [@media(hover:hover)]:hover:bg-foreground/10";
 
 const MENU_CLASS =
-	"z-[250] min-w-48 rounded-2xl bg-popover p-1.5 text-popover-foreground transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none";
+	"z-[250] min-w-48 origin-(--transform-origin) rounded-2xl bg-popover p-1.5 text-popover-foreground transition-[opacity,scale] duration-150 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 motion-reduce:transition-none";
 
 const MENU_ROW_CLASS =
 	"flex w-full rounded-xl px-3 py-2 text-left text-sm outline-none";
@@ -38,7 +38,7 @@ function ProviderMark({ tile, celebrate }: { tile: Tile; celebrate: boolean }) {
 	const linked = tile.linkedAt !== null;
 	const animate = celebrate && !reduceMotion;
 	return (
-		<span className="relative flex size-10 items-center justify-center rounded-xl bg-card">
+		<span className="relative flex size-10 items-center justify-center rounded-xl bg-background">
 			<motion.span
 				animate={
 					animate

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { SIGN_IN_CODE_EXPIRES_MINUTES } from "../emails/sign-in-code";
 import {
 	EMAIL_SIGN_IN_CODE,
+	isBlockedEmailChange,
 	passkeyRelyingParty,
 	resolveExtraLoginMethod,
 	shouldSendEmailOtp,
@@ -24,11 +25,29 @@ describe("passkeyRelyingParty", () => {
 });
 
 describe("shouldSendEmailOtp", () => {
-	test("sends only sign-in codes", () => {
+	test("sends codes for signing in and confirming an address", () => {
 		expect(shouldSendEmailOtp("sign-in")).toBe(true);
 		expect(shouldSendEmailOtp("forget-password")).toBe(false);
-		expect(shouldSendEmailOtp("email-verification")).toBe(false);
-		expect(shouldSendEmailOtp("change-email")).toBe(false);
+		expect(shouldSendEmailOtp("email-verification")).toBe(true);
+		expect(shouldSendEmailOtp("change-email")).toBe(true);
+	});
+});
+
+describe("isBlockedEmailChange", () => {
+	test("an unconfirmed address can be corrected", () => {
+		expect(isBlockedEmailChange("/email-otp/change-email", false)).toBe(false);
+	});
+
+	test("a confirmed address can't be moved with a code", () => {
+		expect(isBlockedEmailChange("/email-otp/change-email", true)).toBe(true);
+		expect(isBlockedEmailChange("/email-otp/request-email-change", true)).toBe(
+			true,
+		);
+	});
+
+	test("leaves every other path alone", () => {
+		expect(isBlockedEmailChange("/sign-in/email-otp", true)).toBe(false);
+		expect(isBlockedEmailChange(undefined, true)).toBe(false);
 	});
 });
 

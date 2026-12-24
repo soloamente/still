@@ -112,6 +112,8 @@ describe("Steam connect return target", () => {
 
 	test("maps the target to a fixed Settings path", () => {
 		expect(steamConnectSettingsPath("security")).toBe("/me/settings/security");
-		expect(steamConnectSettingsPath("profile")).toBe("/me/settings/profile");
+		expect(steamConnectSettingsPath("profile")).toBe(
+			"/me/settings/connections",
+		);
 	});
 });

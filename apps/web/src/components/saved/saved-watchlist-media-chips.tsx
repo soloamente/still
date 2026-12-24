@@ -37,6 +37,9 @@ export function SavedWatchlistMediaChips() {
 			}}
 			options={OPTIONS}
 			compact
+			// Same treatment as the Saved section pills: card track, canvas pill.
+			className="bg-card"
+			indicatorClassName="bg-background"
 		/>
 	);
 }

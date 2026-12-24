@@ -3,8 +3,8 @@
  * error value shape (`res.error.value` is often a plain string). Falls back
  * to `fallback` when nothing usable is found.
  *
- * Shared across staff-panel components that surface API errors via `sonner`
- * toasts — previously duplicated verbatim in `staff-users-tab.tsx` and
+ * Shared across staff-panel components that surface API errors in toasts
+ * — previously duplicated verbatim in `staff-users-tab.tsx` and
  * `staff-content-actions.tsx`.
  */
 export function errorMessage(value: unknown, fallback: string): string {

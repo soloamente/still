@@ -1,11 +1,16 @@
 import type { PopularMovieSeed } from "@/components/movie/popular-movies-infinite";
+import type { CinemaCardData } from "@/lib/cinema-card/levels";
+import { FILM_LOGGED_EVENT } from "@/lib/cinema-card/upgrade";
 import type { HomeLeaderboardPeriod } from "@/lib/home-leaderboard-period";
 import type {
 	LeaderboardKind,
 	LeaderboardPayload,
 } from "@/lib/home-leaderboard-types";
 import type { HomeVenue } from "@/lib/home-venue";
-import type { LogCategoryRatingsPatch } from "@/lib/log-category-ratings";
+import type {
+	LogCategoryRatings,
+	LogCategoryRatingsPatch,
+} from "@/lib/log-category-ratings";
 import type {
 	MembersLeaderboardPayload,
 	MembersLeaderboardSort,
@@ -13,9 +18,11 @@ import type {
 import { isStillApiErrorPayload } from "@/lib/still-api-error-payload";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 import { dispatchTasteTitleConsumed } from "@/lib/taste-title-consumed-events";
-import type {
-	RecommendReasonCode,
-	RecommendSuggestion,
+import {
+	type OpenedRecommendation,
+	openedRecommendationSchema,
+	type RecommendReasonCode,
+	type RecommendSuggestion,
 } from "@/lib/title-recommendation";
 import type {
 	TvEpisodeSummary,
@@ -101,6 +108,8 @@ export async function fetchGamesSearch(
 		offset?: number;
 		/** IGDB company id from the Games studio rail. */
 		companyId?: number;
+		/** `genre:Adventure` style filters; all of them must match. */
+		facets?: readonly string[];
 	},
 ) {
 	const url = new URL("/api/games/search", stillApiOrigin());
@@ -108,6 +117,9 @@ export async function fetchGamesSearch(
 	if (q) url.searchParams.set("q", q);
 	if (init?.companyId != null && Number.isFinite(init.companyId)) {
 		url.searchParams.set("company", String(Math.floor(init.companyId)));
+	}
+	for (const facet of init?.facets ?? []) {
+		url.searchParams.append("facet", facet);
 	}
 	const limit = init?.limit;
 	if (limit !== undefined && Number.isFinite(limit) && limit > 0) {
@@ -285,7 +297,11 @@ export async function fetchListsSearch(
 		credentials: "include",
 		signal: init?.signal,
 	});
-	const data = (await response.json()) as unknown;
+	// Signed out, the server answers 401 with plain text — parsing it as JSON
+	// would throw and hide the "sign in" state from callers.
+	const data: unknown = response.ok
+		? await response.json()
+		: await response.text();
 	return {
 		data: response.ok ? data : null,
 		error: response.ok ? null : { status: response.status, raw: data },
@@ -626,6 +642,8 @@ export async function fetchTvDiscover(
 		genreIds?: number[];
 		keywordIds?: number[];
 		companyId?: number;
+		/** TMDb network id — server `?network=`. */
+		networkId?: number;
 		providerIds?: number[];
 		sortBy?: string;
 		/** TMDb `first_air_date.gte` — forwarded as `air_date_gte` on the API. */
@@ -670,6 +688,10 @@ export async function fetchTvDiscover(
 		tvCompanyId > 0
 	) {
 		url.searchParams.set("company", String(Math.floor(tvCompanyId)));
+	}
+	const networkId = init?.networkId;
+	if (networkId !== undefined && Number.isFinite(networkId) && networkId > 0) {
+		url.searchParams.set("network", String(Math.floor(networkId)));
 	}
 	const tvProviderIds = init?.providerIds?.filter(
 		(id) => Number.isFinite(id) && id > 0,
@@ -817,6 +839,18 @@ export async function fetchBadgesRecent(sinceIso: string) {
 		error: response.ok ? null : { status: response.status },
 		response,
 	};
+}
+
+/** Films seen and cinema card level of the signed-in person. */
+export async function fetchMyCinemaCard(
+	signal?: AbortSignal,
+): Promise<(CinemaCardData & { handle: string | null }) | null> {
+	const response = await fetch(
+		new URL("/api/badges/me/cinema-card", stillApiOrigin()),
+		{ credentials: "include", signal },
+	);
+	if (!response.ok) return null;
+	return (await response.json()) as CinemaCardData & { handle: string | null };
 }
 
 /** Cheap unread-badge count — avoids downloading the full inbox on every poll. */
@@ -1470,6 +1504,9 @@ export async function postLog(payload: {
 		body: JSON.stringify(payload),
 	});
 	const data = await parseJsonBlob(response);
+	if (response.ok && payload.movieId != null && !payload.rewatch) {
+		window.dispatchEvent(new Event(FILM_LOGGED_EVENT));
+	}
 	return {
 		ok: response.ok,
 		status: response.status,
@@ -1631,6 +1668,26 @@ export async function postRecommendationAction(
 	return { ok: response.ok, status: response.status };
 }
 
+/** Breaks the seal: marks it opened and returns the title, or null if it failed. */
+export async function openRecommendation(
+	recommendationId: string,
+): Promise<OpenedRecommendation | null> {
+	try {
+		const response = await fetch(
+			new URL(
+				`/api/recommendations/${encodeURIComponent(recommendationId)}/open`,
+				stillApiOrigin(),
+			),
+			{ method: "POST", credentials: "include" },
+		);
+		if (!response.ok) return null;
+		const data = (await response.json()) as { recommendation?: unknown };
+		return openedRecommendationSchema.parse(data.recommendation);
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Client load-more for the watchlist lobby — pages the personal list and maps
  * rows to poster seeds for `PopularMoviesInfinite`'s injected `loadPage`.
@@ -1688,6 +1745,8 @@ export type DiaryMovieResultRow = {
 		watchedAt: string;
 		createdAt: string;
 		rating: number | null;
+		categoryRatings: LogCategoryRatings | null;
+		note: string | null;
 		liked: boolean;
 		rewatch: boolean;
 		watchVenue: "theaters" | "streaming" | null;
@@ -1699,6 +1758,8 @@ export type DiaryTvGroupResultRow = {
 	kind: "tvGroup";
 	tv: { tmdbId: number; title: string; posterPath: string | null };
 	logCount: number;
+	/** Score of the whole-show log in tenths, when there is one. */
+	showRating: number | null;
 	primaryScope: {
 		logScope: "show" | "season" | "episode";
 		seasonNumber: number | null;

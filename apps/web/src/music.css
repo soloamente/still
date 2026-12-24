@@ -1,0 +1,591 @@
+/* Records, sleeves and the playing bars. Only transform and opacity move. */
+
+.music-disc {
+	position: relative;
+	display: block;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	overflow: hidden;
+}
+
+.music-disc-face {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background:
+		radial-gradient(
+			circle,
+			transparent 33%,
+			rgb(0 0 0 / 0.55) 33.5%,
+			transparent 36%
+		),
+		repeating-radial-gradient(circle, #1b1b1b 0 1px, #121212 1px 3px);
+	animation: music-spin 3.6s linear infinite paused;
+}
+
+.music-disc[data-spinning] .music-disc-face {
+	animation-play-state: running;
+	will-change: transform;
+}
+
+.music-disc-label {
+	position: absolute;
+	inset: 32%;
+	border-radius: 50%;
+	overflow: hidden;
+	background: #2a2a2a;
+}
+
+.music-disc-label img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+/* The light stays put while the record turns under it. */
+.music-disc::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background:
+		radial-gradient(circle, #0c0c0c 1.6%, transparent 2%),
+		conic-gradient(
+			from 20deg,
+			transparent 0 8%,
+			rgb(255 255 255 / 0.14) 13%,
+			transparent 18% 58%,
+			rgb(255 255 255 / 0.1) 63%,
+			transparent 68%
+		);
+}
+
+.music-sleeve {
+	position: relative;
+	display: block;
+	aspect-ratio: 1;
+}
+
+.music-sleeve-disc {
+	position: absolute;
+	inset: 3%;
+	transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.music-sleeve-cover {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: 0.75rem;
+	background: var(--background);
+	transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Half each way, so a tile at the edge of the grid keeps its record on screen. */
+@media (hover: hover) {
+	.music-tile:hover .music-sleeve[data-record="hover"] .music-sleeve-disc {
+		transform: translateX(11%);
+	}
+	.music-tile:hover .music-sleeve[data-record="hover"] .music-sleeve-cover {
+		transform: translateX(-6%);
+	}
+}
+
+.music-tile:has(:focus-visible)
+	.music-sleeve[data-record="hover"]
+	.music-sleeve-disc,
+.music-sleeve[data-record="hover"][data-playing] .music-sleeve-disc {
+	transform: translateX(11%);
+}
+
+.music-tile:has(:focus-visible)
+	.music-sleeve[data-record="hover"]
+	.music-sleeve-cover,
+.music-sleeve[data-record="hover"][data-playing] .music-sleeve-cover {
+	transform: translateX(-6%);
+}
+
+.music-sleeve[data-record="out"] .music-sleeve-disc {
+	transform: translateX(34%);
+}
+
+.music-hero-sleeve {
+	transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.music-hero-sleeve .music-sleeve-disc {
+	transition-duration: 520ms;
+}
+
+.music-hero-sleeve[data-playing] {
+	transform: translateX(-20%);
+}
+
+.music-hero-sleeve[data-playing] .music-sleeve-disc {
+	transform: translateX(44%);
+}
+
+.music-hero-sleeve .music-sleeve-cover {
+	border-radius: 1rem;
+}
+
+.music-bars {
+	display: inline-flex;
+	align-items: flex-end;
+	gap: 2px;
+	width: 14px;
+	height: 14px;
+}
+
+.music-bars > span {
+	flex: 1;
+	height: 100%;
+	border-radius: 1px;
+	background: currentColor;
+	transform: scaleY(0.35);
+	transform-origin: bottom;
+}
+
+.music-bars[data-playing] > span {
+	animation: music-bar 900ms ease-in-out infinite alternate;
+}
+
+.music-bars[data-playing] > span:nth-child(2) {
+	animation-delay: -420ms;
+	animation-duration: 700ms;
+}
+
+.music-bars[data-playing] > span:nth-child(3) {
+	animation-delay: -210ms;
+	animation-duration: 1100ms;
+}
+
+@keyframes music-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes music-bar {
+	from {
+		transform: scaleY(0.25);
+	}
+	to {
+		transform: scaleY(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.music-disc-face,
+	.music-bars[data-playing] > span {
+		animation: none;
+	}
+	.music-sleeve-disc,
+	.music-sleeve-cover,
+	.music-hero-sleeve,
+	.music-hero-sleeve .music-sleeve-disc {
+		transition: none;
+	}
+}
+
+/*
+ * While a preview plays on `/music` the page takes the cover's colour. Each
+ * surface mixes it into the theme's own colour, so every theme keeps its look
+ * and its text contrast. `<html>` keeps the theme's colours and `<body>` holds
+ * the mixes, because a variable can't mix with itself.
+ */
+html[data-music-tint] {
+	--music-tint: oklch(from var(--music-art, #333) 0.36 min(c, 0.12) h);
+	--music-base-background: var(--background);
+	--music-base-card: var(--card);
+	--music-base-popover: var(--popover);
+	--music-base-muted: var(--muted);
+	--music-base-muted-foreground: var(--muted-foreground);
+}
+
+html.theme-lobby-light[data-music-tint] {
+	--music-tint: oklch(from var(--music-art, #ccc) 0.84 min(c, 0.1) h);
+}
+
+html[data-music-tint] body {
+	--background: color-mix(
+		in oklab,
+		var(--music-tint) 58%,
+		var(--music-base-background)
+	);
+	--card: color-mix(in oklab, var(--music-tint) 46%, var(--music-base-card));
+	--popover: color-mix(
+		in oklab,
+		var(--music-tint) 46%,
+		var(--music-base-popover)
+	);
+	--muted: color-mix(in oklab, var(--music-tint) 46%, var(--music-base-muted));
+	--muted-foreground: color-mix(
+		in oklab,
+		var(--foreground) 35%,
+		var(--music-base-muted-foreground)
+	);
+}
+
+/*
+ * The colours change once and only the surfaces fade. Gliding the variables
+ * themselves restyles the whole document on every frame.
+ */
+html.music-tint-fading
+:is(body, [class*="bg-background"], [class*="bg-card"], [class*="bg-muted"]) {
+	transition: background-color 600ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html.music-tint-fading
+		:is(
+			body,
+			[class*="bg-background"],
+			[class*="bg-card"],
+			[class*="bg-muted"]
+		) {
+		transition: none;
+	}
+}
+
+/*
+ * The row of discs on `/music`. The rail scrolls and snaps; `disc-scene.ts`
+ * draws the same discs in 3D over it. Without WebGL the flat ones stay.
+ */
+.disc-row {
+	--tone: rgb(24, 24, 26);
+	position: relative;
+	margin-inline: calc(var(--bleed, 0px) * -1);
+	container-type: inline-size;
+}
+
+/* `use-disc-header-tone.ts` fades the header's surfaces instead. */
+html[data-disc-row][data-suggestion-tint] [data-app-sticky-chrome] {
+	transition: none;
+}
+
+.disc-row > * {
+	--disc: min(80cqw, 48svh);
+	--disc-pitch: calc(var(--disc) * 0.86);
+}
+
+@media (min-width: 640px) {
+	.disc-row > * {
+		--disc: min(46cqw, 52svh, 40rem);
+	}
+}
+
+.disc-stage {
+	position: relative;
+	height: calc(var(--disc) * 1.14);
+}
+
+.disc-canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.disc-row[data-3d] .disc-canvas {
+	opacity: 1;
+}
+
+.disc-rail {
+	position: absolute;
+	inset: 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x mandatory;
+	scrollbar-width: none;
+	cursor: grab;
+}
+
+.disc-rail::-webkit-scrollbar {
+	display: none;
+}
+
+.disc-rail[data-free] {
+	scroll-snap-type: none;
+	cursor: grabbing;
+}
+
+.disc-track {
+	display: flex;
+	width: max-content;
+	height: 100%;
+	padding-inline: calc((100cqw - var(--disc-pitch)) / 2);
+}
+
+.disc-slot {
+	position: relative;
+	flex: none;
+	width: var(--disc-pitch);
+	scroll-snap-align: center;
+	pointer-events: none;
+}
+
+.disc-button {
+	--near: 0;
+	--away: 0;
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: var(--disc);
+	height: var(--disc);
+	margin: calc(var(--disc) / -2) 0 0 calc(var(--disc) / -2);
+	border-radius: 50%;
+	cursor: pointer;
+	pointer-events: auto;
+	outline: none;
+	transform: perspective(60rem) rotateY(calc(var(--away) * -48deg))
+		scale(calc(0.78 + var(--near) * 0.22));
+	z-index: 1;
+}
+
+.disc-button:focus-visible {
+	outline: 2px solid var(--foreground);
+	outline-offset: 4px;
+}
+
+.disc-flat {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	border-radius: 50%;
+	mask-image: radial-gradient(circle, transparent 12%, #000 12.4%);
+}
+
+.disc-row[data-3d] .disc-flat {
+	opacity: 0;
+}
+
+/* The player's slider: only its thumb shows, over a bar drawn by the player. */
+.music-seek {
+	appearance: none;
+	background: transparent;
+	margin: 0;
+}
+
+.music-seek::-webkit-slider-runnable-track {
+	background: transparent;
+}
+
+.music-seek::-webkit-slider-thumb {
+	appearance: none;
+	width: 12px;
+	height: 12px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--foreground);
+}
+
+.music-seek::-moz-range-track {
+	background: transparent;
+}
+
+.music-seek::-moz-range-thumb {
+	width: 12px;
+	height: 12px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--foreground);
+}
+
+/*
+ * The player under the page. The tray wears the cover's colour, always dark
+ * enough for white text, and lighter than the page in the dark themes.
+ */
+/* Small text stays readable on the picture's colour, above all in light themes. */
+.music-detail-tone {
+	--muted-foreground: color-mix(in oklab, var(--foreground) 72%, transparent);
+}
+
+/*
+ * The page takes its picture's colour in every theme, so buttons on it lift
+ * from that colour instead of showing the theme's own grey.
+ */
+.music-detail-tone[style*="--detail-hero-tint"] {
+	--background: color-mix(
+		in oklab,
+		var(--foreground) 11%,
+		var(--detail-hero-tint)
+	);
+}
+
+/* The banner of an artist's page thins out into the page's colour. */
+.artist-banner {
+	height: min(44rem, 92svh);
+	/* Eased in many small steps, so there is no line where the fade starts or ends. */
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 0.88) 0.0%,
+		rgb(0 0 0 / 0.877) 7.1%,
+		rgb(0 0 0 / 0.86) 14.3%,
+		rgb(0 0 0 / 0.819) 21.4%,
+		rgb(0 0 0 / 0.753) 28.6%,
+		rgb(0 0 0 / 0.663) 35.7%,
+		rgb(0 0 0 / 0.556) 42.9%,
+		rgb(0 0 0 / 0.44) 50.0%,
+		rgb(0 0 0 / 0.324) 57.1%,
+		rgb(0 0 0 / 0.217) 64.3%,
+		rgb(0 0 0 / 0.127) 71.4%,
+		rgb(0 0 0 / 0.061) 78.6%,
+		rgb(0 0 0 / 0.02) 85.7%,
+		rgb(0 0 0 / 0.003) 92.9%,
+		rgb(0 0 0 / 0) 100.0%
+	);
+}
+
+.player-dock {
+	--dock-reserve: env(safe-area-inset-bottom, 0px);
+	--dock-corner: 2rem;
+	--dock-seed: var(--music-cover, #3f3f44);
+	/* Mixed like the page's own background, and dark whatever the picture. */
+	--dock-tint: color-mix(in oklab, var(--dock-seed) 48%, oklch(0.2 0 0));
+	--tray: oklch(from var(--dock-tint) min(l, 0.24) min(c, 0.09) h);
+}
+
+/*
+ * A page with a colour of its own (an album, an artist, a film) gives it to the
+ * player too, so the two never clash. The attribute says a colour is set.
+ */
+html[style*="--adaptive-seed"] .player-dock {
+	--dock-seed: var(--adaptive-seed);
+}
+
+html.adaptive-theme-gliding .player-dock-tray {
+	transition: none;
+}
+
+html.theme-lobby-light .player-dock {
+	--tray: oklch(from var(--dock-seed) 0.86 min(c, 0.05) h);
+}
+
+/* A coloured page is mid-toned in light themes, so the player goes under that. */
+html.theme-lobby-light[style*="--adaptive-seed"] .player-dock {
+	--tray: oklch(from var(--dock-seed) 0.64 min(c, 0.08) h);
+}
+
+html.theme-lobby-light[style*="--adaptive-seed"] .player-dock-tone {
+	--muted-foreground: color-mix(in oklab, var(--foreground) 90%, var(--tray));
+}
+
+/* On phones the tab bar lies on the tray. */
+@media (max-width: 767.98px) {
+	:root:has(nav[aria-label="Primary"][data-toast-avoid]) .player-dock {
+		--dock-reserve: calc(max(0.75rem, env(safe-area-inset-bottom)) + 4rem);
+	}
+}
+
+.player-dock-frame {
+	height: min(76svh, 42rem);
+	padding-bottom: var(--dock-reserve);
+}
+
+.player-dock-blur {
+	--band: 5rem;
+	top: calc(var(--band) * -1);
+	/* The part behind a closed player's handle and the tab bar. */
+	height: calc(var(--band) + 3rem + var(--dock-reserve));
+	pointer-events: none;
+}
+
+.player-dock-blur > * {
+	mask-image: linear-gradient(
+		to bottom,
+		transparent calc(var(--band) * (1 - var(--reach))),
+		#000 calc(var(--band) * (1 - var(--reach) * 0.6))
+	);
+}
+
+.player-dock-tray {
+	background: var(--tray);
+	transition: background-color 600ms ease-out;
+	/* A drag past the top never shows the page under it. */
+	bottom: -4rem;
+}
+
+.player-dock-tray::before,
+.player-dock-tray::after {
+	content: "";
+	position: absolute;
+	bottom: calc(100% - 0.5px);
+	width: var(--dock-corner);
+	height: var(--dock-corner);
+	background: inherit;
+}
+
+.player-dock-tray::before {
+	left: 0;
+	mask-image: radial-gradient(
+		circle at 100% 0,
+		transparent calc(var(--dock-corner) - 0.5px),
+		#000 var(--dock-corner)
+	);
+}
+
+.player-dock-tray::after {
+	right: 0;
+	mask-image: radial-gradient(
+		circle at 0 0,
+		transparent calc(var(--dock-corner) - 0.5px),
+		#000 var(--dock-corner)
+	);
+}
+
+.player-dock-tone {
+	--muted-foreground: color-mix(in oklab, var(--foreground) 74%, var(--tray));
+	--background: var(--tray);
+	--card: color-mix(in oklab, var(--foreground) 12%, var(--tray));
+	color: var(--foreground);
+}
+
+.player-dock-fade {
+	height: calc(var(--music-dock-h, 0px) + var(--dock-reserve) + 9rem);
+	/* Eased, never solid: the covers dim slowly and stay visible underneath. */
+	background: linear-gradient(
+		to top,
+		color-mix(in oklab, var(--background) 78%, transparent) 0%,
+		color-mix(in oklab, var(--background) 70%, transparent) 14%,
+		color-mix(in oklab, var(--background) 60%, transparent) 30%,
+		color-mix(in oklab, var(--background) 49%, transparent) 45%,
+		color-mix(in oklab, var(--background) 36%, transparent) 59%,
+		color-mix(in oklab, var(--background) 22%, transparent) 72%,
+		color-mix(in oklab, var(--background) 10%, transparent) 85%,
+		color-mix(in oklab, var(--background) 3%, transparent) 94%,
+		transparent
+	);
+}
+
+.player-dock-toasts {
+	height: calc(var(--music-dock-h, 0px) + var(--dock-reserve));
+}
+
+.player-dock-list {
+	mask-image: linear-gradient(#000 calc(100% - 3rem), transparent);
+}
+
+/* The last row of a page can scroll clear of the player. */
+#main-content {
+	padding-bottom: calc(10px + var(--music-dock-h, 0px));
+}
+
+@media (max-width: 767.98px) {
+	#main-content {
+		padding-bottom: calc(
+			4rem +
+			env(safe-area-inset-bottom) +
+			var(--music-dock-h, 0px)
+		);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.player-dock-tray {
+		transition: none;
+	}
+}

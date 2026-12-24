@@ -83,7 +83,7 @@ export const NOTIFICATION_KIND_REGISTRY = [
 	{
 		id: "tv.new_episode",
 		label: "New TV episodes",
-		description: "When a show you track airs a new episode.",
+		description: "On the day a show you're watching airs, once a day.",
 		defaultEnabled: true,
 		requiresOptIn: false,
 	},
@@ -109,6 +109,13 @@ export const NOTIFICATION_KIND_REGISTRY = [
 		requiresOptIn: false,
 	},
 	{
+		id: "roadmap.suggestion",
+		label: "Roadmap suggestions",
+		description: "When the Sense team answers a feature you suggested.",
+		defaultEnabled: true,
+		requiresOptIn: false,
+	},
+	{
 		id: "watchlist_now_streaming",
 		label: "Watchlist streaming",
 		description: "When a watchlisted title starts streaming in your region.",
@@ -128,6 +135,13 @@ export const NOTIFICATION_KIND_REGISTRY = [
 		label: "Favorite people streaming",
 		description:
 			"When a title featuring someone you Favorited starts streaming in your region.",
+		defaultEnabled: true,
+		requiresOptIn: false,
+	},
+	{
+		id: "music_artist_release",
+		label: "New music",
+		description: "When an artist you favorited puts out an album or EP.",
 		defaultEnabled: true,
 		requiresOptIn: false,
 	},
@@ -245,38 +259,49 @@ export interface DeliverNotificationInput {
 	context?: NotificationDeliveryContext;
 	/** Skip a profile read when the caller already loaded prefs (e.g. chat fan-out). */
 	prefs?: NotificationPrefs;
+	/** At most one row per user and key; a repeat run inserts nothing. */
+	dedupeKey?: string;
 }
 
 /**
  * Inserts an inbox row when the recipient's prefs allow it. Never throws to callers;
  * logs insert failures so parent actions (comment, follow, like) still succeed.
+ * Returns true only when a new row was written.
  */
 export async function deliverNotification(
 	input: DeliverNotificationInput,
-): Promise<void> {
+): Promise<boolean> {
 	try {
 		const prefs = input.prefs ?? (await loadPrefsForUser(input.userId));
 		if (
 			!isNotificationEnabled(prefs, input.kind, input.userId, input.context)
 		) {
-			return;
+			return false;
 		}
 		const notificationId = makeId("ntf");
-		await db.insert(notification).values({
-			id: notificationId,
-			userId: input.userId,
-			kind: input.kind,
-			title: input.title,
-			body: input.body ?? null,
-			payload: input.payload ?? {},
-		});
+		const rows = await db
+			.insert(notification)
+			.values({
+				id: notificationId,
+				userId: input.userId,
+				kind: input.kind,
+				title: input.title,
+				body: input.body ?? null,
+				payload: input.payload ?? {},
+				dedupeKey: input.dedupeKey ?? null,
+			})
+			.onConflictDoNothing()
+			.returning({ id: notification.id });
+		if (rows.length === 0) return false;
 		void publishRealtimeEvent(userInboxRoomId(input.userId), {
 			type: "notification.created",
 			notificationId,
 			kind: input.kind,
 		});
+		return true;
 	} catch (err) {
 		console.error("[notification-delivery]", input.kind, err);
+		return false;
 	}
 }
 

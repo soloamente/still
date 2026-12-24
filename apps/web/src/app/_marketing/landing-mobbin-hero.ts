@@ -25,10 +25,10 @@ export const LANDING_FEATURES_SECTION_TITLE_CLASS =
 
 /** Raised chapter shell — outer 24, pad 8, inner 16. */
 export const LANDING_CHAPTER_CARD_CLASS =
-	"rounded-mobbin-3xl bg-card p-2 sm:p-3";
+	"rounded-mobbin-3xl bg-background p-2 sm:p-3";
 
 export const LANDING_CHAPTER_WELL_CLASS =
-	"flex min-h-48 items-center justify-center rounded-2xl bg-background p-6 sm:min-h-56 sm:p-8";
+	"flex min-h-48 items-center justify-center rounded-2xl bg-card p-6 sm:min-h-56 sm:p-8";
 
 export const LANDING_SKIP_LINK_CLASS =
 	"sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:inline-flex focus:h-11 focus:items-center focus:rounded-full focus:bg-card focus:px-4 focus:font-sans focus:text-foreground focus:text-sm";

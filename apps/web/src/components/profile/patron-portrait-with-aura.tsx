@@ -2,14 +2,8 @@
 
 import type { PlanTierId } from "@still/plans";
 import { cn } from "@still/ui/lib/utils";
-import type { CSSProperties } from "react";
 
 import { AvatarAura } from "@/components/profile/avatar-aura/avatar-aura";
-import { AVATAR_AURA_OUTER_SCALE } from "@/components/profile/avatar-aura/avatar-aura-frame-path";
-import {
-	hasAvatarAuraVisual,
-	resolveAvatarAuraVisual,
-} from "@/components/profile/avatar-aura/avatar-aura-tier";
 import {
 	PatronOnlineDot,
 	type PatronPresenceDotState,
@@ -19,19 +13,25 @@ import {
 	PatronPortraitAvatar,
 	type PatronPortraitAvatarProps,
 } from "@/components/profile/patron-portrait-avatar";
+import { PresenceStatusPicker } from "@/components/profile/presence-status-picker";
 import {
 	usePatronPresenceState,
 	useViewerHandleForPresence,
 } from "@/components/realtime/patron-online-provider";
 import { isCircularPatronPortraitClass } from "@/lib/diary-metal-tier";
 import { formatPatronPresenceDotLabel } from "@/lib/listing-presence-copy";
+import { useOwnPresence } from "@/lib/own-presence";
 import { normalizePatronOnlineHandle } from "@/lib/patron-online-presence";
 
 import type { StaffRole } from "@/lib/staff-role-labels";
 
+/** From this size the box corner sits visibly off the circle, so the dot moves in. */
+const LARGE_PORTRAIT_PX = 96;
+const LARGE_PORTRAIT_DOT_CLASS = "right-[8%] bottom-[8%]";
+
 export type PatronPortraitWithAuraProps = PatronPortraitAvatarProps & {
 	planTier?: PlanTierId | string | null;
-	/** Staff rank — when set, shows the staff seal instead of plan-tier rim. */
+	/** Staff rank — when set, shows the staff ring instead of the plan ring. */
 	staffRole?: StaffRole | string | null;
 	/** When false, skip the global online-now badge (e.g. decorative placeholders). */
 	showOnlineStatus?: boolean;
@@ -40,10 +40,15 @@ export type PatronPortraitWithAuraProps = PatronPortraitAvatarProps & {
 	 * instead of the global batch online lookup.
 	 */
 	presenceState?: PatronPresenceDotState | null;
+	/**
+	 * Lets people change their status from their own dot. Other people's dots stay
+	 * plain. Never set it on a portrait inside a button or link.
+	 */
+	presencePicker?: "start" | "center";
 };
 
 /**
- * Patron portrait with plan-tier or staff scallop frame; hover sheen lives on AvatarAura.
+ * Patron portrait with a thin plan or staff ring (`AvatarAura`) and an online dot.
  */
 export function PatronPortraitWithAura({
 	planTier,
@@ -53,11 +58,16 @@ export function PatronPortraitWithAura({
 	height = 72,
 	showOnlineStatus = true,
 	presenceState: presenceStateProp,
+	presencePicker,
 	handle,
 	style,
 	...avatarProps
 }: PatronPortraitWithAuraProps) {
-	const viewerHandle = useViewerHandleForPresence();
+	const contextViewerHandle = useViewerHandleForPresence();
+	const own = useOwnPresence();
+	// The phone account sheet sits outside the presence provider.
+	const viewerHandle =
+		contextViewerHandle ?? (presencePicker ? own.handle : null);
 	const circularPortrait = isCircularPatronPortraitClass(className);
 	const fillsParent = Boolean(className?.includes("size-full"));
 	const useGlobalPresence = showOnlineStatus && presenceStateProp === undefined;
@@ -66,17 +76,18 @@ export function PatronPortraitWithAura({
 		useGlobalPresence,
 	);
 
-	const resolvedPresenceState: PatronPresenceDotState | null = !showOnlineStatus
-		? null
-		: presenceStateProp !== undefined
-			? presenceStateProp
-			: globalPresenceState;
-
 	const normalizedHandle = handle?.trim() ?? "";
 	const isViewerSelf =
 		normalizedHandle.length > 0 &&
 		Boolean(viewerHandle) &&
 		normalizePatronOnlineHandle(normalizedHandle) === viewerHandle;
+
+	const isDotHidden = !showOnlineStatus || presenceStateProp === null;
+	// Your own dot never waits for a title page's snapshot to catch up.
+	const ownDotState = isViewerSelf && own.handle ? own.state : null;
+	const resolvedPresenceState: PatronPresenceDotState | null = isDotHidden
+		? null
+		: (ownDotState ?? presenceStateProp ?? globalPresenceState);
 
 	const dotLabel =
 		resolvedPresenceState && handle
@@ -85,50 +96,30 @@ export function PatronPortraitWithAura({
 				})
 			: "";
 
-	const innerPortraitClassName = cn(
-		"size-full object-cover",
-		circularPortrait ? "rounded-full" : "rounded-[inherit]",
-	);
-
-	const auraVisual = resolveAvatarAuraVisual({ planTier, staffRole });
-	// Scale the layout box so the inset well keeps the intended face size; rim grows out.
-	const showAura = hasAvatarAuraVisual(auraVisual) && circularPortrait;
-	const layoutWidth = showAura ? width * AVATAR_AURA_OUTER_SCALE : width;
-	const layoutHeight = showAura ? height * AVATAR_AURA_OUTER_SCALE : height;
-
-	const auraExpandStyle: CSSProperties | undefined =
-		showAura && fillsParent
-			? {
-					width: `${AVATAR_AURA_OUTER_SCALE * 100}%`,
-					height: `${AVATAR_AURA_OUTER_SCALE * 100}%`,
-					left: `${((1 - AVATAR_AURA_OUTER_SCALE) / 2) * 100}%`,
-					top: `${((1 - AVATAR_AURA_OUTER_SCALE) / 2) * 100}%`,
-				}
+	const dotClassName =
+		circularPortrait && width >= LARGE_PORTRAIT_PX
+			? LARGE_PORTRAIT_DOT_CLASS
 			: undefined;
 
-	const portrait = showAura ? (
-		<AvatarAura
-			planTier={planTier}
-			staffRole={staffRole}
-			className={fillsParent ? "absolute" : "size-full"}
-			style={auraExpandStyle}
+	const portraitShapeClassName = circularPortrait
+		? "rounded-full"
+		: "rounded-[inherit]";
+
+	const portrait = (
+		<span
+			className={cn(
+				"relative size-full overflow-hidden",
+				portraitShapeClassName,
+			)}
 		>
 			<PatronPortraitAvatar
 				handle={handle}
 				{...avatarProps}
+				className={cn("size-full object-cover", portraitShapeClassName)}
 				width={width}
 				height={height}
-				className={cn(innerPortraitClassName, "rounded-full")}
 			/>
-		</AvatarAura>
-	) : (
-		<PatronPortraitAvatar
-			handle={handle}
-			className={innerPortraitClassName}
-			width={width}
-			height={height}
-			{...avatarProps}
-		/>
+		</span>
 	);
 
 	return (
@@ -138,30 +129,29 @@ export function PatronPortraitWithAura({
 				fillsParent && "size-full",
 				className,
 			)}
-			style={
-				style ??
-				(fillsParent ? undefined : { width: layoutWidth, height: layoutHeight })
-			}
+			style={style ?? (fillsParent ? undefined : { width, height })}
 		>
-			{showAura ? (
-				portrait
-			) : (
-				<span
-					className={cn(
-						"size-full overflow-hidden",
-						circularPortrait ? "rounded-full" : "rounded-[inherit]",
-					)}
-				>
+			{circularPortrait ? (
+				<AvatarAura planTier={planTier} staffRole={staffRole}>
 					{portrait}
-				</span>
+				</AvatarAura>
+			) : (
+				portrait
 			)}
-			{/* 14 must match AVATAR_AURA_WELL_INSET_PERCENT — static Tailwind so JIT keeps the class. */}
-			<PatronOnlineDot
-				presenceState={resolvedPresenceState}
-				label={dotLabel}
-				size={resolvePatronOnlineDotSize(width)}
-				className={showAura ? "right-[14%] bottom-[14%]" : undefined}
-			/>
+			{presencePicker && ownDotState && !isDotHidden ? (
+				<PresenceStatusPicker
+					align={presencePicker}
+					size={width >= 56 ? "lg" : "md"}
+					className={dotClassName}
+				/>
+			) : (
+				<PatronOnlineDot
+					presenceState={resolvedPresenceState}
+					label={dotLabel}
+					size={resolvePatronOnlineDotSize(width)}
+					className={dotClassName}
+				/>
+			)}
 		</span>
 	);
 }

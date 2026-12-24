@@ -20,17 +20,8 @@ export const streaksRoute = new Elysia({
 			const streak = await getWatchStreakSnapshot(user.id);
 			return { streak };
 		} catch (err) {
-			const detail = err instanceof Error ? err.message : String(err);
 			console.error("[streaks] me failed", err);
-			const missingTable =
-				detail.includes("user_streak") &&
-				(detail.includes("does not exist") || detail.includes("Failed query"));
-			return status(
-				503,
-				missingTable
-					? "Missing user_streak table — run `bun run db:migrate` from repo root (migrations 0011–0012 must be in the Drizzle journal), then restart the API."
-					: `Streak error: ${detail}`,
-			);
+			return status(503, "Couldn't load your streak. Try again.");
 		}
 	})
 	.post("/freeze", async ({ user, status }) => {

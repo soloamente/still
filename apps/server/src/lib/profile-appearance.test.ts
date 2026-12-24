@@ -8,13 +8,13 @@ import {
 
 describe("profile-appearance", () => {
 	test("validates accent and banner frame ids", () => {
-		expect(isProfileAccentId("desert")).toBe(true);
+		expect(isProfileAccentId("jade")).toBe(true);
 		expect(isProfileAccentId("invalid")).toBe(false);
 		expect(isProfileBannerFrameId("cinema")).toBe(true);
 		expect(isProfileBannerFrameId("none")).toBe(true);
 	});
 
 	test("profileAccentHex maps presets", () => {
-		expect(profileAccentHex("copper")).toBe("#b75928");
+		expect(profileAccentHex("jade")).toBe("#2f9e77");
 	});
 });

@@ -24,6 +24,7 @@ import { AchievementsTabToolbar } from "@/components/gamification/achievements-t
 import { AchievementsTopBar } from "@/components/gamification/achievements-top-bar";
 import { AchievementsWatchStreakCard } from "@/components/gamification/achievements-watch-streak-card";
 import type { AchievementsLobbyTabId } from "@/lib/achievements-lobby-tab";
+import type { CinemaCardData } from "@/lib/cinema-card/levels";
 import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-catalogue-layout";
 
 export type AchievementsLobbyProps = {
@@ -39,6 +40,8 @@ export type AchievementsLobbyProps = {
 		unlockedAt: string | Date | null;
 	}[];
 	challenges: ChallengeListItem[];
+	/** Null when it could not be read. */
+	cinemaCard: CinemaCardData | null;
 };
 
 function mergeAchievementRows(
@@ -70,6 +73,7 @@ export function AchievementsLobby({
 	achievementCatalog,
 	userAchievements,
 	challenges,
+	cinemaCard,
 }: AchievementsLobbyProps) {
 	const goalRows = mergeAchievementRows(achievementCatalog, userAchievements);
 
@@ -111,6 +115,8 @@ export function AchievementsLobby({
 						<AchievementsBadgesPanel
 							catalog={badgeCatalog}
 							earned={earnedBadges}
+							cinemaCard={cinemaCard}
+							handle={handle}
 						/>
 					) : activeTab === "challenges" ? (
 						<AchievementsChallengesPanel initialChallenges={challenges} />

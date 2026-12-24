@@ -50,6 +50,32 @@ describe("buildBrowseSurfaceNavigateHref", () => {
 		expect(href).toBe("/home?sort=latest");
 	});
 
+	test("movies off /home reopens the series grid when it was last browsed", () => {
+		const href = buildBrowseSurfaceNavigateHref("movies", {
+			isHomeLobby: false,
+			currentParams: new URLSearchParams(),
+			persisted: {
+				...emptyHomeLobbyPersisted(),
+				lastBrowseSurface: "tv",
+				tv: { sort: "popular", venue: "streaming", run: "ongoing" },
+			},
+		});
+		expect(href).toContain("browse=tv");
+	});
+
+	test("movies off /home keeps the films grid when films were last browsed", () => {
+		const href = buildBrowseSurfaceNavigateHref("movies", {
+			isHomeLobby: false,
+			currentParams: new URLSearchParams(),
+			persisted: {
+				...emptyHomeLobbyPersisted(),
+				lastBrowseSurface: "movies",
+				movies: { sort: "popular", venue: "theaters" },
+			},
+		});
+		expect(href).not.toContain("browse=tv");
+	});
+
 	test("off /home uses persisted href builder", () => {
 		const href = buildBrowseSurfaceNavigateHref("community", {
 			isHomeLobby: false,

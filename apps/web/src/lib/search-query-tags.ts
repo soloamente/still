@@ -21,15 +21,39 @@ const TAG_SUGGESTION_STUDIO_LIMIT = 22;
 const TAG_SUGGESTION_STREAMING_LIMIT = 14;
 const TAG_SUGGESTION_TOTAL_LIMIT = 28;
 
+export type GameFacetKind =
+	| "genre"
+	| "theme"
+	| "engine"
+	| "mode"
+	| "perspective"
+	| "age";
+
+export type MusicFacetKind = "genre" | "label";
+
 export type SearchDialogGenre = { id: number; name: string };
 
 /** Committed filter chip in the home search token field. */
 export type SearchTag =
-	| { kind: "studio"; id: number; name: string; logoUrl: string | null }
+	| {
+			kind: "studio";
+			id: number;
+			name: string;
+			logoUrl: string | null;
+			/**
+			 * Omitted studios are film companies. Game studios stay off TMDb. A
+			 * network is where a show first aired: its own TMDb ids, shows only.
+			 */
+			catalogue?: "film" | "game" | "network";
+	  }
 	| { kind: "streaming"; id: number; name: string; logoUrl: string | null }
 	| { kind: "media"; listingKind: "movie" | "tv" | "game" }
 	| { kind: "genre"; id: number; name: string; listingKind: "movie" | "tv" }
 	| { kind: "curated"; slug: string; label: string }
+	/** Games only, matched by IGDB name; `age` reads "PEGI 18". */
+	| { kind: "gameFacet"; facet: GameFacetKind; name: string }
+	/** Music only, matched by name. */
+	| { kind: "musicFacet"; facet: MusicFacetKind; name: string }
 	| { kind: "lists" };
 
 /** One row in the Tab-completion menu. */
@@ -40,6 +64,7 @@ export type TagSuggestion =
 			name: string;
 			logoUrl: string | null;
 			label: string;
+			catalogue?: "film" | "game";
 	  }
 	| {
 			kind: "streaming";
@@ -75,13 +100,29 @@ export function genreNameMatchesToken(name: string, token: string): boolean {
 		.some((word) => word.length > 0 && word.startsWith(q));
 }
 
+/**
+ * Game companies and networks carry their own logo. Looking theirs up by name or
+ * by film company id finds somebody else's.
+ */
+export function studioUsesOwnLogo(
+	tag: Pick<Extract<SearchTag, { kind: "studio" }>, "catalogue">,
+): boolean {
+	return tag.catalogue === "game" || tag.catalogue === "network";
+}
+
 /** Stable React key for a committed tag pill. */
 export function searchTagKey(tag: SearchTag): string {
-	if (tag.kind === "studio") return `studio-${tag.id}`;
+	if (tag.kind === "studio") {
+		return tag.catalogue === "network"
+			? `network-${tag.id}`
+			: `studio-${tag.id}`;
+	}
 	if (tag.kind === "streaming") return `streaming-${tag.id}`;
 	if (tag.kind === "media") return `media-${tag.listingKind}`;
 	if (tag.kind === "genre") return `genre-${tag.listingKind}-${tag.id}`;
 	if (tag.kind === "curated") return `curated-${tag.slug}`;
+	if (tag.kind === "gameFacet") return `game-${tag.facet}-${tag.name}`;
+	if (tag.kind === "musicFacet") return `music-${tag.facet}-${tag.name}`;
 	return "lists";
 }
 
@@ -99,7 +140,7 @@ export function deriveSearchState(tags: SearchTag[]) {
 	);
 	const lists = tags.some((t) => t.kind === "lists");
 	return {
-		studioId: studio?.id ?? null,
+		studioId: studio && studio.catalogue !== "network" ? studio.id : null,
 		streamingProviderId: streaming?.id ?? null,
 		listingKind: (media?.listingKind ?? "movie") as "movie" | "tv" | "game",
 		resultMode: lists ? ("lists" as const) : ("catalogue" as const),
@@ -107,14 +148,18 @@ export function deriveSearchState(tags: SearchTag[]) {
 }
 
 export type CatalogueFilterBundle = ReturnType<typeof deriveSearchState> & {
+	/** Set only while searching shows. */
+	networkId: number | null;
 	genreIds: number[];
 	keywordIds: number[];
+	/** `genre:Adventure` filters for the games search; empty on films and shows. */
+	gameFacets: string[];
 };
 
 /** Merge explicit genre pills + curated rules into TMDb discover AND params. */
 export function deriveCatalogueFilterBundle(
 	tags: SearchTag[],
-	listingKindOverride?: "movie" | "tv",
+	listingKindOverride?: "movie" | "tv" | "game",
 ): CatalogueFilterBundle {
 	const base = deriveSearchState(tags);
 	const hasMediaTag = tags.some((t) => t.kind === "media");
@@ -141,7 +186,50 @@ export function deriveCatalogueFilterBundle(
 		}
 	}
 
-	return { ...base, listingKind, genreIds, keywordIds };
+	const studio = tags.find(
+		(tag): tag is Extract<SearchTag, { kind: "studio" }> =>
+			tag.kind === "studio",
+	);
+	return {
+		...base,
+		studioId: studioIdForListing(studio, listingKind),
+		networkId:
+			listingKind === "tv" && studio?.catalogue === "network"
+				? studio.id
+				: null,
+		listingKind,
+		genreIds,
+		keywordIds,
+		gameFacets:
+			listingKind === "game"
+				? tags.flatMap((tag) =>
+						tag.kind === "gameFacet" ? [`${tag.facet}:${tag.name}`] : [],
+					)
+				: [],
+	};
+}
+
+/** Film company ids stay on films and shows. Game company ids stay on games. */
+function studioIdForListing(
+	studio: Extract<SearchTag, { kind: "studio" }> | undefined,
+	listingKind: "movie" | "tv" | "game",
+): number | null {
+	if (!studio) return null;
+	const catalogue = studio.catalogue ?? "film";
+	if (listingKind === "game") return catalogue === "game" ? studio.id : null;
+	return catalogue === "film" ? studio.id : null;
+}
+
+/** Below this a curated tag would claim too much: "a" should still reach A24. */
+const CURATED_LEAD_MIN_LENGTH = 3;
+
+/**
+ * A name typed in full beats longer names that start with it, and our own
+ * shortcuts beat channels: "anime" is Anime, not "Anime Generation Amazon Channel".
+ */
+function leadsTagSuggestions(row: TagSuggestion, query: string): boolean {
+	if (row.label.toLowerCase() === query) return true;
+	return row.kind === "curated" && query.length >= CURATED_LEAD_MIN_LENGTH;
 }
 
 /** Rank autocomplete rows for the active input token (prefix match). */
@@ -174,6 +262,7 @@ export function rankTagSuggestions(
 				name: s.name,
 				logoUrl: s.logoUrl,
 				label: s.name,
+				...(s.catalogue === "game" ? { catalogue: "game" as const } : {}),
 			});
 		}
 		studioRows.sort((a, b) => {
@@ -259,7 +348,22 @@ export function rankTagSuggestions(
 		out.push({ kind: "lists", label: "Lists" });
 	}
 
-	return out.slice(0, TAG_SUGGESTION_TOTAL_LIMIT);
+	const leads = out.filter((row) => leadsTagSuggestions(row, q));
+	const rest = out.filter((row) => !leadsTagSuggestions(row, q));
+	return [...leads, ...rest].slice(0, TAG_SUGGESTION_TOTAL_LIMIT);
+}
+
+/**
+ * The People tab searches names, so film filters must not claim what is typed:
+ * a suggestion takes over Tab and the arrow keys. Only the Lists mode stays.
+ */
+export function rankPeopleTabSuggestions(
+	token: string,
+	existingTags: SearchTag[],
+): TagSuggestion[] {
+	return rankTagSuggestions(token, [], [], "movie", existingTags).filter(
+		(suggestion) => suggestion.kind === "lists",
+	);
 }
 
 export function suggestionToTag(suggestion: TagSuggestion): SearchTag {
@@ -269,6 +373,9 @@ export function suggestionToTag(suggestion: TagSuggestion): SearchTag {
 			id: suggestion.id,
 			name: suggestion.name,
 			logoUrl: suggestion.logoUrl,
+			...(suggestion.catalogue === "game"
+				? { catalogue: "game" as const }
+				: {}),
 		};
 	}
 	if (suggestion.kind === "streaming") {
@@ -333,6 +440,11 @@ export function upsertTag(tags: SearchTag[], next: SearchTag): SearchTag[] {
 		];
 	}
 
+	if (next.kind === "gameFacet") {
+		const key = searchTagKey(next);
+		return [...withoutLists.filter((t) => searchTagKey(t) !== key), next];
+	}
+
 	return withoutLists;
 }
 
@@ -341,7 +453,9 @@ export const STRUCTURED_QUERY_SEP = " · ";
 
 /** Stable `?search=` token — studio id survives without the curated studio list. */
 function tagSegmentLabel(tag: SearchTag): string {
-	if (tag.kind === "studio") return `studio:${tag.id}`;
+	if (tag.kind === "studio") {
+		return `${tag.catalogue === "network" ? "network" : "studio"}:${tag.id}`;
+	}
 	if (tag.kind === "streaming") return `streaming:${tag.id}`;
 	if (tag.kind === "media") {
 		if (tag.listingKind === "movie") return "Films";
@@ -350,6 +464,7 @@ function tagSegmentLabel(tag: SearchTag): string {
 	}
 	if (tag.kind === "genre") return tag.name;
 	if (tag.kind === "curated") return tag.label;
+	if (tag.kind === "gameFacet" || tag.kind === "musicFacet") return tag.name;
 	return "Lists";
 }
 
@@ -364,6 +479,7 @@ export function displayTagSegmentLabel(tag: SearchTag): string {
 	}
 	if (tag.kind === "genre") return tag.name;
 	if (tag.kind === "curated") return tag.label;
+	if (tag.kind === "gameFacet" || tag.kind === "musicFacet") return tag.name;
 	return "Lists";
 }
 
@@ -443,6 +559,17 @@ function parseStructuredQuerySegments(
 					});
 					continue;
 				}
+			}
+			const networkId = Number(/^network:(\d+)$/i.exec(seg)?.[1]);
+			if (networkId > 0) {
+				tags.push({
+					kind: "studio",
+					id: networkId,
+					name: "Network",
+					logoUrl: null,
+					catalogue: "network",
+				});
+				continue;
 			}
 			const studio = studios.find(
 				(s) =>

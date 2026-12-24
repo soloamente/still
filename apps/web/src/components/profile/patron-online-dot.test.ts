@@ -7,7 +7,12 @@ describe("presenceDotSurfaceClass", () => {
 		expect(presenceDotSurfaceClass("active")).toContain("emerald");
 	});
 
-	test("away uses desert-orange", () => {
-		expect(presenceDotSurfaceClass("away")).toContain("desert-orange");
+	test("every status has its own color", () => {
+		const states = ["active", "away", "dnd", "offline"] as const;
+		expect(new Set(states.map(presenceDotSurfaceClass)).size).toBe(4);
+	});
+
+	test("away uses a fixed orange", () => {
+		expect(presenceDotSurfaceClass("away")).toContain("orange-400");
 	});
 });

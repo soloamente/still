@@ -29,6 +29,7 @@ import {
 	mergePersistFromHomeUrl,
 	readHomeLobbyPersisted,
 } from "@/lib/home-lobby-persist";
+import { lobbyReturnNavigateOptions } from "@/lib/listing-hero-transition";
 
 interface HomeBrowseSurfaceContextValue {
 	/** Optimistic or settled browse rail — drives the sliding pill. */
@@ -79,7 +80,7 @@ export function HomeBrowseSurfaceProvider({
 
 			if (!isHomeLobby) {
 				// Cross-route (/diary → /home) — push, not replace.
-				router.push(href);
+				router.push(href, lobbyReturnNavigateOptions());
 				return;
 			}
 
@@ -111,7 +112,7 @@ export function HomeBrowseSurfaceProvider({
 			const href = buildCatalogueMediaHref(media, persisted);
 
 			if (!isHomeLobby) {
-				router.push(href);
+				router.push(href, lobbyReturnNavigateOptions());
 				return;
 			}
 
@@ -137,9 +138,10 @@ export function HomeBrowseSurfaceProvider({
 
 	const prefetchBrowseSurface = useCallback(
 		(next: HomeBrowseSurface) => {
-			if (!isHomeLobby) return;
+			// Same href `selectBrowseSurface` pushes — also off `/home` (detail,
+			// diary), so the lobby shell is warm before the click.
 			const href = buildBrowseSurfaceNavigateHref(next, {
-				isHomeLobby: true,
+				isHomeLobby,
 				currentParams: new URLSearchParams(searchParams.toString()),
 			});
 			router.prefetch(href);
@@ -214,14 +216,20 @@ export function useHomeBrowseSurfaceOptional(): HomeBrowseSurfaceContextValue | 
 /**
  * Films / Shows on the catalogue filter row. Client-only so the server page
  * can render it without calling `useHomeBrowseSurface`.
+ * Pass distinct `layoutId` when two instances exist in the tree (leading vs
+ * centered) so the sliding indicator does not share one Motion layout id.
  */
-export function HomeCatalogueMediaPill() {
+export function HomeCatalogueMediaPill({
+	layoutId = "home-catalogue-media-pill",
+}: {
+	layoutId?: string;
+} = {}) {
 	const { activeBrowse, selectCatalogueMedia } = useHomeBrowseSurface();
 	const value: HomeCatalogueMedia = activeBrowse === "tv" ? "shows" : "films";
 
 	return (
 		<SegmentedPillToolbar
-			layoutId="home-catalogue-media-pill"
+			layoutId={layoutId}
 			aria-label="Films or shows"
 			value={value}
 			onChange={selectCatalogueMedia}

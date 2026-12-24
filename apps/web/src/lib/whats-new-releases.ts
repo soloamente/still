@@ -4,7 +4,21 @@
  * Full history lives in `product-changelog.ts` (`/changelog`).
  */
 
+/** Coded slide illustrations in `components/app/whats-new-visuals.tsx`. */
+export type WhatsNewVisualId =
+	| "music"
+	| "games"
+	| "today"
+	| "watch-tonight"
+	| "sign-in";
+
 export type WhatsNewSlideMedia =
+	| {
+			kind: "visual";
+			visual: WhatsNewVisualId;
+			/** Accessible name for the illustration. */
+			ariaLabel: string;
+	  }
 	| {
 			kind: "video";
 			src: string;
@@ -44,19 +58,35 @@ export type WhatsNewSlide = {
 	media?: WhatsNewSlideMedia;
 };
 
+/** Patron credited on the stacked dialog's front card. */
+export type WhatsNewContributor = {
+	/** Profile handle — portrait via `/api/profiles/avatar/:handle`. */
+	handle: string;
+	/** Display name shown on the chip. */
+	name: string;
+	/** Muted role after the name, e.g. "Bug reports". */
+	role: string;
+};
+
+/** Front "changelog" card — shown before the per-feature slides. */
+export type WhatsNewOverview = {
+	/** Card title, e.g. "August Changelog". */
+	title: string;
+	/** Short paragraph under the title. */
+	body: string;
+	/** Right-column topic pills. */
+	topics: readonly string[];
+	contributors?: readonly WhatsNewContributor[];
+};
+
 export type WhatsNewRelease = {
 	/** Stable release key — persisted per patron when they dismiss the dialog. */
 	id: string;
+	/** Front changelog card; Explore walks through `slides` behind it. */
+	overview: WhatsNewOverview;
 	/** Full changelog / release notes — slide CTA always links here. */
 	fullReleaseHref: string;
 	slides: WhatsNewSlide[];
-};
-
-/** Shared teaser while feature-specific clips land. */
-const WHATS_NEW_DEFAULT_VIDEO: WhatsNewSlideMedia = {
-	kind: "video",
-	src: "/campaigns/patch-0.3.3-video-cozy.mp4",
-	ariaLabel: "Sense product preview",
 };
 
 /**
@@ -64,48 +94,74 @@ const WHATS_NEW_DEFAULT_VIDEO: WhatsNewSlideMedia = {
  * (copy left / video right). Bump `id` so patrons who only saw Discord re-open.
  */
 export const CURRENT_WHATS_NEW_RELEASE: WhatsNewRelease = {
-	id: "2026-08-20-translate-fixes-v4",
+	id: "2026-12-24-music",
 	fullReleaseHref: "/changelog",
+	overview: {
+		title: "December Changelog",
+		body: "Music and games join films and series, home picks one title for you each day, and your watchlist helps you choose what to watch tonight.",
+		topics: ["Music", "Games", "Today on Sense", "Watch Tonight", "Sign-in"],
+	},
 	slides: [
 		{
-			title: "Translate reviews",
+			title: "Music is here",
 			description:
-				"Open a full review and tap Translate near the top of the reader. Sense detects the original language and shows a translation in your preferred language — film and show mentions stay intact.",
-			thanks: {
-				handle: "jdc",
-				for: "for suggesting translate reviews.",
-			},
-			media: WHATS_NEW_DEFAULT_VIDEO,
-		},
-		{
-			title: "Bug fixes throughout",
-			description:
-				"This patch focuses on reliability — smoother auth on mobile, sturdier catalogue and detail chrome, and fewer glitches when logging, browsing, and reading reviews.",
-			thanks: {
-				handle: "jdc",
-				for: "for helping surface several of these fixes.",
-			},
-			media: WHATS_NEW_DEFAULT_VIDEO,
-		},
-		{
-			title: "Small polish everywhere",
-			description:
-				"Empty posters and cast photos get a softer placeholder, and a handful of lobby and settings details got quieter visual cleanup.",
-			media: WHATS_NEW_DEFAULT_VIDEO,
-		},
-		{
-			title: "Discord activity for Pro",
-			description:
-				"Discord activity is an Attuned+ perk. Connect Discord so Listening, Playing, and Streaming can show on your profile and account menu.",
-			bodyParagraphs: [
-				"Discord activity is an Attuned+ perk. Connect Discord so Listening, Playing, and Streaming can show on your profile and account menu.",
-				"Connect ships when production is on — not on the free Still plan.",
-			],
+				"Open Music from the header to find albums, songs and artists. Log what you listen to with a score, play previews, and favorite the artists you like.",
 			detailCard: {
-				title: "What you unlock",
-				body: "Connect Discord once, then Listening, Playing, and Streaming can show on your profile and account menu. Privacy follows your existing presence settings.",
+				title: "Connect your music",
+				body: "Connect ListenBrainz or Cider in Settings to bring in your library and log the song that is playing.",
 			},
-			media: WHATS_NEW_DEFAULT_VIDEO,
+			media: {
+				kind: "visual",
+				visual: "music",
+				ariaLabel: "Three album covers and a log for Blonde, scored 9.2",
+			},
+		},
+		{
+			title: "Games are here",
+			description:
+				"Open Games from the header to browse what people are playing. Log a game with a score, hours, platform and status, write reviews, make game lists, and keep a wishlist.",
+			detailCard: {
+				title: "Connect Steam",
+				body: "Connect Steam in Settings to sign in with Steam and, if you choose, publish your Steam review when you log a game.",
+			},
+			media: {
+				kind: "visual",
+				visual: "games",
+				ariaLabel:
+					"Game covers and a log marked Finished, scored 8.5, 42 hours",
+			},
+		},
+		{
+			title: "Today on Sense",
+			description:
+				"Home now has one pick for you each day, chosen from your whole diary, with separate picks for films and series. Mark it watched in one tap, or tell Sense it is not for you.",
+			media: {
+				kind: "visual",
+				visual: "today",
+				ariaLabel:
+					"Today's pick card for Interstellar with Watched and Not interested",
+			},
+		},
+		{
+			title: "Watch tonight",
+			description:
+				"Your watchlist opens on one title to watch tonight, with where it is streaming, and Continue watching right under it. Filter it by the services you have.",
+			media: {
+				kind: "visual",
+				visual: "watch-tonight",
+				ariaLabel:
+					"Parasite as tonight's pick, with two series under Continue watching",
+			},
+		},
+		{
+			title: "Sign in your way",
+			description:
+				"Sign in with Google, Apple, Discord, GitHub, Twitch, X or Steam, with an email code, or with a passkey. Settings → Security shows your devices and sign-in methods.",
+			media: {
+				kind: "visual",
+				visual: "sign-in",
+				ariaLabel: "Passkey, email code and social sign-in options",
+			},
 		},
 	],
 };

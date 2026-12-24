@@ -4,7 +4,6 @@ import { useForm } from "@tanstack/react-form";
 import { useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import z from "zod";
 import { AuthServerError } from "@/components/auth/auth-motion-field";
 import { AuthSubmitButton } from "@/components/auth/auth-submit-button";
@@ -17,6 +16,7 @@ import {
 import { authClient } from "@/lib/auth-client";
 import { focusFirstInvalidField } from "@/lib/auth-field-a11y";
 import { sendSignInCodeErrorMessage } from "@/lib/sign-in-code";
+import { toast } from "@/lib/toast";
 
 const schema = z.object({
 	email: z.email("Enter a valid email"),
@@ -52,7 +52,7 @@ export function SignInForm({ redirectTo = "/home" }: { redirectTo?: string }) {
 				onSuccess: () => finishSignIn("Welcome back"),
 				onError: (err) => {
 					// Inline alert is announced; no duplicate toast.
-					setServerError(err.error.message || "Could not sign you in");
+					setServerError(err.error.message || "Couldn't sign you in");
 				},
 			});
 		},
@@ -145,7 +145,7 @@ export function SignInForm({ redirectTo = "/home" }: { redirectTo?: string }) {
 				<div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
 					<button
 						aria-busy={isSendingCode || undefined}
-						className={AUTH_TEXT_BUTTON_CLASS}
+						className={`${AUTH_TEXT_BUTTON_CLASS} min-w-44`}
 						disabled={isSendingCode}
 						onClick={sendCode}
 						type="button"

@@ -6,16 +6,13 @@ import IconStarFilled from "@still/ui/icons/star-filled";
 import IconStarOutline from "@still/ui/icons/star-outline";
 import { cn } from "@still/ui/lib/utils";
 import { motion } from "motion/react";
-import {
-	useEffect,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
-import { toast } from "sonner";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
-import { BELL_RING_ORIGIN_CLASS, ringBellElement } from "@/lib/bell-ring-animation";
+import {
+	BELL_RING_ORIGIN_CLASS,
+	ringBellElement,
+} from "@/lib/bell-ring-animation";
 import {
 	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	DETAIL_MOTION_PRESSABLE_CLASS,
@@ -26,6 +23,7 @@ import {
 	setPersonFavorite,
 	setPersonFavoriteAlerts,
 } from "@/lib/still-api-fetch";
+import { toast } from "@/lib/toast";
 
 const LABEL_WIDTH_EASE = "cubic-bezier(0.24, 1.34, 0.38, 1)";
 
@@ -116,9 +114,7 @@ export function PersonDetailFavoriteActions({
 						setAlertsEnabled(!next);
 						setFavorited(prevFavorited);
 						toast.error(
-							next
-								? "Couldn’t enable alerts"
-								: "Couldn’t turn off alerts",
+							next ? "Couldn’t enable alerts" : "Couldn’t turn off alerts",
 						);
 						return;
 					}
@@ -146,7 +142,7 @@ function FavoritePill({
 			className={cn(
 				"inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold text-sm sm:text-base",
 				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-				"disabled:pointer-events-none disabled:opacity-45 select-none",
+				"select-none disabled:pointer-events-none disabled:opacity-45",
 				favorited
 					? "bg-foreground text-background"
 					: cn(
@@ -179,14 +175,17 @@ function FavoritePill({
  * Notify control — confirmation is the pressed pill. Bell swings (damped) only
  * when turning on; label width grows into the longer copy without a snap.
  */
-function NotifyBellPill({
+export function NotifyBellPill({
 	on,
 	busy,
 	onToggle,
+	about = "new work",
 }: {
 	on: boolean;
 	busy: boolean;
 	onToggle: () => void | Promise<void>;
+	/** What the alerts are about, for the button's name. */
+	about?: string;
 }) {
 	const motionProps = useDetailActionMotion();
 	const bellRef = useRef<HTMLSpanElement>(null);
@@ -216,7 +215,7 @@ function NotifyBellPill({
 			className={cn(
 				"inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold text-sm sm:text-base",
 				"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-				"disabled:pointer-events-none disabled:opacity-45 select-none",
+				"select-none disabled:pointer-events-none disabled:opacity-45",
 				on
 					? "bg-foreground text-background"
 					: cn(
@@ -234,7 +233,7 @@ function NotifyBellPill({
 			aria-pressed={on}
 			aria-busy={busy || undefined}
 			aria-label={
-				on ? "You'll be notified — turn off alerts" : "Notify me about new work"
+				on ? "You'll be notified — turn off alerts" : `Notify me about ${about}`
 			}
 		>
 			<span

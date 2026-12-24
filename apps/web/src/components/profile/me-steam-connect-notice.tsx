@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
 import {
 	STEAM_CONNECT_NOTICE_PARAM,
 	steamConnectNoticeMessage,
 } from "@/lib/steam-connect-notice";
+import { toast } from "@/lib/toast";
 
 /**
  * Shows the Connect Steam callback outcome (`?steam=already_linked`) once, then

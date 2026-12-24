@@ -31,7 +31,12 @@ export type ForYouCandidate = {
 	popularity: number;
 };
 
-export type RankedForYou = ForYouCandidate & { score: number; because: string };
+export type RankedForYou = ForYouCandidate & {
+	score: number;
+	because: string;
+	/** Every seed this game is similar to, best liked first. */
+	becauseIds: number[];
+};
 
 /** How strongly a log says "more like this". Dropped games never seed picks. */
 export function seedWeight(
@@ -57,6 +62,22 @@ export function pickSeedGames(
 		.map(({ log }) => log);
 }
 
+/** Stored tenths: 7.0 and up counts as liked. */
+const LIKED_RATING = 70;
+
+/**
+ * The seeds worth naming as the reason for a pick: games rated below 7 are left
+ * out, unless they are the only ones.
+ */
+export function likedSeedIds(
+	ids: readonly number[],
+	logs: readonly GameLogSignal[],
+): number[] {
+	const ratingById = new Map(logs.map((log) => [log.igdbId, log.rating]));
+	const liked = ids.filter((id) => (ratingById.get(id) ?? 100) >= LIKED_RATING);
+	return liked.length > 0 ? liked : ids.slice(0, 1);
+}
+
 export function scoreForYouCandidates(input: {
 	seeds: readonly ForYouSeed[];
 	/** Seed igdbId → IGDB similar_games ids. */
@@ -78,13 +99,15 @@ export function scoreForYouCandidates(input: {
 	for (const candidate of input.candidates) {
 		if (input.ownedIds.has(candidate.igdbId)) continue;
 		let similarScore = 0;
-		let because: ForYouSeed | null = null;
+		const matches: ForYouSeed[] = [];
 		for (const seed of input.seeds) {
 			if (!input.similarBySeed.get(seed.igdbId)?.includes(candidate.igdbId))
 				continue;
 			similarScore += seed.weight;
-			if (!because || seed.weight > because.weight) because = seed;
+			matches.push(seed);
 		}
+		matches.sort((a, b) => b.weight - a.weight);
+		const because = matches[0];
 		if (!because) continue;
 		const genreAffinity = Math.max(
 			0,
@@ -96,6 +119,7 @@ export function scoreForYouCandidates(input: {
 			...candidate,
 			score: similarScore + GENRE_BONUS * genreAffinity,
 			because: because.title,
+			becauseIds: matches.map((seed) => seed.igdbId),
 		});
 	}
 	return ranked.sort(

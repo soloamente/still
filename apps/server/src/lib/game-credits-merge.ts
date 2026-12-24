@@ -49,6 +49,42 @@ function nameKey(name: string): string {
 		.trim();
 }
 
+const MISSPELLING_MIN_LENGTH = 8;
+const LOOSE_MATCH_MIN_LENGTH = 12;
+
+function editDistance(a: string, b: string): number {
+	let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+	for (let i = 1; i <= a.length; i += 1) {
+		const row = [i];
+		for (let j = 1; j <= b.length; j += 1) {
+			const swap = a[i - 1] === b[j - 1] ? 0 : 1;
+			row.push(
+				Math.min(
+					(previous[j] ?? 0) + 1,
+					(row[j - 1] ?? 0) + 1,
+					(previous[j - 1] ?? 0) + swap,
+				),
+			);
+		}
+		previous = row;
+	}
+	return previous[b.length] ?? 0;
+}
+
+/**
+ * IGDB holds the same character under several spellings ("Emhyr Var Emreis",
+ * "Emhyr Var Empris"). Only long names with the same first and last letter
+ * count, and never numbered ones ("Soldier 1", "Soldier 2").
+ */
+function isMisspellingOf(a: string, b: string): boolean {
+	const shortest = Math.min(a.length, b.length);
+	if (shortest < MISSPELLING_MIN_LENGTH || /\d/.test(a + b)) return false;
+	if (a[0] !== b[0] || a.at(-1) !== b.at(-1)) return false;
+	const allowed = shortest >= LOOSE_MATCH_MIN_LENGTH ? 2 : 1;
+	if (Math.abs(a.length - b.length) > allowed) return false;
+	return editDistance(a, b) <= allowed;
+}
+
 /** Wikidata order first (they have actors), then IGDB characters Wikidata did not mention. */
 export function mergeGameCredits(
 	wikidata: WikidataCredits,
@@ -72,6 +108,13 @@ export function mergeGameCredits(
 	for (const entry of igdbWithArtFirst) {
 		const key = nameKey(entry.name);
 		if (used.has(key)) continue;
+		// A spelling variant with its own art still earns a card.
+		if (
+			!entry.imageUrl &&
+			[...used].some((known) => isMisspellingOf(key, known))
+		) {
+			continue;
+		}
 		used.add(key);
 		cast.push({
 			character: entry.name,

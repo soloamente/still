@@ -23,6 +23,7 @@ import { makeId } from "../lib/cuid";
 import { fetchDiaryLogCountsForUserIds } from "../lib/diary-metal-tier";
 import { notifyOnReviewComment } from "../lib/notification-delivery";
 import { serializePatronProfileForClient } from "../lib/profile-media";
+import { PUBLIC_USER_COLUMNS } from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import { publishRealtimeEvent } from "../lib/realtime-publish";
 import { routeBody } from "../lib/route-body";
@@ -282,7 +283,7 @@ export const commentsRoute = new Elysia({
 			}
 
 			const rows = await db
-				.select({ comment, user, profile })
+				.select({ comment, user: PUBLIC_USER_COLUMNS, profile })
 				.from(comment)
 				.leftJoin(user, eq(comment.userId, user.id))
 				.leftJoin(profile, eq(profile.userId, user.id))

@@ -11,7 +11,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { toast } from "sonner";
 import { create } from "zustand";
 
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
@@ -22,7 +21,12 @@ import {
 	fetchProfilePersonFavorites,
 	setPersonFavorite,
 } from "@/lib/still-api-fetch";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
 type PersonFavoriteRow = {
@@ -268,12 +272,13 @@ function ProfilePersonFavoritesPanel({
 													>
 														{row.profileUrl ? (
 															<Image
-																src={row.profileUrl}
+																src={tmdbCorsSrc(row.profileUrl)}
 																alt=""
 																fill
 																className="object-cover"
 																sizes="96px"
 																unoptimized={isTmdbCdnUrl(row.profileUrl)}
+																crossOrigin={tmdbCrossOrigin(row.profileUrl)}
 															/>
 														) : (
 															<PersonCreditPortrait
@@ -339,7 +344,7 @@ function ProfilePersonFavoritesPanel({
 								<div className="flex justify-center pt-6">
 									<button
 										type="button"
-										className="rounded-full bg-background px-4 py-2 text-sm disabled:opacity-45"
+										className="min-h-10 min-w-28 rounded-full bg-background px-4 py-2 text-sm disabled:opacity-45"
 										disabled={loadingMore}
 										onClick={() => void loadMore()}
 									>

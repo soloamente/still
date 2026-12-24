@@ -5,9 +5,9 @@ import { Input } from "@still/ui/components/input";
 import { Label } from "@still/ui/components/label";
 import { Textarea } from "@still/ui/components/textarea";
 import { useId, useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
+import { toast } from "@/lib/toast";
 
 export type StaffEditableProfile = {
 	displayName: string | null;
@@ -106,13 +106,13 @@ export function StaffUserEditForm({
 				accentColor: payload.accentColor ?? undefined,
 			});
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Could not save changes"));
+				toast.error(errorMessage(res.error.value, "Couldn't save changes"));
 				return;
 			}
 			onSaved(payload);
 			toast.success("Profile updated");
 		} catch (err) {
-			toast.error(errorMessage(err, "Could not save changes"));
+			toast.error(errorMessage(err, "Couldn't save changes"));
 		} finally {
 			setSaving(false);
 		}

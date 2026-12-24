@@ -1,3 +1,4 @@
+import type { PresenceDotState } from "@still/realtime";
 import type {
 	ListingPresenceSnapshot,
 	ListingPresenceViewingPatron,
@@ -10,16 +11,28 @@ export const LISTING_PRESENCE_VISIBLE_VIEWING_PATRONS = 3;
 /** Compact muted label beside the numeric count in the corner pill. */
 export const LISTING_PRESENCE_COMPACT_VIEWING_LABEL = "other viewing";
 
+const SELF_DOT_LABEL: Record<PresenceDotState, string> = {
+	active: "You are online now",
+	away: "You are away",
+	dnd: "You are on do not disturb",
+	offline: "You appear offline",
+};
+
+const OTHER_DOT_LABEL: Record<PresenceDotState, string> = {
+	active: "online now",
+	away: "away",
+	dnd: "on do not disturb",
+	offline: "offline",
+};
+
 /** Screen-reader label for portrait presence dots. */
 export function formatPatronPresenceDotLabel(
 	handle: string,
-	state: "active" | "away",
+	state: PresenceDotState,
 	opts?: { perspective?: "self" | "other" },
 ): string {
-	if (opts?.perspective === "self") {
-		return state === "active" ? "You are online now" : "You are away";
-	}
-	return state === "active" ? `@${handle} online now` : `@${handle} away`;
+	if (opts?.perspective === "self") return SELF_DOT_LABEL[state];
+	return `@${handle} ${OTHER_DOT_LABEL[state]}`;
 }
 
 /**

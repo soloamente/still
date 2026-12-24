@@ -1,29 +1,15 @@
 "use client";
 
-import {
-	AlertDialog,
-	AlertDialogBackdrop,
-	AlertDialogClose,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@ui-sdk/react/alert-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { toast } from "sonner";
 
-import {
-	DESTRUCTIVE_PILL_CLASS,
-	DeviceCard,
-	DIALOG_BACKDROP_CLASS,
-	DIALOG_CONTENT_CLASS,
-	SECONDARY_PILL_CLASS,
-} from "@/components/profile/security/device-card";
+import { DeviceCard } from "@/components/profile/security/device-card";
+import { SettingsConfirmButton } from "@/components/profile/settings-confirm";
 import {
 	type SecurityDevice,
 	signOutDevice,
 	signOutOtherDevices,
 } from "@/lib/me-security-api";
+import { toast } from "@/lib/toast";
 
 const SIGN_OUT_EXIT = { opacity: 0, scale: 0.85, y: 6, filter: "blur(6px)" };
 const EASE_OUT = [0.32, 0.72, 0, 1] as const;
@@ -63,8 +49,8 @@ export function DevicesPanel({ devices, onDevicesChange }: DevicesPanelProps) {
 	};
 
 	return (
-		<div className="flex flex-col gap-4">
-			<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+		<div className="flex flex-col gap-3">
+			<ul className="grid gap-3 sm:grid-cols-2">
 				<AnimatePresence initial={false} mode="popLayout">
 					{devices.map((device, index) => (
 						<motion.li
@@ -84,36 +70,15 @@ export function DevicesPanel({ devices, onDevicesChange }: DevicesPanelProps) {
 			</ul>
 
 			{others.length > 0 ? (
-				<AlertDialog>
-					<AlertDialogTrigger
-						className={`${DESTRUCTIVE_PILL_CLASS} self-end`}
-						type="button"
-					>
-						Sign out all other devices
-					</AlertDialogTrigger>
-					<AlertDialogBackdrop className={DIALOG_BACKDROP_CLASS} />
-					<AlertDialogContent className={DIALOG_CONTENT_CLASS}>
-						<AlertDialogTitle className="font-semibold text-lg">
-							Sign out of {otherDevicesLabel(others.length)}?
-						</AlertDialogTitle>
-						<AlertDialogDescription className="mt-2 text-muted-foreground text-sm">
-							You'll stay signed in here. It can take up to 5 minutes to sign
-							out everywhere.
-						</AlertDialogDescription>
-						<div className="mt-6 flex justify-end gap-2">
-							<AlertDialogClose className={SECONDARY_PILL_CLASS}>
-								Cancel
-							</AlertDialogClose>
-							<AlertDialogClose
-								action={handleSignOutOthers}
-								className={DESTRUCTIVE_PILL_CLASS}
-								value="confirm"
-							>
-								Sign out all
-							</AlertDialogClose>
-						</div>
-					</AlertDialogContent>
-				</AlertDialog>
+				<SettingsConfirmButton
+					className="self-end max-sm:self-stretch"
+					confirmLabel="Sign out all"
+					description="You'll stay signed in here. It can take up to 5 minutes to sign out everywhere."
+					onConfirm={handleSignOutOthers}
+					title={`Sign out of ${otherDevicesLabel(others.length)}?`}
+				>
+					Sign out all other devices
+				</SettingsConfirmButton>
 			) : null}
 		</div>
 	);

@@ -5,18 +5,16 @@
  * Settings chrome (section, how-to, Import) vs onboarding body via `variant`.
  */
 import { Button } from "@still/ui/components/button";
+import { CircleWarningGlyph18 } from "@still/ui/icons/nucleo-ui/CircleWarningGlyph18";
+import { CloudUploadGlyph18 } from "@still/ui/icons/nucleo-ui/CloudUploadGlyph18";
+import { FileContentGlyph18 } from "@still/ui/icons/nucleo-ui/FileContentGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { CircleAlert, FileJson, Upload } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 import type { ImportPanelRunner } from "@/components/profile/import-panel-runner";
-import {
-	MeSettingsPanel,
-	MeSettingsSection,
-} from "@/components/profile/me-settings-layout";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { stillApiOrigin } from "@/lib/still-api-origin";
+import { toast } from "@/lib/toast";
 
 type AnilistImportResult = {
 	imported: number;
@@ -93,7 +91,7 @@ export function AnilistImportPanel({
 				toast.error(
 					typeof data?.error === "string"
 						? data.error
-						: "Import failed — check your JSON file",
+						: "Couldn't import that file. Check the JSON and try again.",
 				);
 				return false;
 			}
@@ -116,7 +114,7 @@ export function AnilistImportPanel({
 			succeeded = true;
 		} catch (err) {
 			console.error("[anilist-import]", err);
-			toast.error("Import failed — try again");
+			toast.error("Couldn't import from Anilist. Try again.");
 			return false;
 		} finally {
 			setIsImporting(false);
@@ -135,7 +133,7 @@ export function AnilistImportPanel({
 	const body = (
 		<>
 			{isSettings ? (
-				<ol className="grid gap-5 sm:grid-cols-3 sm:gap-4">
+				<ol className="flex flex-col gap-4">
 					{[
 						{
 							step: "1",
@@ -157,8 +155,8 @@ export function AnilistImportPanel({
 							body: (
 								<>
 									Sense maps titles to{" "}
-									<span className="text-foreground">TV shows</span> on TMDb —
-									completed, watching, planning, and dropped sync differently.
+									<span className="text-foreground">TV shows</span> on TMDb, and
+									keeps completed, watching, planned and dropped apart.
 								</>
 							),
 						},
@@ -166,14 +164,11 @@ export function AnilistImportPanel({
 							step: "3",
 							title: "Add the file here",
 							body: (
-								<>
-									Unmatched titles show in the summary — usually a spelling or
-									TMDb gap, not a failed import.
-								</>
+								<>Titles Sense couldn't match are listed when it finishes.</>
 							),
 						},
 					].map((item) => (
-						<li key={item.step} className="space-y-2">
+						<li key={item.step} className="space-y-0.5">
 							<div className="flex items-center gap-3">
 								<span
 									className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card font-medium text-foreground text-sm tabular-nums"
@@ -185,7 +180,7 @@ export function AnilistImportPanel({
 									{item.title}
 								</p>
 							</div>
-							<p className="text-pretty text-muted-foreground text-sm leading-relaxed max-sm:pl-11">
+							<p className="text-pretty pl-11 text-muted-foreground text-sm leading-relaxed">
 								{item.body}
 							</p>
 						</li>
@@ -221,19 +216,17 @@ export function AnilistImportPanel({
 						if (file) applyPicked(file);
 					}}
 					className={cn(
-						"flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl bg-background px-6 py-8 text-center transition-colors duration-200 ease-out motion-reduce:transition-none sm:rounded-3xl",
+						"flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl px-6 py-8 text-center transition-colors duration-200 ease-out motion-reduce:transition-none sm:rounded-3xl",
 						isSettings ? "min-h-[8.5rem]" : "min-h-[14rem] sm:min-h-[16rem]",
-						DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
+						isSettings
+							? "bg-card [@media(hover:hover)]:hover:bg-foreground/8"
+							: cn("bg-background", DETAIL_CANVAS_ON_CARD_HOVER_CLASS),
 						dragActive && "bg-muted/30",
 						isImporting && "pointer-events-none opacity-60",
 					)}
 				>
-					<span className="flex size-11 items-center justify-center rounded-full bg-card text-muted-foreground sm:size-12">
-						<Upload
-							className="size-5 sm:size-6"
-							strokeWidth={1.75}
-							aria-hidden
-						/>
+					<span className="flex size-11 items-center justify-center rounded-full bg-foreground/8 text-muted-foreground sm:size-12">
+						<CloudUploadGlyph18 className="size-5 sm:size-6" aria-hidden />
 					</span>
 					<span className="space-y-1">
 						<span className="block font-medium text-foreground text-sm sm:text-base">
@@ -246,10 +239,9 @@ export function AnilistImportPanel({
 				</label>
 
 				{selectedFile ? (
-					<p className="inline-flex max-w-full items-center gap-2 rounded-full bg-background px-3 py-1.5 font-mono text-foreground text-xs">
-						<FileJson
+					<p className="inline-flex max-w-full items-center gap-2 rounded-full bg-card px-3 py-1.5 font-mono text-foreground text-xs">
+						<FileContentGlyph18
 							className="size-3.5 shrink-0 text-muted-foreground"
-							strokeWidth={1.75}
 							aria-hidden
 						/>
 						<span className="truncate">{selectedFile.name}</span>
@@ -291,7 +283,10 @@ export function AnilistImportPanel({
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0 }}
 						transition={resultMotion}
-						className="rounded-2xl bg-background px-4 py-4"
+						className={cn(
+							"rounded-2xl px-4 py-4",
+							isSettings ? "bg-card" : "bg-background",
+						)}
 						role="status"
 					>
 						<p className="font-medium text-foreground text-sm">Last import</p>
@@ -347,13 +342,12 @@ export function AnilistImportPanel({
 						{lastResult.unmatchedTitles &&
 						lastResult.unmatchedTitles.length > 0 ? (
 							<p className="mt-3 flex items-start gap-2 text-muted-foreground text-xs leading-relaxed">
-								<CircleAlert
+								<CircleWarningGlyph18
 									className="mt-0.5 size-3.5 shrink-0"
-									strokeWidth={1.75}
 									aria-hidden
 								/>
 								<span>
-									Could not match:{" "}
+									Couldn't match:{" "}
 									{lastResult.unmatchedTitles
 										.slice(0, 5)
 										.map((t) => t.title)
@@ -384,19 +378,9 @@ export function AnilistImportPanel({
 		</>
 	);
 
-	if (isSettings) {
-		return (
-			<MeSettingsSection
-				className="flex-none"
-				title="Import from Anilist"
-				description="Bring your anime list into Sense as TV shows — diary, watchlist, and episode progress."
-			>
-				<MeSettingsPanel featured className="flex-none space-y-8">
-					{body}
-				</MeSettingsPanel>
-			</MeSettingsSection>
-		);
-	}
-
-	return <div className="space-y-8">{body}</div>;
+	return (
+		<div className={isSettings ? "space-y-6 pt-1 pb-5" : "space-y-8"}>
+			{body}
+		</div>
+	);
 }

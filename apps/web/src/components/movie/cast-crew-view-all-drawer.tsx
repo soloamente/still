@@ -41,6 +41,8 @@ export function CastCrewViewAllDrawer({
 	const [personSeed, setPersonSeed] = useState<PersonFilmographySeed | null>(
 		null,
 	);
+	// Nested panel-reported: whether the name heading is on screen.
+	const [personNameVisible, setPersonNameVisible] = useState(true);
 
 	const catalogKey = `${title}:${cast.length}:${crewRows.length}`;
 
@@ -90,6 +92,7 @@ export function CastCrewViewAllDrawer({
 									name: credit.name,
 									profilePath: credit.profilePath,
 									roleHint: credit.roleHint,
+									roleKind: credit.roleKind,
 								})
 							}
 						/>
@@ -119,6 +122,7 @@ export function CastCrewViewAllDrawer({
 						<PersonFilmographyDrawerLeading
 							name={personSeed.name}
 							profilePath={personSeed.profilePath}
+							visible={!personNameVisible}
 						/>
 					) : null
 				}
@@ -127,7 +131,6 @@ export function CastCrewViewAllDrawer({
 						<PersonFilmographyDrawerTrailing
 							personId={personSeed.personId}
 							personName={personSeed.name}
-							onClose={() => setPersonSeed(null)}
 						/>
 					) : null
 				}
@@ -137,6 +140,7 @@ export function CastCrewViewAllDrawer({
 						seed={personSeed}
 						active={personSeed != null}
 						nested
+						onNameVisibleChange={setPersonNameVisible}
 					/>
 				) : null}
 			</DetailVaulNestedSheet>

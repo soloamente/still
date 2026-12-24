@@ -47,17 +47,21 @@ export function SearchDialogFooter({
 	resultMode,
 	isEmptyDraft,
 	studioFound = false,
+	tabFinishesName = false,
 }: {
 	resultCount: number;
 	listingKind: SearchDialogListingKind;
 	resultMode: SearchDialogResultMode;
 	isEmptyDraft: boolean;
 	studioFound?: boolean;
+	tabFinishesName?: boolean;
 }) {
 	const copy = isEmptyDraft
 		? searchDialogEmptyFoundCopy(resultCount)
 		: searchDialogFoundCopy(resultMode, resultCount);
-	const tabHint = searchDialogTabHint(listingKind, { empty: isEmptyDraft });
+	const tabHint = tabFinishesName
+		? "to finish the name"
+		: searchDialogTabHint(listingKind, { empty: isEmptyDraft });
 
 	return (
 		<div className="-mt-1 flex min-w-0 shrink-0 items-center gap-2.5 px-5 pt-0 pb-2">

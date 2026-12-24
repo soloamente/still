@@ -2,7 +2,6 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import { CataloguePosterTile } from "@/components/catalogue/catalogue-poster-tile";
@@ -28,6 +27,7 @@ import {
 	type TasteTitleConsumedDetail,
 } from "@/lib/taste-title-consumed-events";
 import { tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { useTasteRailVisibleCount } from "@/lib/use-taste-rail-visible-count";
 
 const RAIL_POSTER_FRAME_CLASSNAME = `${CATALOGUE_POSTER_IOS_CORNERS_CLASSNAME} border-0 bg-background`;

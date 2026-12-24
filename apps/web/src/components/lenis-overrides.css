@@ -1,0 +1,13 @@
+/*
+ * Rails that scroll sideways on a page carry `data-lenis-prevent-horizontal`:
+ * a sideways wheel moves the rail, a vertical one stays with the smooth page
+ * scroll. Never `data-lenis-prevent-wheel` there: it hands vertical wheel to
+ * the browser, which jumps and fights Lenis.
+ *
+ * lenis.css contains these scrollers on both axes, which would stop the page
+ * scrolling over a rail when smooth scroll is off. Contain sideways only.
+ */
+html.lenis [data-lenis-prevent-horizontal],
+html.lenis [data-lenis-prevent-wheel]:is(.overflow-x-auto, .overflow-x-scroll) {
+	overscroll-behavior-y: auto;
+}

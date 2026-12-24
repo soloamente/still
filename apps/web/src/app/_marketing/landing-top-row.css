@@ -1,0 +1,26 @@
+/*
+ * The landing's version of the app's suggestion cards (`suggestion-cards.css`).
+ * Shorter than in the app, because the headline shares the first screen, and
+ * with no action buttons under the picture on phones.
+ */
+.landing-top-row {
+	--below: 5.5rem;
+}
+@media (min-width: 640px) {
+	.landing-top-row > * {
+		/* As wide as the space under the headline allows, so the whole card shows. */
+		--card-w: min(100cqw - 8rem, max((100svh - 34rem) / 0.5925, 36rem), 100rem);
+		--below: calc(var(--card-w) * 0.03);
+	}
+}
+/* Behind the headline as well as the cards, gone by the end of the row. */
+.landing-top-row .suggestion-tint {
+	--strength: 88%;
+	top: -48rem;
+	mask-image: linear-gradient(to top, transparent, #000 72%);
+}
+/* `.suggestion-rail` switches its outline off, so the keyboard ring is set here. */
+.landing-top-row .suggestion-rail:focus-visible {
+	outline: 2px solid var(--foreground);
+	outline-offset: -2px;
+}

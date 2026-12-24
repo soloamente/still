@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import { PatronPortraitAvatar } from "@/components/profile/patron-portrait-avatar";
+import { HoverHint } from "@/components/ui/hover-hint";
 import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
 import { stillApiOrigin } from "@/lib/still-api-origin";
 
@@ -65,7 +66,7 @@ function FriendCard({ entry }: { entry: FriendPlay }) {
 				<div className="min-w-0 flex-1">
 					<Link
 						href={`/profile/${entry.handle}`}
-						className="block truncate font-semibold text-foreground text-sm hover:underline"
+						className="block truncate font-semibold text-foreground text-sm [@media(hover:hover)]:hover:underline"
 					>
 						{entry.displayName}
 					</Link>
@@ -75,13 +76,12 @@ function FriendCard({ entry }: { entry: FriendPlay }) {
 				</div>
 				<div className="flex shrink-0 items-center gap-1.5">
 					{entry.liked ? (
-						<span
-							className="grid size-7 place-items-center rounded-full bg-card text-foreground"
-							title="Favorite"
-						>
-							<IconHeartFilled size="13px" aria-hidden />
-							<span className="sr-only">Favorite</span>
-						</span>
+						<HoverHint label="Favorite">
+							<span className="grid size-7 place-items-center rounded-full bg-card text-foreground">
+								<IconHeartFilled size="13px" aria-hidden />
+								<span className="sr-only">Favorite</span>
+							</span>
+						</HoverHint>
 					) : null}
 					{status ? (
 						<span

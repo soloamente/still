@@ -1,64 +1,101 @@
-"use client";
-
 import { cn } from "@still/ui/lib/utils";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { LANDING_CHAPTERS, LANDING_CTA } from "./landing-copy";
-import { LandingMarkPill } from "./landing-mark-pill";
+import { LANDING_NAV, LANDING_SIGN_UP } from "./landing-content";
+import { LandingNavScrim } from "./landing-nav-scrim";
+import { LANDING_FOCUS_CLASS } from "./landing-section";
 
-/** Quiet in-page section links — larger type, tighter pad, same 44px hit. */
-const LANDING_NAV_SECTION_LINK_CLASS =
-	"inline-flex h-11 select-none items-center justify-center rounded-full px-2 font-sans text-base text-muted-foreground transition-colors duration-200 [@media(hover:hover)]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
-
-/** Compact Sign in — hero primary without the 9.5rem min-width that crowds phones. */
-const LANDING_NAV_SIGN_IN_CLASS =
-	"inline-flex h-11 w-fit min-w-0 shrink-0 select-none items-center justify-center rounded-full bg-foreground px-4 font-sans font-semibold text-background text-sm transition-opacity duration-200 [@media(hover:hover)]:opacity-90 active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+const LINK_CLASS = cn(
+	"inline-flex h-11 select-none items-center whitespace-nowrap rounded-full px-2 font-medium font-sans text-base text-foreground transition-[background-color,opacity] duration-200 lg:px-4 min-[360px]:px-3",
+	LANDING_FOCUS_CLASS,
+);
 
 /**
- * Floating island nav — mark · section anchors (sm+) · primary Sign in.
- * Below `sm`, Taste/Diary/Community leave the pill so Sense + Sign in stay tappable.
+ * Sense on the left with the places to browse beside it, the two ways in on
+ * the right. Phones keep the name and the two ways in; the rest is in the footer.
  */
-export function LandingNav({ className }: { className?: string }) {
+export function LandingNav({
+	account = <LandingNavGuest />,
+}: {
+	/** The right side, for a page that signed-in people open too. */
+	account?: ReactNode;
+}) {
 	return (
-		<header
-			className={cn(
-				"pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-4 sm:px-6 sm:pt-5",
-				className,
-			)}
-		>
+		<header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-8 sm:pt-5">
+			<LandingNavScrim />
 			<nav
-				aria-label="Sense"
-				className="pointer-events-auto flex w-full max-w-2xl items-center justify-between gap-2 rounded-full bg-card/80 p-1.5 pl-2 backdrop-blur-lg sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3"
+				aria-label="Main"
+				className="relative flex w-full items-center justify-between"
 			>
-				{/* Mark uses canvas fill so it reads on the raised card shell. */}
-				<div className="justify-self-start">
-					{/* Content-sized pad — no extra horizontal chrome beyond the wordmark. */}
-					<LandingMarkPill className="w-fit min-w-0 bg-background px-3 text-sm sm:px-4 sm:text-base" />
-				</div>
-
-				{/* Center section links — Taste · Diary · Community (Mobbin rhythm). */}
-				<ul className="hidden items-center justify-center gap-0.5 sm:flex sm:gap-1">
-					{LANDING_CHAPTERS.map((chapter) => (
-						<li key={chapter.id}>
-							<a
-								href={`#${chapter.id}`}
-								className={LANDING_NAV_SECTION_LINK_CLASS}
-							>
-								{chapter.label}
-							</a>
-						</li>
-					))}
-				</ul>
-
-				<div className="justify-self-end">
+				<div className="flex items-center gap-2 lg:gap-6">
 					<Link
-						href={LANDING_CTA.secondary.href}
-						className={LANDING_NAV_SIGN_IN_CLASS}
+						href={LANDING_NAV.home.href}
+						className={cn(
+							LINK_CLASS,
+							"font-semibold text-2xl tracking-[-0.03em]",
+						)}
 					>
-						{LANDING_CTA.secondary.label}
+						{LANDING_NAV.home.label}
 					</Link>
+					<ul className="hidden items-center md:flex">
+						{LANDING_NAV.links.map((link) => (
+							<li key={link.href}>
+								<Link
+									href={link.href}
+									className={cn(
+										LINK_CLASS,
+										"[@media(hover:hover)]:hover:bg-foreground/12",
+									)}
+								>
+									{link.label}
+								</Link>
+							</li>
+						))}
+					</ul>
 				</div>
+				<div className="flex items-center gap-1">{account}</div>
 			</nav>
 		</header>
+	);
+}
+
+export function LandingNavGuest() {
+	return (
+		<>
+			<Link
+				href={LANDING_NAV.signIn.href}
+				className={cn(
+					LINK_CLASS,
+					"[@media(hover:hover)]:hover:bg-foreground/12",
+				)}
+			>
+				{LANDING_NAV.signIn.label}
+			</Link>
+			<Link
+				href={LANDING_SIGN_UP.href}
+				className={cn(
+					LINK_CLASS,
+					"bg-foreground px-3 text-card lg:px-5 min-[360px]:px-4 [@media(hover:hover)]:hover:opacity-90",
+				)}
+			>
+				{LANDING_SIGN_UP.label}
+			</Link>
+		</>
+	);
+}
+
+/** For someone who already has an account. */
+export function LandingNavOpenApp() {
+	return (
+		<Link
+			href="/home"
+			className={cn(
+				LINK_CLASS,
+				"bg-foreground px-4 text-card lg:px-5 [@media(hover:hover)]:hover:opacity-90",
+			)}
+		>
+			Open Sense
+		</Link>
 	);
 }

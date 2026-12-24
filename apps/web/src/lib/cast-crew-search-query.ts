@@ -5,6 +5,8 @@ export interface CastCrewSearchHit {
 	profileUrl: string | null;
 	knownForDepartment: string | null;
 	knownForTitles: string[];
+	/** Posters of their best-known titles, best known first (up to 3). */
+	knownForPosterUrls?: string[];
 	/** Viewer-scoped Favorite mark from the people search API. */
 	isFavorited?: boolean;
 }

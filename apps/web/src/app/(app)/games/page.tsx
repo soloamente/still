@@ -1,39 +1,32 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { LobbyStickyChromeFallback } from "@/components/app/lobby-suspense-fallbacks";
-import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
-import { authServer } from "@/lib/auth-server";
-import type { MeProfile } from "@/lib/fetch-me-profile";
-import { buildPatronNavUserOrNull } from "@/lib/patron-nav-user";
-import { serverApi } from "@/lib/server-api";
+import { LobbyPosterGridFallback } from "@/components/app/lobby-catalogue-loading";
+import { fetchMeProfile, PROFILE_FETCH_FAILED } from "@/lib/fetch-me-profile";
+import { readCatalogMonochromePeersOnHoverPref } from "@/lib/profile-preferences";
 
 import { GamesLobbyCatalogue } from "./games-lobby-catalogue";
+import { GamesLobbyTop } from "./games-lobby-top";
 
 export const metadata: Metadata = { title: "Games" };
 
 export default async function GamesPage() {
-	const session = await authServer();
-	const api = await serverApi();
-	const profileRes = session
-		? await api.api.profiles.me.get().catch(() => ({ data: null }))
-		: { data: null };
-	const profileData = profileRes.data as Exclude<MeProfile, null> | null;
-	const stickyUser = buildPatronNavUserOrNull(session, profileData);
-
+	const profileResult = await fetchMeProfile();
+	const mePrefs =
+		profileResult === PROFILE_FETCH_FAILED
+			? null
+			: (profileResult?.preferences ?? null);
+	// Same hover as the /home catalogue: lift + optional monochrome peers.
+	const monochromePeersOnHover = readCatalogMonochromePeersOnHoverPref(mePrefs);
+	// Guests get PROFILE_FETCH_FAILED (401) or null; only a real profile shows the personal top.
+	const signedIn =
+		profileResult != null && profileResult !== PROFILE_FETCH_FAILED;
 	return (
-		<div className="flex flex-1 flex-col overflow-visible bg-background">
-			<Suspense fallback={<LobbyStickyChromeFallback />}>
-				<HomeStickyChrome user={stickyUser} />
-			</Suspense>
-			<Suspense
-				fallback={
-					<div className="px-4 py-16 text-center text-muted-foreground text-sm">
-						Loading games…
-					</div>
-				}
-			>
-				<GamesLobbyCatalogue />
+		<div className="flex flex-1 flex-col gap-2.5 overflow-visible bg-background">
+			{/* Like /home: daily pick hero, the Playing row on the page, then the catalogue. */}
+			<GamesLobbyTop signedIn={signedIn} />
+			<Suspense fallback={<LobbyPosterGridFallback />}>
+				<GamesLobbyCatalogue monochromePeersOnHover={monochromePeersOnHover} />
 			</Suspense>
 		</div>
 	);

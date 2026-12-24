@@ -36,35 +36,15 @@ export function resolveAvatarAuraVisual(opts: {
 	return { kind: "none" };
 }
 
-export function hasAvatarAuraVisual(visual: AvatarAuraVisual): boolean {
-	return visual.kind !== "none";
-}
-
-export type AvatarAuraFrameKind = "attuned" | "immersed" | "devoted" | "staff";
-
-/** Silhouette id for SVG frames — null means plain circle (Still). */
-export function avatarAuraFrameKind(
-	visual: AvatarAuraVisual,
-): AvatarAuraFrameKind | null {
-	if (visual.kind === "staff") return "staff";
-	if (visual.kind === "plan") return visual.tier;
-	return null;
-}
-
-/** Modifier class for tier-specific static rims in globals.css. */
+/** Modifier class for the plan ring colors in globals.css. */
 export function avatarAuraTierClassName(tier: PaidTier): string {
-	return `avatar-aura-rim--${tier}`;
+	return `avatar-aura-ring--${tier}`;
 }
 
 export function avatarAuraVisualClassName(
 	visual: AvatarAuraVisual,
 ): string | null {
-	if (visual.kind === "staff") return "avatar-aura-rim--staff";
+	if (visual.kind === "staff") return "avatar-aura-ring--staff";
 	if (visual.kind === "plan") return avatarAuraTierClassName(visual.tier);
 	return null;
-}
-
-/** Kept for tests — rim paint lives in CSS for animated conic rims. */
-export function avatarAuraRimStyle(_tier: PaidTier): Record<string, never> {
-	return {};
 }

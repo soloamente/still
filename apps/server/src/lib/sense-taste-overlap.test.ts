@@ -23,9 +23,9 @@ function slice(
 }
 
 describe("sense-taste-overlap", () => {
-	test("storedRatingToDisplayTen handles tenths and legacy", () => {
+	test("storedRatingToDisplayTen reads stored tenths", () => {
 		expect(storedRatingToDisplayTen(85)).toBe(8.5);
-		expect(storedRatingToDisplayTen(9)).toBe(9);
+		expect(storedRatingToDisplayTen(90)).toBe(9);
 	});
 
 	test("dedupes to latest watch per media key", () => {

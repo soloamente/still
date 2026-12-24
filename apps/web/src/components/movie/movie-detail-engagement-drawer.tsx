@@ -107,7 +107,7 @@ export function MovieDetailEngagementDrawer({
 				if (signal?.aborted) return;
 
 				if (!payload) {
-					setError("Could not load engagement details.");
+					setError("Couldn't load engagement details.");
 					if (!append) setItems([]);
 					return;
 				}
@@ -122,7 +122,7 @@ export function MovieDetailEngagementDrawer({
 				});
 			} catch {
 				if (!signal?.aborted) {
-					setError("Could not load engagement details.");
+					setError("Couldn't load engagement details.");
 				}
 			} finally {
 				if (!signal?.aborted) {
@@ -257,7 +257,7 @@ export function MovieDetailEngagementDrawer({
 										type="button"
 										disabled={loadingMore}
 										className={cn(
-											"inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-background px-5 py-2 font-medium text-foreground text-sm disabled:opacity-60",
+											"inline-flex min-h-10 min-w-36 items-center justify-center gap-2 rounded-full bg-background px-5 py-2 font-medium text-foreground text-sm disabled:opacity-60",
 											DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 										)}
 										onClick={() => void loadPage(page + 1, true)}

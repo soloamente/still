@@ -6,12 +6,15 @@ import { CommunityFeedSkeleton } from "@/components/home/community-feed-skeleton
 import { HomeCommunityLobby } from "@/components/home/home-community-lobby";
 import {
 	HomeCommunityLobbyParamsProvider,
+	isSameCommunityView,
 	useHomeCommunityLobbyParams,
 } from "@/components/home/home-community-lobby-params-context";
 import type { CommunityFeedSeed } from "@/lib/home-community-core-fetch";
-import type {
-	HomeCommunityFeed,
-	HomeCommunityRankKind,
+import {
+	type HomeCommunityFeed,
+	type HomeCommunityRankKind,
+	isFilmTvRankKind,
+	isHomeLeaderboardFeed,
 } from "@/lib/home-community-feed";
 import type { HomeLeaderboardPeriod } from "@/lib/home-leaderboard-period";
 import type { MembersLeaderboardPayload } from "@/lib/members-leaderboard-types";
@@ -37,10 +40,19 @@ export function HomeCommunityPatronBody({
 		membersLeaderboard,
 	} = useHomeCommunityLobbyParams();
 
+	// Film, show and episode boards load in the browser, so they never wait on
+	// the server page behind the tap.
+	const hasOwnBoard = isHomeLeaderboardFeed(feed) && isFilmTvRankKind(rankKind);
 	const lobbyBodyStale =
-		feed !== committedFeed ||
-		period !== committedPeriod ||
-		rankKind !== committedRankKind;
+		!hasOwnBoard &&
+		!isSameCommunityView(
+			{ feed, period, rankKind },
+			{
+				feed: committedFeed,
+				period: committedPeriod,
+				rankKind: committedRankKind,
+			},
+		);
 
 	if (lobbyBodyStale) {
 		return (
@@ -53,9 +65,9 @@ export function HomeCommunityPatronBody({
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<HomeCommunityLobby
-				feed={committedFeed}
-				period={committedPeriod}
-				rankKind={committedRankKind}
+				feed={feed}
+				period={period}
+				rankKind={rankKind}
 				seed={seed}
 				leaderboard={leaderboard}
 				membersLeaderboard={membersLeaderboard}

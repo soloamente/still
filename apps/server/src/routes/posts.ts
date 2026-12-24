@@ -4,6 +4,10 @@ import { Elysia, t } from "elysia";
 
 import { context } from "../context";
 import { makeId } from "../lib/cuid";
+import {
+	PUBLIC_PROFILE_COLUMNS,
+	PUBLIC_USER_COLUMNS,
+} from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import { routeBody } from "../lib/route-body";
 
@@ -136,7 +140,11 @@ export const postsRoute = new Elysia({ prefix: "/api/posts", tags: ["posts"] })
 		"/by-user/:userId",
 		async ({ params }) => {
 			const rows = await db
-				.select({ post, user, profile })
+				.select({
+					post,
+					user: PUBLIC_USER_COLUMNS,
+					profile: PUBLIC_PROFILE_COLUMNS,
+				})
 				.from(post)
 				.leftJoin(user, eq(post.userId, user.id))
 				.leftJoin(profile, eq(profile.userId, user.id))

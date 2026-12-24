@@ -70,6 +70,28 @@ const createStaffListingQuote = mock(async () => ({
 	quoteId: "lquote_staff_1",
 }));
 
+// The routes read and write the profile row directly. Without this stand-in the
+// tests would run against whatever database DATABASE_URL points at.
+const pinnedQuoteSaveIds = ["qsave_1", "qsave_2"];
+const updateProfile = mock((_values: Record<string, unknown>) => ({
+	where: async () => undefined,
+}));
+const actualDb = await import("@still/db");
+mock.module("@still/db", () => ({
+	...actualDb,
+	db: {
+		select: () => ({
+			from: () => ({
+				where: () => ({ limit: async () => [{ pinnedQuoteSaveIds }] }),
+			}),
+		}),
+		update: () => ({ set: updateProfile }),
+	},
+}));
+
+const recordProductEvent = mock(async () => undefined);
+mock.module("../lib/record-product-event", () => ({ recordProductEvent }));
+
 mock.module("../lib/listing-quotes-query", () => ({
 	toggleListingQuoteUpvote,
 	saveListingQuote,
@@ -229,6 +251,9 @@ describe("quotesRoute engagement", () => {
 		});
 		expect(res.status).toBe(200);
 		expect(await res.json()).toEqual({ ok: true });
+		expect(updateProfile).toHaveBeenCalledWith({
+			pinnedQuoteSaveIds: ["qsave_2"],
+		});
 	});
 
 	test("GET /api/quotes/:id returns quote detail", async () => {

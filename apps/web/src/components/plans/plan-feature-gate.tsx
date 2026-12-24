@@ -22,6 +22,7 @@ const PLAN_FEATURE_LABELS: Record<PlanFeatureKey, string> = {
 	pinned_reviews: "Pinned reviews",
 	list_covers: "List covers",
 	private_lists: "Private lists",
+	list_collaboration: "List collaboration",
 	taste_overlap: "Taste overlap",
 	badge_prestige: "Badge prestige",
 	challenges: "Challenges",

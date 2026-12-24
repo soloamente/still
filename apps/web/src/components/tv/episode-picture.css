@@ -1,0 +1,80 @@
+/*
+ * An episode as one picture with its text on top. The shade keeps white text
+ * readable on any still, so its colours don't follow the theme.
+ */
+.episode-picture {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	aspect-ratio: 3 / 2;
+	border-radius: 1.5rem;
+	--episode-shade: rgb(16 16 18);
+	background: var(--episode-shade);
+	color: white;
+}
+
+/* Landscape art in full, the way a game library shows it. */
+.episode-picture[data-shape="wide"] {
+	aspect-ratio: 2 / 1;
+}
+
+/* The picture's main colour, taken down to a depth white text always reads on. */
+@supports (color: oklch(from red l c h)) {
+	.episode-picture[data-sampled] {
+		--episode-shade: oklch(
+			from var(--episode-sample) min(l, 0.29) min(c, 0.1) h
+		);
+	}
+}
+
+/* Nearly solid behind the text, a little at the top for the logo, and a soft lit rim. */
+.episode-picture-shade {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background:
+		linear-gradient(
+			to top,
+			var(--episode-shade) 12%,
+			color-mix(in oklab, var(--episode-shade) 88%, transparent) 32%,
+			color-mix(in oklab, var(--episode-shade) 45%, transparent) 54%,
+			transparent 82%
+		),
+		linear-gradient(
+			to bottom,
+			color-mix(in oklab, var(--episode-shade) 65%, transparent),
+			transparent 42%
+		);
+	box-shadow:
+		inset 0 0 1.125rem rgb(255 255 255 / 0.16),
+		inset 0 0 2px rgb(255 255 255 / 0.24);
+	pointer-events: none;
+}
+
+/* The episode asked for by name, in a row where several are in view. */
+.episode-picture[data-picked] .episode-picture-shade {
+	box-shadow:
+		inset 0 0 1.125rem rgb(255 255 255 / 0.3),
+		inset 0 0 0 1.5px rgb(255 255 255 / 0.45);
+}
+
+/* Glass without a live blur: a row holds a dozen of these and has to scroll at 60fps. */
+.episode-glass {
+	background: rgb(255 255 255 / 0.16);
+	color: white;
+	box-shadow:
+		inset 0 1px 1px rgb(255 255 255 / 0.3),
+		inset 0 0 0.5rem rgb(255 255 255 / 0.12);
+}
+
+.episode-glass[aria-pressed="true"] {
+	background: white;
+	color: black;
+	box-shadow: none;
+}
+
+@media (hover: hover) {
+	.episode-glass:hover:not(:disabled, [aria-pressed="true"]) {
+		background: rgb(255 255 255 / 0.3);
+	}
+}

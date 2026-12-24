@@ -2,11 +2,11 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
-
 import {
 	LOG_RATING_MORPH_TRANSITION,
 	LOG_RATING_STAGGER_S,
 } from "@/lib/log-rating-motion";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /**
  * Figma frame 305 "Group 107": the poster sits on two wider, shorter cards
@@ -61,7 +61,8 @@ export function QuickLogPosterStack({ posterUrl }: { posterUrl: string }) {
 				}}
 			>
 				<Image
-					src={posterUrl}
+					src={tmdbCorsSrc(posterUrl)}
+					crossOrigin={tmdbCrossOrigin(posterUrl)}
 					alt=""
 					fill
 					sizes={`${POSTER.width}px`}

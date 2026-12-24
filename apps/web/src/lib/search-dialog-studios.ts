@@ -3,6 +3,8 @@ export type SearchDialogStudio = {
 	id: number;
 	name: string;
 	logoUrl: string | null;
+	/** Game studios must not be sent to TMDb as a film company id. */
+	catalogue?: "film" | "game";
 };
 
 /** TMDb-fallback studio mark — canvas well when the themed PNG is missing. */

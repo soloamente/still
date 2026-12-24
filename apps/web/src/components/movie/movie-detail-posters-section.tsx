@@ -11,7 +11,11 @@ import {
 import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import type { MovieDetailHeroSlide } from "@/components/movie/movie-detail-hero-media";
 import { MOVIE_DETAIL_SECTION } from "@/lib/movie-detail-sections";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 const POSTER_ASPECT_RATIO = 2 / 3;
 const POSTERS_LAYOUT_SCOPE = "posters";
@@ -74,13 +78,14 @@ export function MovieDetailPostersSection({
 								className="relative block aspect-2/3 overflow-hidden rounded-xl bg-background transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover/poster:-translate-y-1 [@media(hover:hover)]:group-hover/poster:scale-[1.02]"
 							>
 								<Image
-									src={slide.src}
+									src={tmdbCorsSrc(slide.src)}
 									alt={slide.label}
 									fill
 									sizes="(min-width: 640px) 10rem, 8rem"
 									className="object-cover"
 									draggable={false}
 									unoptimized={isTmdbCdnUrl(slide.src)}
+									crossOrigin={tmdbCrossOrigin(slide.src)}
 								/>
 							</motion.span>
 						</button>

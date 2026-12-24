@@ -5,9 +5,12 @@ import { headers } from "next/headers";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import "pasito/styles.css";
-import { Fraunces, Geist_Mono, Inter } from "next/font/google";
+import { Fraunces, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 
 import "../index.css";
+import "../signature-effects.css";
+import "../music.css";
 import { ThemeFlashGuardScript } from "@/components/app/theme-flash-guard-script";
 import Providers from "@/components/providers";
 import {
@@ -24,13 +27,19 @@ import {
 import { getSiteOrigin } from "@/lib/site-origin";
 
 /**
- * UI sans: **Inter** via next/font → `--font-inter` → `font-sans` in `globals.css`.
+ * UI sans: **Allo** from the `allo-font` package, loaded with next/font/local (preload +
+ * size-matched fallback) → `--font-allo` → `font-sans` in `globals.css`.
+ * `AlloVariableFriendly` (246 KB, roundness fixed at 50) instead of `AlloVariable`
+ * (448 KB, adjustable `ROND`) to keep first paint light; swap the file to unlock roundness.
  * Display headlines stay on **Fraunces** via `font-display`.
  */
-const inter = Inter({
-	variable: "--font-inter",
-	subsets: ["latin"],
+const allo = localFont({
+	src: "../../node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
+	variable: "--font-allo",
+	weight: "100 900",
+	style: "normal",
 	display: "swap",
+	adjustFontFallback: "Arial",
 });
 
 const fraunces = Fraunces({
@@ -95,10 +104,10 @@ export default function RootLayout({
 }: Readonly<{
 	children: ReactNode;
 }>) {
-	/* next/font puts `--font-inter` on whichever node gets `variable`; it must live on
+	/* next/font puts `--font-allo` on whichever node gets `variable`; it must live on
 	 * `<html>` so :root rules like `font-family: var(--font-sans)` resolve it (body-only
 	 * vars are invisible to `html`, which broke the stack → Times New Roman fallbacks). */
-	const htmlFontClass = `${inter.variable} ${inter.className} ${geistMono.variable} ${fraunces.variable}`;
+	const htmlFontClass = `${allo.variable} ${allo.className} ${geistMono.variable} ${fraunces.variable}`;
 
 	return (
 		<html lang="en" suppressHydrationWarning>

@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
 	// parallel; keep disabled for v1 and turn back on after the route map
 	// stabilizes.
 	typedRoutes: false,
+	// `*.dev.tsx` pages (Link Previews) exist only under `next dev`, never in a build.
+	...(process.env.NODE_ENV === "development"
+		? { pageExtensions: ["dev.tsx", "dev.ts", "tsx", "ts", "jsx", "js"] }
+		: {}),
 	// `/api/*` proxying lives in `src/proxy.ts` so explicit `app/api/.../route.ts`
 	// handlers (taste hero media, multipart uploads, SSE) are not rewritten to Elysia.
 	reactCompiler: true,
@@ -30,6 +34,13 @@ const nextConfig: NextConfig = {
 	/** View Transitions for `<Link transitionTypes>` when React exposes the API — CSS above is ready. */
 	experimental: {
 		viewTransition: true,
+		/**
+		 * Reuse a visited dynamic page from the client router cache for 2 minutes
+		 * (Next 16 defaults to 0, so every link back to `/home` rebuilt the whole
+		 * lobby from the server). Mutations still call `router.refresh()`, which
+		 * clears it.
+		 */
+		staleTimes: { dynamic: 120 },
 	},
 	images: {
 		// TMDb posters rarely change — long TTL cuts MISS/STALE transforms + cache-write units.
@@ -44,6 +55,8 @@ const nextConfig: NextConfig = {
 			listCoverAssetPattern,
 			// TMDb poster / backdrop / logo CDN (most call sites bypass optimizer via unoptimized)
 			{ protocol: "https", hostname: "image.tmdb.org" },
+			// IGDB game covers, screenshots, and artwork
+			{ protocol: "https", hostname: "images.igdb.com" },
 			// Logo.dev streaming wordmarks on `/watchlist` platform row
 			{ protocol: "https", hostname: "img.logo.dev" },
 			// Vercel Blob (avatars / banners)

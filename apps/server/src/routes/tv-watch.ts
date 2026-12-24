@@ -16,6 +16,7 @@ import {
 	isNull,
 	or,
 	type SQL,
+	sql,
 } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 
@@ -106,6 +107,11 @@ async function buildWatchDto(
 			tmdbId: tv.tmdbId,
 			title: tv.title,
 			posterPath: tv.posterPath,
+			backdropPath: tv.backdropPath,
+			// Only this path: the whole `tmdb_json` is about 85KB a row.
+			networkLogoPath: sql<
+				string | null
+			>`${tv.tmdbJson}->'networks'->0->>'logo_path'`,
 		})
 		.from(tv)
 		.where(eq(tv.tmdbId, watchRow.tvId))

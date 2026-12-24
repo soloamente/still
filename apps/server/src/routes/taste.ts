@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 
 import { context } from "../context";
+import { fetchCircleReactions } from "../lib/circle-reactions";
 import { contentPrivatePayload } from "../lib/content-private";
 import { fetchOverlapDiarySlices } from "../lib/fetch-overlap-diary-slices";
 import { deliverNotification } from "../lib/notification-delivery";
@@ -135,6 +136,29 @@ export const tasteRoute = new Elysia({
 			}),
 		},
 	)
+	/** What people the viewer follows did with one title, for the suggestion cards. */
+	.get(
+		"/circle",
+		async ({ user, query, status }) => {
+			if (!user) return [];
+			if (
+				!hit(`taste:circle:${user.id}`, { limit: 120, windowMs: 60_000 }).ok
+			) {
+				return status(429, "Slow down");
+			}
+			return fetchCircleReactions(user.id, query.media, query.id);
+		},
+		{
+			query: t.Object({
+				media: t.Union([
+					t.Literal("movie"),
+					t.Literal("tv"),
+					t.Literal("game"),
+				]),
+				id: t.Integer({ minimum: 1 }),
+			}),
+		},
+	)
 	/** Forever-hide a taste-rail suggestion and return the next replacement pick. */
 	.post(
 		"/dismiss",
@@ -227,6 +251,7 @@ export const tasteRoute = new Elysia({
 				.select({
 					handle: profile.handle,
 					displayName: profile.displayName,
+					accentColor: profile.accentColor,
 				})
 				.from(profile)
 				.where(eq(profile.userId, viewer.id))
@@ -242,10 +267,12 @@ export const tasteRoute = new Elysia({
 				viewer: {
 					handle: viewerProfile.handle,
 					displayName: viewerProfile.displayName,
+					accentColor: viewerProfile.accentColor,
 				},
 				target: {
 					handle: targetRow.profile.handle,
 					displayName: targetRow.profile.displayName,
+					accentColor: targetRow.profile.accentColor,
 				},
 				overlap,
 			};

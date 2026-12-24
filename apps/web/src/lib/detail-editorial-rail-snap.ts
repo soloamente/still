@@ -13,6 +13,12 @@ const EDITORIAL_RAIL_DRAG_THRESHOLD_PX = 6;
 const EDITORIAL_RAIL_DRAG_IGNORE_SELECTOR =
 	"button, a, input, textarea, select, [data-rail-nav]";
 
+/**
+ * Whole-slide buttons (stills) opt back in: a press that moves past the
+ * threshold drags the rail, and the click after a drag is suppressed.
+ */
+const EDITORIAL_RAIL_DRAGGABLE_SELECTOR = "[data-rail-draggable]";
+
 /** Snap tween — editorial deceleration; slower than page-slide for large slide gaps. */
 export const EDITORIAL_RAIL_SNAP_TWEEN = {
 	type: "tween" as const,
@@ -342,7 +348,8 @@ export function useDetailEditorialRailSnap({
 			const target = event.target;
 			if (
 				target instanceof Element &&
-				target.closest(EDITORIAL_RAIL_DRAG_IGNORE_SELECTOR)
+				target.closest(EDITORIAL_RAIL_DRAG_IGNORE_SELECTOR) &&
+				!target.closest(EDITORIAL_RAIL_DRAGGABLE_SELECTOR)
 			) {
 				return;
 			}

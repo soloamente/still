@@ -4,9 +4,9 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { LobbyTopSkeleton } from "@/components/app/hero-lobby-loading";
 import {
 	LobbyCatalogChipFallback,
-	LobbyStickyChromeFallback,
 	LobbyVenueChipFallback,
 } from "@/components/app/lobby-suspense-fallbacks";
 import { CatalogWatchRegionPrompt } from "@/components/home/catalog-watch-region-prompt";
@@ -15,16 +15,15 @@ import { HomeCatalogueMediaPill } from "@/components/home/home-browse-surface-co
 import { HomeCatalogSortChips } from "@/components/home/home-catalog-sort-chips";
 import { HomeCatalogViewModeToolbar } from "@/components/home/home-catalog-view-mode-toolbar";
 import { HomeCatalogueSearchInfinite } from "@/components/home/home-catalogue-search-infinite";
+import { HomeCommunityHeader } from "@/components/home/home-community-header";
 import { HomeCommunityPatronBody } from "@/components/home/home-community-patron-shell";
-import { HomeCommunityRankKindToolbar } from "@/components/home/home-community-rank-kind-toolbar";
 import { HomeCommunityRscPayload } from "@/components/home/home-community-rsc-payload";
+import { HomeCommunitySubToolbar } from "@/components/home/home-community-sub-toolbar";
 import { HomeCommunityTrailingToolbar } from "@/components/home/home-community-trailing-toolbar";
 import { HomeLobbyBodyGate } from "@/components/home/home-lobby-body-gate";
 import { HomeLobbyCatalogueSection } from "@/components/home/home-lobby-catalogue-section";
 import { HomeLobbyFilterRow } from "@/components/home/home-lobby-filter-row";
-import { HomeLobbyNavigationRoot } from "@/components/home/home-lobby-navigation-root";
 import { HomeLobbySessionRestore } from "@/components/home/home-lobby-session-restore";
-import { HomeStickyChrome } from "@/components/home/home-sticky-chrome";
 import {
 	HomeTmdbCatalogueGrid,
 	HomeTmdbLobbyChrome,
@@ -71,7 +70,6 @@ import {
 	HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
 	HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME,
 	HOME_MOVIE_LOBBY_STACK_CLASSNAME,
-	HOME_MOVIE_NEW_RELEASES_SHELL_CLASSNAME,
 	movieHomeUsesSplitContainers,
 } from "@/lib/home-lobby-catalogue-layout";
 import {
@@ -86,7 +84,6 @@ import {
 	OG_HOME_PATH,
 	ogImageMetadataFields,
 } from "@/lib/og/og-image-metadata";
-import { buildPatronNavUserOrNull } from "@/lib/patron-nav-user";
 import {
 	catalogWatchRegionToApiQuery,
 	readCatalogMonochromePeersOnHoverPref,
@@ -94,6 +91,7 @@ import {
 	resolveCatalogTmdbLanguage,
 } from "@/lib/profile-preferences";
 import { serverApi } from "@/lib/server-api";
+import { SESSION_COOKIE_NAMES } from "@/lib/session-cookie";
 import {
 	fetchMoviesDiscover,
 	fetchMoviesNowPlaying,
@@ -300,40 +298,36 @@ type HomeLobbyParams = ReturnType<typeof deriveHomeLobbyParams>;
 /** Shell-matching placeholder shown while {@link HomeLobbyBody} streams in. */
 function HomeLobbyShellFallback({
 	browse,
+	hasTop,
 }: {
 	browse: HomeLobbyParams["browse"];
+	/** Suggestions and Continue watching will be there: signed in, not searching. */
+	hasTop: boolean;
 }) {
 	const movieSplit = movieHomeUsesSplitContainers(browse, false);
 	return (
-		<>
-			<LobbyStickyChromeFallback />
-			<div
-				className={movieSplit ? HOME_MOVIE_LOBBY_STACK_CLASSNAME : undefined}
+		// Always a flex column so the lobby card fills the viewport, loader included.
+		<div
+			className={cn(
+				"flex flex-1 flex-col",
+				movieSplit && HOME_MOVIE_LOBBY_STACK_CLASSNAME,
+			)}
+		>
+			{movieSplit && hasTop ? <LobbyTopSkeleton rail="episodes" /> : null}
+			<section
+				className={cn(
+					HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
+					"overflow-visible",
+					movieSplit && HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME,
+				)}
 			>
-				{movieSplit ? (
-					<div
-						className="h-[min(44rem,62svh)] rounded-[2rem] bg-card"
-						aria-hidden
-					/>
-				) : null}
-				{movieSplit ? (
-					<div className="h-[19.6875rem] rounded-[2rem] bg-card" aria-hidden />
-				) : null}
-				<section
-					className={cn(
-						HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
-						"overflow-visible",
-						movieSplit && HOME_MOVIE_LOBBY_CARD_RADIUS_CLASSNAME,
-					)}
-				>
-					{browse === "community" ? (
-						<CommunityLobbySkeleton />
-					) : (
-						<TmdbLobbySkeleton />
-					)}
-				</section>
-			</div>
-		</>
+				{browse === "community" ? (
+					<CommunityLobbySkeleton />
+				) : (
+					<TmdbLobbySkeleton />
+				)}
+			</section>
+		</div>
 	);
 }
 
@@ -417,24 +411,35 @@ export default async function HomePage({
 			? null
 			: startTodayPickReads();
 
+	// A cookie is only a hint, and only the loader uses it.
+	const cookieJar = await cookies();
+	const mayBeSignedIn = SESSION_COOKIE_NAMES.some((name) =>
+		cookieJar.has(name),
+	);
+
 	return (
 		// Fills `<main>` from `AppShell` (`flex-1 min-h-0` + bottom reserve) — do not use `min-h-svh` here or the card ignores shell padding above the nav inset.
 		<div className="flex flex-1 flex-col overflow-visible bg-background">
-			<HomeLobbyNavigationRoot>
-				<HomeLobbySessionRestore />
-				{/*
+			<HomeLobbySessionRestore />
+			{/*
 					Data-heavy body streams behind Suspense so the shell + skeleton
 					flush on the first byte instead of blocking on the auth, profile,
 					and catalogue round-trips (remote DB ⇒ this matters a lot).
 				*/}
-				<Suspense fallback={<HomeLobbyShellFallback browse={browse} />}>
-					<HomeLobbyBody
-						params={params}
-						todayMedia={todayMedia}
-						todayPickReads={todayPickReads}
+			<Suspense
+				fallback={
+					<HomeLobbyShellFallback
+						browse={browse}
+						hasTop={mayBeSignedIn && !params.catalogueSearchActive}
 					/>
-				</Suspense>
-			</HomeLobbyNavigationRoot>
+				}
+			>
+				<HomeLobbyBody
+					params={params}
+					todayMedia={todayMedia}
+					todayPickReads={todayPickReads}
+				/>
+			</Suspense>
 		</div>
 	);
 }
@@ -712,8 +717,6 @@ async function HomeLobbyBody({
 
 	const monochromePeersOnHover = readCatalogMonochromePeersOnHoverPref(mePrefs);
 
-	const stickyUser = buildPatronNavUserOrNull(session, profileData);
-
 	const payload = (data ?? null) as MovieSheetPayload | null;
 	const seedMovies = payload?.results ?? [];
 	const totalPages = payload?.total_pages ?? 0;
@@ -730,7 +733,7 @@ async function HomeLobbyBody({
 					: error?.nonJson
 						? `Something went wrong while loading ${APP_NAME}. Please try again in a moment.`
 						: error
-							? "Could not load titles for the lobby right now."
+							? "Couldn't load titles for the lobby right now."
 							: null;
 
 	const discoverSortForLobby =
@@ -879,14 +882,13 @@ async function HomeLobbyBody({
 				`1fr auto 1fr` + `auto` alone shrink-wraps to input min-content so width
 				never grew past the old `48rem` cap even when `max-w-*` increased.
 			*/}
-			<Suspense fallback={<LobbyStickyChromeFallback />}>
-				<HomeStickyChrome user={stickyUser} />
-			</Suspense>
 
+			{/* Always a flex column so the lobby card fills the viewport (Community too). */}
 			<div
-				className={
-					movieHomeSplit ? HOME_MOVIE_LOBBY_STACK_CLASSNAME : undefined
-				}
+				className={cn(
+					"flex flex-1 flex-col",
+					movieHomeSplit && HOME_MOVIE_LOBBY_STACK_CLASSNAME,
+				)}
 			>
 				{/*
 					Films and Shows: the pick sits in its own card above continue watching.
@@ -898,7 +900,8 @@ async function HomeLobbyBody({
 								key="movie"
 								media="movie"
 								reads={todayPickReads.movie}
-								shell="card"
+								shell="bleed"
+								viewerUserId={session.user.id}
 							/>
 						}
 						tv={
@@ -906,21 +909,18 @@ async function HomeLobbyBody({
 								key="tv"
 								media="tv"
 								reads={todayPickReads.tv}
-								shell="card"
+								shell="bleed"
+								viewerUserId={session.user.id}
 							/>
 						}
 					/>
 				) : null}
 				{movieHomeSplit && session && continueWatching.length > 0 ? (
-					<section
-						className={cn(
-							HOME_MOVIE_NEW_RELEASES_SHELL_CLASSNAME,
-							// The slot returns null on Community before this RSC shell unmounts.
-							"px-4 [&:not(:has([data-continue-watching-rail]))]:hidden",
-						)}
-					>
+					// Straight on the page, no card. The slot renders nothing on Community
+					// before this shell unmounts, so an empty one takes no room.
+					<div className="py-3 empty:hidden">
 						<HomeTvContinueWatchingSlot items={continueWatching} />
-					</section>
+					</div>
 				) : null}
 				<HomeLobbyCatalogueSection
 					className={
@@ -967,19 +967,16 @@ async function HomeLobbyBody({
 									period={communityPeriod}
 									rankKind={communityRankKind}
 								>
-									<HomeLobbyFilterRow
-										leadingScrollKey={`community-${communityFeed}-${communityRankKind}`}
-										leading={
+									<HomeCommunityHeader
+										tabs={
 											<Suspense fallback={<LobbyCatalogChipFallback />}>
 												<HomeCatalogSortChips catalogBrowse="community" />
 											</Suspense>
 										}
-										center={
-											communityFeed === "ranks" ? (
-												<Suspense fallback={null}>
-													<HomeCommunityRankKindToolbar />
-												</Suspense>
-											) : undefined
+										leading={
+											<Suspense fallback={null}>
+												<HomeCommunitySubToolbar signedIn={Boolean(session)} />
+											</Suspense>
 										}
 										trailing={
 											<Suspense fallback={<LobbyVenueChipFallback />}>
@@ -1009,7 +1006,10 @@ async function HomeLobbyBody({
 										leading={
 											movieHomeSplit ? (
 												<div className="flex w-max shrink-0 flex-nowrap items-center gap-2">
-													<HomeCatalogueMediaPill />
+													{/* Mobile: pill stays in the leading rail; sm+ centers it in the row. */}
+													<div className="shrink-0 sm:hidden">
+														<HomeCatalogueMediaPill layoutId="home-catalogue-media-pill-leading" />
+													</div>
 													<Suspense fallback={<LobbyCatalogChipFallback />}>
 														<HomeCatalogSortChips catalogBrowse={browse} />
 													</Suspense>
@@ -1019,6 +1019,11 @@ async function HomeLobbyBody({
 													<HomeCatalogSortChips catalogBrowse={browse} />
 												</Suspense>
 											)
+										}
+										center={
+											movieHomeSplit ? (
+												<HomeCatalogueMediaPill layoutId="home-catalogue-media-pill-center" />
+											) : undefined
 										}
 										trailing={
 											<Suspense fallback={<LobbyVenueChipFallback />}>

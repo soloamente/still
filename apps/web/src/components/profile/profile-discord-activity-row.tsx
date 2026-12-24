@@ -12,7 +12,6 @@ import { cn } from "@still/ui/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-
 import { DiscordActivityProgressBar } from "@/components/profile/discord-activity-progress-bar";
 import {
 	companionLivePositionSec,
@@ -29,6 +28,7 @@ import {
 import type { ProfileDiscordActivity } from "@/lib/fetch-profile-discord-activity-client";
 import { hexWithAlpha } from "@/lib/hex-with-alpha";
 import { useTextStateSwap } from "@/lib/text-state-swap";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 import { useSoftwareGpuRendering } from "@/lib/use-software-gpu-rendering";
 
 type ProfileDiscordActivityRowProps = {
@@ -58,7 +58,7 @@ function DiscordActivityArtwork({
 		: `Show ${headline} as a spinning vinyl`;
 
 	return (
-		<TooltipProvider delay={280} closeDelay={80}>
+		<TooltipProvider>
 			<div className="relative aspect-square h-full min-h-20 w-auto justify-self-start">
 				<Tooltip>
 					<TooltipTrigger
@@ -86,7 +86,8 @@ function DiscordActivityArtwork({
 									)}
 								>
 									<Image
-										src={imageUrl}
+										src={tmdbCorsSrc(imageUrl)}
+										crossOrigin={tmdbCrossOrigin(imageUrl)}
 										alt=""
 										fill
 										sizes="128px"
@@ -113,7 +114,8 @@ function DiscordActivityArtwork({
 										)}
 									>
 										<Image
-											src={imageUrl}
+											src={tmdbCorsSrc(imageUrl)}
+											crossOrigin={tmdbCrossOrigin(imageUrl)}
 											alt=""
 											fill
 											sizes="128px"
@@ -146,7 +148,8 @@ function DiscordActivityArtwork({
 								>
 									<span className="relative block size-full overflow-hidden rounded-full">
 										<Image
-											src={trimmedCreatorImageUrl}
+											src={tmdbCorsSrc(trimmedCreatorImageUrl)}
+											crossOrigin={tmdbCrossOrigin(trimmedCreatorImageUrl)}
 											alt=""
 											fill
 											sizes="32px"
@@ -191,7 +194,7 @@ function DiscordListeningBrandIcon({
 	}
 
 	return (
-		<TooltipProvider delay={280} closeDelay={80}>
+		<TooltipProvider>
 			<Tooltip>
 				<TooltipTrigger
 					render={
@@ -395,7 +398,8 @@ function CompanionWatchingRow({
 					)}
 				>
 					<Image
-						src={imageUrl}
+						src={tmdbCorsSrc(imageUrl)}
+						crossOrigin={tmdbCrossOrigin(imageUrl)}
 						alt=""
 						fill
 						sizes="96px"
@@ -507,7 +511,8 @@ export function ProfileDiscordActivityRow({
 					) : (
 						<>
 							<Image
-								src={imageUrl}
+								src={tmdbCorsSrc(imageUrl)}
+								crossOrigin={tmdbCrossOrigin(imageUrl)}
 								alt=""
 								fill
 								sizes="400px"

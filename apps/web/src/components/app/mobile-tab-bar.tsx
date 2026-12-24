@@ -14,6 +14,7 @@ import { MobileYouSheet } from "@/components/app/mobile-you-sheet";
 import { NavUserAvatar } from "@/components/app/nav-user-avatar";
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
+import { MobileInboxSheet } from "@/components/notifications/mobile-inbox-sheet";
 import { useNotificationsInboxOptional } from "@/components/notifications/notifications-inbox-provider";
 import { useCatalogSearchDialog } from "@/lib/catalog-search-dialog-store";
 import { DETAIL_MOTION_PRESSABLE_CLASS } from "@/lib/detail-action-motion";
@@ -85,19 +86,19 @@ function MobileTabSlot({
 export function MobileTabBar({ user }: { user: TabUser | null }) {
 	const pathname = usePathname();
 	const reduceMotion = useReducedMotion();
-	const inbox = useNotificationsInboxOptional();
-	const unreadCount = inbox?.unreadCount ?? 0;
-	const hasUnreadInbox = Boolean(user) && unreadCount > 0;
 	const requestCatalogSearch = useCatalogSearchDialog((s) => s.requestOpen);
 	const openQuickLog = useQuickLog((s) => s.open);
+	const inbox = useNotificationsInboxOptional();
+	const hasUnreadInbox = Boolean(user) && (inbox?.unreadCount ?? 0) > 0;
+	const [inboxOpen, setInboxOpen] = useState(false);
 	const [youOpen, setYouOpen] = useState(false);
 	const closeYouSheet = useCallback(() => setYouOpen(false), []);
 	// Hub links navigate underneath — close the You sheet when the route changes.
 	useDismissSheetOnRouteChange(youOpen, closeYouSheet);
 
 	const homeActive = isActive(pathname, "/home");
-	const inboxActive = isActive(pathname, "/notifications");
 	const isGuest = !user;
+	const isSheetOpen = youOpen || inboxOpen;
 
 	const pillTransition = reduceMotion
 		? { duration: 0 }
@@ -118,6 +119,7 @@ export function MobileTabBar({ user }: { user: TabUser | null }) {
 			*/}
 			<nav
 				aria-label="Primary"
+				data-toast-avoid
 				className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(calc(100%-1.5rem),22rem)] -translate-x-1/2 md:hidden"
 			>
 				<div
@@ -132,9 +134,9 @@ export function MobileTabBar({ user }: { user: TabUser | null }) {
 						className={cn("relative z-10", DETAIL_MOTION_PRESSABLE_CLASS)}
 					>
 						<MobileTabSlot
-							active={homeActive && !youOpen}
+							active={homeActive && !isSheetOpen}
 							label="Home"
-							showPill={homeActive && !youOpen}
+							showPill={homeActive && !isSheetOpen}
 							pillTransition={pillTransition}
 						>
 							<IconHomeFilled
@@ -181,7 +183,7 @@ export function MobileTabBar({ user }: { user: TabUser | null }) {
 						<Plus className="size-5" aria-hidden />
 					</button>
 
-					{/* Inbox — guests stay on the current route and open the account dialog. */}
+					{/* Inbox — guests open the account dialog; patrons open the drawer. */}
 					{isGuest ? (
 						<button
 							type="button"
@@ -199,18 +201,20 @@ export function MobileTabBar({ user }: { user: TabUser | null }) {
 							</MobileTabSlot>
 						</button>
 					) : (
-						<Link
-							href="/notifications"
-							aria-current={inboxActive ? "page" : undefined}
+						<button
+							type="button"
+							className={cn("relative z-10", DETAIL_MOTION_PRESSABLE_CLASS)}
+							onClick={() => setInboxOpen(true)}
+							aria-haspopup="dialog"
+							aria-expanded={inboxOpen}
 							aria-label={
 								hasUnreadInbox ? "Inbox, unread notifications" : "Inbox"
 							}
-							className={cn("relative z-10", DETAIL_MOTION_PRESSABLE_CLASS)}
 						>
 							<MobileTabSlot
-								active={inboxActive && !youOpen}
+								active={inboxOpen}
 								label="Inbox"
-								showPill={inboxActive && !youOpen}
+								showPill={inboxOpen}
 								pillTransition={pillTransition}
 							>
 								<span className="relative">
@@ -227,7 +231,7 @@ export function MobileTabBar({ user }: { user: TabUser | null }) {
 									) : null}
 								</span>
 							</MobileTabSlot>
-						</Link>
+						</button>
 					)}
 
 					{/* You — guests open the account dialog; patrons open the hub sheet. */}
@@ -269,6 +273,12 @@ export function MobileTabBar({ user }: { user: TabUser | null }) {
 				</div>
 			</nav>
 
+			{user && inbox ? (
+				<MobileInboxSheet
+					open={inboxOpen}
+					onClose={() => setInboxOpen(false)}
+				/>
+			) : null}
 			{user ? (
 				<MobileYouSheet
 					open={youOpen}

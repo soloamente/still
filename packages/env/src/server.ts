@@ -185,6 +185,23 @@ const serverEnv = {
 	/** Twitch login — separate from IGDB's `TWITCH_CLIENT_*` (may hold the same app's values). */
 	TWITCH_AUTH_CLIENT_ID: optionalNonEmptyString(),
 	TWITCH_AUTH_CLIENT_SECRET: optionalNonEmptyString(),
+	/**
+	 * Music. The catalogue needs no key. MusicBrainz asks clients to name
+	 * themselves and give a contact, e.g. `Sense/1.0 (https://example.com)`.
+	 */
+	MUSICBRAINZ_USER_AGENT: optionalNonEmptyString(),
+	/** For an artist's top songs, which ListenBrainz only gives with a token. */
+	LISTENBRAINZ_TOKEN: optionalNonEmptyString(),
+	/** Spotify app. A new app accepts 5 users until Spotify approves more. */
+	SPOTIFY_CLIENT_ID: optionalNonEmptyString(),
+	SPOTIFY_CLIENT_SECRET: optionalNonEmptyString(),
+	/** MusicKit key (.p8) from a paid Apple Developer account. */
+	APPLE_MUSIC_TEAM_ID: optionalNonEmptyString(),
+	APPLE_MUSIC_KEY_ID: optionalNonEmptyString(),
+	APPLE_MUSIC_PRIVATE_KEY: optionalNonEmptyString(),
+	/** Last.fm API account. Commercial use needs Last.fm's written consent. */
+	LASTFM_API_KEY: optionalNonEmptyString(),
+	LASTFM_API_SECRET: optionalNonEmptyString(),
 };
 
 export const env = createEnv<undefined, typeof serverEnv>({

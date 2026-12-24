@@ -15,7 +15,7 @@ import IconOpenExternalFill from "@still/ui/icons/open-external-fill";
 import IconPen2Fill from "@still/ui/icons/pen-2-fill";
 import IconTrashXmarkFill from "@still/ui/icons/trash-xmark-fill";
 import { cn } from "@still/ui/lib/utils";
-import Image from "next/image";
+import { Type } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,22 +26,33 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { toast } from "sonner";
+import { ListCoverPostersDialog } from "@/components/list/list-cover-posters-dialog";
 import { ListLobbyDeleteConfirmDialog } from "@/components/list/list-lobby-delete-confirm-dialog";
 import { ListLobbyEditDialog } from "@/components/list/list-lobby-edit-dialog";
+import { ListShelfCardFace } from "@/components/list/list-shelf-card-face";
+import { DevelopingImage } from "@/components/media/developing-image";
 import { PosterSampledScrim } from "@/components/movie/poster-sampled-scrim";
 import { usePatronEntitlements } from "@/components/plans/use-patron-entitlements";
 import { SenseRadialToolkit } from "@/components/ui/sense-radial-toolkit";
 import { api } from "@/lib/api";
 import { cataloguePosterHoverShellClassName } from "@/lib/catalogue-poster-hover";
+import { errorCopy } from "@/lib/error-copy";
 import {
 	isListCoverProxySrc,
-	resolveListCoverImageSrc,
+	listWordmarkImageProxyUrl,
 } from "@/lib/list-cover-image";
 import { listShareCopiedToastMessage } from "@/lib/list-share-toast";
 import type { ListLobbySeed } from "@/lib/lists-lobby-order";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
-import { uploadListCover } from "@/lib/upload-list-cover";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
+import {
+	LIST_WORDMARK_ACCEPT,
+	uploadListWordmark,
+} from "@/lib/upload-list-wordmark";
 
 /**
  * One list in the home-style poster wall — same hover lift as `MoviePoster` lobby cells.
@@ -51,18 +62,29 @@ export function ListLobbyPoster({
 	priority = false,
 	className,
 	frameClassName,
+	layout = "poster",
+	showCurator = false,
 }: {
 	list: ListLobbySeed;
 	priority?: boolean;
 	className?: string;
 	frameClassName?: string;
+	/**
+	 * `poster` — one 2:3 cover with the title on its scrim (Community, poster walls).
+	 * `shelf` — wide card with a faded cover rail and the title below (`/lists`, Saved).
+	 */
+	layout?: "poster" | "shelf";
+	/**
+	 * Community shelf: curator portrait, name + @handle under the card, and visitor-only
+	 * actions (open, copy link) — the lists there are usually someone else's.
+	 */
+	showCurator?: boolean;
 }) {
 	const router = useRouter();
 	const { hasFeature } = usePatronEntitlements();
 	const hasListCovers = hasFeature("list_covers");
-	const hasPrivateLists = hasFeature("private_lists");
-	const coverInputId = useId();
-	const coverInputRef = useRef<HTMLInputElement>(null);
+	const wordmarkInputId = useId();
+	const wordmarkInputRef = useRef<HTMLInputElement>(null);
 	const {
 		open,
 		anchor,
@@ -73,7 +95,10 @@ export function ListLobbyPoster({
 	} = useRadialToolkitAnchor();
 	const [deleting, setDeleting] = useState(false);
 	const [togglingPrivacy, setTogglingPrivacy] = useState(false);
-	const [uploadingCover, setUploadingCover] = useState(false);
+	const [uploadingWordmark, setUploadingWordmark] = useState(false);
+	const [postersOpen, setPostersOpen] = useState(false);
+	/** Picks from the poster dialog until the RSC refresh lands (`[]` = recent titles). */
+	const [railOverride, setRailOverride] = useState<string[] | null>(null);
 	const [editOpen, setEditOpen] = useState(false);
 	const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 	const [displayTitle, setDisplayTitle] = useState(list.title);
@@ -82,6 +107,9 @@ export function ListLobbyPoster({
 	);
 	const [displayPosterUrl, setDisplayPosterUrl] = useState(list.poster_url);
 	const [isPublic, setIsPublic] = useState(list.isPublic);
+	const [displayWordmarkUrl, setDisplayWordmarkUrl] = useState(
+		list.wordmark_url ?? null,
+	);
 
 	useEffect(() => {
 		setDisplayTitle(list.title);
@@ -97,10 +125,29 @@ export function ListLobbyPoster({
 	const isFavoritesList = list.systemKind === "favorites";
 	const isSharedList = list.listRole === "collaborator";
 
-	const shellClassName = cn(
-		cataloguePosterHoverShellClassName("catalogue"),
-		className,
-	);
+	const isShelf = layout === "shelf";
+	const shellClassName = isShelf
+		? cn(
+				"group/shelf block min-w-0 rounded-[2rem] outline-none transition-transform duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none",
+				"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+				className,
+			)
+		: cn(cataloguePosterHoverShellClassName("catalogue"), className);
+	/** Fresh poster picks lead the rail until the RSC refresh lands. */
+	const railPosterUrls = useMemo(() => {
+		const base = list.rail_poster_urls ?? [];
+		if (railOverride === null) return base;
+		// Saving picks clears an uploaded cover server-side.
+		const titles = base.filter((url) => !isListCoverProxySrc(url));
+		return [
+			...railOverride,
+			...titles.filter((url) => !railOverride.includes(url)),
+		].slice(0, 4);
+	}, [list.rail_poster_urls, railOverride]);
+
+	useEffect(() => {
+		setRailOverride(null);
+	}, [list.rail_poster_urls]);
 
 	const frameShellClassName = cn(
 		"poster-art relative aspect-[2/3] w-full overflow-hidden border-0 bg-card transition-colors duration-200 ease-out",
@@ -125,97 +172,90 @@ export function ListLobbyPoster({
 		}
 	}, [listHref, list.title, onOpenChange]);
 
-	const handleTogglePrivacy = useCallback(async () => {
-		if (isFavoritesList || togglingPrivacy) return;
-		const next = !isPublic;
-		setTogglingPrivacy(true);
-		try {
-			const res = await api.api
-				.lists({ id: list.id })
-				.patch({ isPublic: next });
-			if (res.error) {
-				toast.error("Couldn't update visibility");
-				return;
-			}
-			setIsPublic(next);
-			toast.success(next ? "List is now public" : "List is now private");
-			onOpenChange(false);
-			router.refresh();
-		} catch {
-			toast.error("Couldn't update visibility");
-		} finally {
-			setTogglingPrivacy(false);
-		}
-	}, [
-		isFavoritesList,
-		isPublic,
-		list.id,
-		onOpenChange,
-		router,
-		togglingPrivacy,
-	]);
-
-	const handleDeleteList = useCallback(async () => {
-		if (isFavoritesList || deleting) return;
-		setDeleting(true);
-		try {
-			const res = await api.api.lists({ id: list.id }).delete();
-			if (res.error) {
-				toast.error("Couldn't delete list");
-				return;
-			}
-			toast.success("List deleted");
-			setDeleteConfirmOpen(false);
-			onOpenChange(false);
-			router.refresh();
-		} catch {
-			toast.error("Couldn't delete list");
-		} finally {
-			setDeleting(false);
-		}
-	}, [deleting, isFavoritesList, list.id, onOpenChange, router]);
-
-	const handleCoverFile = useCallback(
-		async (file: File | undefined) => {
-			if (!file || uploadingCover) return;
-			if (!file.type.startsWith("image/")) {
-				toast.error("Choose an image file");
-				return;
-			}
-			if (file.size > 5_000_000) {
-				toast.error("Image must be 5MB or smaller");
-				return;
-			}
-			setUploadingCover(true);
+	const handleTogglePrivacy = useCallback(
+		async function run() {
+			if (isFavoritesList || togglingPrivacy) return;
+			const next = !isPublic;
+			setTogglingPrivacy(true);
 			try {
-				const coverImageUrl = await uploadListCover(list.id, file);
-				const nextPoster = resolveListCoverImageSrc(
-					list.id,
-					coverImageUrl,
-					Date.now(),
-				);
-				if (nextPoster) setDisplayPosterUrl(nextPoster);
-				toast.success("Cover updated");
+				const res = await api.api
+					.lists({ id: list.id })
+					.patch({ isPublic: next });
+				if (res.error) {
+					toast.failed("Couldn't update visibility", () => run());
+					return;
+				}
+				setIsPublic(next);
+				toast.success(next ? "List is now public" : "List is now private");
+				onOpenChange(false);
 				router.refresh();
-			} catch (err) {
-				toast.error(
-					err instanceof Error ? err.message : "Couldn't upload cover",
-				);
+			} catch {
+				toast.failed("Couldn't update visibility", () => run());
 			} finally {
-				setUploadingCover(false);
-				if (coverInputRef.current) coverInputRef.current.value = "";
+				setTogglingPrivacy(false);
 			}
 		},
-		[list.id, router, uploadingCover],
+		[isFavoritesList, isPublic, list.id, onOpenChange, router, togglingPrivacy],
 	);
 
-	const openCoverFilePicker = useCallback(() => {
+	const handleDeleteList = useCallback(
+		async function run() {
+			if (isFavoritesList || deleting) return;
+			setDeleting(true);
+			try {
+				const res = await api.api.lists({ id: list.id }).delete();
+				if (res.error) {
+					toast.failed("Couldn't delete list", () => run());
+					return;
+				}
+				toast.success("List deleted");
+				setDeleteConfirmOpen(false);
+				onOpenChange(false);
+				router.refresh();
+			} catch {
+				toast.failed("Couldn't delete list", () => run());
+			} finally {
+				setDeleting(false);
+			}
+		},
+		[deleting, isFavoritesList, list.id, onOpenChange, router],
+	);
+
+	const handleWordmarkFile = useCallback(
+		async (file: File | undefined) => {
+			if (!file || uploadingWordmark) return;
+			if (!hasListCovers) {
+				toast.error("Title images require Immersed");
+				return;
+			}
+			setUploadingWordmark(true);
+			try {
+				await uploadListWordmark(list.id, file);
+				// Fresh cache key so the proxy URL busts an earlier upload.
+				setDisplayWordmarkUrl(listWordmarkImageProxyUrl(list.id, Date.now()));
+				toast.success("Title image updated");
+				router.refresh();
+			} catch (err) {
+				toast.error(errorCopy(err, "Couldn't upload title image"));
+			} finally {
+				setUploadingWordmark(false);
+				if (wordmarkInputRef.current) wordmarkInputRef.current.value = "";
+			}
+		},
+		[hasListCovers, list.id, router, uploadingWordmark],
+	);
+
+	const openWordmarkFilePicker = useCallback(() => {
 		onOpenChange(false);
+		if (!hasListCovers) {
+			toast.error("Title images require Immersed");
+			return;
+		}
 		// Defer so the radial overlay unmounts before the native file dialog opens.
 		window.requestAnimationFrame(() => {
-			coverInputRef.current?.click();
+			wordmarkInputRef.current?.click();
 		});
-	}, [onOpenChange]);
+	}, [hasListCovers, onOpenChange]);
 
 	const radialItems = useMemo((): RadialToolkitItem[] => {
 		const items: RadialToolkitItem[] = [
@@ -238,15 +278,29 @@ export function ListLobbyPoster({
 			},
 		];
 
-		if (!isSharedList && hasListCovers) {
-			items.push({
-				id: "cover",
-				label: "Change cover",
-				shortcut: "V",
-				disabled: uploadingCover,
-				icon: <IconCloneImageDashedFill className="opacity-90" aria-hidden />,
-				onSelect: openCoverFilePicker,
-			});
+		if (showCurator) return items;
+
+		if (!isSharedList) {
+			items.push(
+				{
+					id: "cover",
+					label: "Choose posters",
+					shortcut: "V",
+					icon: <IconCloneImageDashedFill className="opacity-90" aria-hidden />,
+					onSelect: () => {
+						onOpenChange(false);
+						setPostersOpen(true);
+					},
+				},
+				{
+					id: "wordmark",
+					label: "Title image",
+					shortcut: "T",
+					disabled: uploadingWordmark,
+					icon: <Type className="opacity-90" aria-hidden />,
+					onSelect: openWordmarkFilePicker,
+				},
+			);
 		}
 
 		if (!isFavoritesList && !isSharedList) {
@@ -261,28 +315,20 @@ export function ListLobbyPoster({
 						setEditOpen(true);
 					},
 				},
-				...(isPublic || hasPrivateLists
-					? [
-							{
-								id: "privacy",
-								label: isPublic ? "Make private" : "Make public",
-								shortcut: "P",
-								disabled: togglingPrivacy || (isPublic && !hasPrivateLists),
-								icon: isPublic ? (
-									<IconLockFill className="opacity-90" aria-hidden />
-								) : (
-									<IconGlobePointerFill className="opacity-90" aria-hidden />
-								),
-								onSelect: () => {
-									if (isPublic && !hasPrivateLists) {
-										toast.error("Private lists require Immersed");
-										return;
-									}
-									void handleTogglePrivacy();
-								},
-							} satisfies RadialToolkitItem,
-						]
-					: []),
+				{
+					id: "privacy",
+					label: isPublic ? "Make private" : "Make public",
+					shortcut: "P",
+					disabled: togglingPrivacy,
+					icon: isPublic ? (
+						<IconLockFill className="opacity-90" aria-hidden />
+					) : (
+						<IconGlobePointerFill className="opacity-90" aria-hidden />
+					),
+					onSelect: () => {
+						void handleTogglePrivacy();
+					},
+				},
 				{
 					id: "delete",
 					label: "Delete list",
@@ -303,17 +349,16 @@ export function ListLobbyPoster({
 		deleting,
 		handleCopyLink,
 		handleTogglePrivacy,
-		hasListCovers,
-		hasPrivateLists,
 		isFavoritesList,
 		isSharedList,
 		isPublic,
 		listHref,
 		onOpenChange,
-		openCoverFilePicker,
+		openWordmarkFilePicker,
 		router,
+		showCurator,
 		togglingPrivacy,
-		uploadingCover,
+		uploadingWordmark,
 	]);
 
 	return (
@@ -327,76 +372,99 @@ export function ListLobbyPoster({
 				onPointerDown={onPointerDown}
 				onKeyDown={onKeyDown}
 			>
-				<div className={frameShellClassName}>
-					{displayPosterUrl ? (
-						<Image
-							src={displayPosterUrl}
-							alt=""
-							fill
-							sizes={imageSizes}
-							className="object-cover"
-							priority={priority}
-							unoptimized={
-								isListCoverProxySrc(displayPosterUrl) ||
-								isTmdbCdnUrl(displayPosterUrl)
-							}
-						/>
-					) : (
-						<div className="grid size-full place-items-center p-3">
-							<span className="grid size-11 shrink-0 place-items-center rounded-full bg-background text-desert-orange">
-								<IconListPlay className="block size-4 shrink-0" aria-hidden />
+				{isShelf ? (
+					<ListShelfCardFace
+						title={displayTitle}
+						wordmarkUrl={displayWordmarkUrl}
+						metaLine={metaLine}
+						railPosterUrls={railPosterUrls}
+						likesCount={list.likesCount}
+						isPublic={isPublic}
+						isSharedList={isSharedList}
+						ownerHandle={list.ownerHandle}
+						priority={priority}
+						byline={
+							showCurator && list.ownerHandle
+								? {
+										handle: list.ownerHandle,
+										name: list.ownerDisplayName ?? list.ownerHandle,
+										avatarUrl: list.ownerImage,
+									}
+								: undefined
+						}
+					/>
+				) : (
+					<div className={frameShellClassName}>
+						{displayPosterUrl ? (
+							<DevelopingImage
+								src={tmdbCorsSrc(displayPosterUrl)}
+								alt=""
+								sizes={imageSizes}
+								className="object-cover"
+								priority={priority}
+								unoptimized={
+									isListCoverProxySrc(displayPosterUrl) ||
+									isTmdbCdnUrl(displayPosterUrl)
+								}
+								crossOrigin={tmdbCrossOrigin(displayPosterUrl)}
+							/>
+						) : (
+							<div className="grid size-full place-items-center p-3">
+								<span className="grid size-11 shrink-0 place-items-center rounded-full bg-background text-desert-orange">
+									<IconListPlay className="block size-4 shrink-0" aria-hidden />
+								</span>
+							</div>
+						)}
+						{/* Likes pill — top-right only; bottom scrim is title + meta (no duplicate heart row). */}
+						{list.likesCount > 0 ? (
+							<span className="pointer-events-none absolute top-3 right-3 z-10 inline-flex min-h-6 items-center gap-1 rounded-full bg-card px-2 py-1 font-medium text-foreground text-xs tabular-nums">
+								<IconHeartFilled
+									className="size-2.5 shrink-0 text-desert-orange"
+									aria-hidden
+								/>
+								{list.likesCount}
 							</span>
-						</div>
-					)}
-					{/* Likes pill — top-right only; bottom scrim is title + meta (no duplicate heart row). */}
-					{list.likesCount > 0 ? (
-						<span className="pointer-events-none absolute top-3 right-3 z-10 inline-flex min-h-6 items-center gap-1 rounded-full bg-card px-2 py-1 font-medium text-foreground text-xs tabular-nums">
-							<IconHeartFilled
-								className="size-2.5 shrink-0 text-desert-orange"
-								aria-hidden
-							/>
-							{list.likesCount}
-						</span>
-					) : null}
-					{displayPosterUrl ? (
-						<PosterSampledScrim
-							hideOnHover={false}
-							posterUrl={displayPosterUrl}
-						>
-							<ListLobbyPosterCaption
-								title={displayTitle}
-								metaLine={metaLine}
-								isSharedList={isSharedList}
-								isPublic={isPublic}
-								ownerHandle={list.ownerHandle}
-								onPhoto
-							/>
-						</PosterSampledScrim>
-					) : (
-						<div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-linear-to-t from-card/95 via-card/55 to-transparent px-3 pt-8 pb-4 text-center sm:px-4">
-							<ListLobbyPosterCaption
-								title={displayTitle}
-								metaLine={metaLine}
-								isSharedList={isSharedList}
-								isPublic={isPublic}
-								ownerHandle={list.ownerHandle}
-							/>
-						</div>
-					)}
-				</div>
+						) : null}
+						{displayPosterUrl ? (
+							<PosterSampledScrim
+								hideOnHover={false}
+								posterUrl={displayPosterUrl}
+							>
+								<ListLobbyPosterCaption
+									title={displayTitle}
+									metaLine={metaLine}
+									isSharedList={isSharedList}
+									isPublic={isPublic}
+									ownerHandle={list.ownerHandle}
+									onPhoto
+								/>
+							</PosterSampledScrim>
+						) : (
+							<div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-linear-to-t from-card/95 via-card/55 to-transparent px-3 pt-8 pb-4 text-center sm:px-4">
+								<ListLobbyPosterCaption
+									title={displayTitle}
+									metaLine={metaLine}
+									isSharedList={isSharedList}
+									isPublic={isPublic}
+									ownerHandle={list.ownerHandle}
+								/>
+							</div>
+						)}
+					</div>
+				)}
 			</Link>
 
 			<input
-				ref={coverInputRef}
-				id={coverInputId}
+				ref={wordmarkInputRef}
+				id={wordmarkInputId}
 				type="file"
-				accept="image/*"
+				accept={LIST_WORDMARK_ACCEPT}
 				className="sr-only"
 				tabIndex={-1}
 				aria-hidden
 				onChange={(event) => {
 					const file = event.target.files?.[0];
-					void handleCoverFile(file);
+					void handleWordmarkFile(file);
 				}}
 			/>
 
@@ -419,6 +487,24 @@ export function ListLobbyPoster({
 						onSaved={({ title, description }) => {
 							setDisplayTitle(title);
 							setDisplayDescription(description);
+							router.refresh();
+						}}
+						{...(isSharedList
+							? {}
+							: {
+									wordmarkUrl: displayWordmarkUrl,
+									onWordmarkChange: (next: string | null) => {
+										setDisplayWordmarkUrl(next);
+										router.refresh();
+									},
+								})}
+					/>
+					<ListCoverPostersDialog
+						open={postersOpen}
+						onOpenChange={setPostersOpen}
+						listId={list.id}
+						onSaved={(posterUrls) => {
+							setRailOverride(posterUrls);
 							router.refresh();
 						}}
 					/>

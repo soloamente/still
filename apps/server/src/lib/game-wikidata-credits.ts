@@ -25,7 +25,11 @@ const CREW_PROPERTIES: readonly [string, GameCrewRole][] = [
 ];
 const CREW_ROLES = new Set<string>(CREW_PROPERTIES.map(([, role]) => role));
 const SAFE_SLUG = /^[a-z0-9-]+$/;
-const UNLABELLED = /^Q\d+$/;
+/**
+ * Not a real name: a bare item id with no English label (`Q123`), or a URL —
+ * Wikidata's "unknown value" blank nodes come back as `…/.well-known/genid/…`.
+ */
+const UNLABELLED = /^(?:Q\d+|https?:\/\/\S+)$/i;
 
 /** One query: cast on the game (P161 + P453), voice actors on character items (P1441 + P725), and crew. */
 export function wikidataCreditsQuery(input: {

@@ -10,7 +10,7 @@ describe("mapTmdbPersonToSearchRow", () => {
 			profile_path: "/abc.jpg",
 			known_for_department: "Directing",
 			known_for: [
-				{ title: "Inception" },
+				{ title: "Inception", poster_path: "/inception.jpg" },
 				{ name: "Some Show" },
 				{ title: "Oppenheimer" },
 				{ title: "Dunkirk" },
@@ -22,6 +22,7 @@ describe("mapTmdbPersonToSearchRow", () => {
 			profileUrl: "https://image.tmdb.org/t/p/w185/abc.jpg",
 			knownForDepartment: "Directing",
 			knownForTitles: ["Inception", "Some Show", "Oppenheimer"],
+			knownForPosterUrls: ["https://image.tmdb.org/t/p/w185/inception.jpg"],
 		});
 	});
 

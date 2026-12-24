@@ -6,6 +6,12 @@
 /* Workspace package CSS aliases are not expanded before Tailwind in Turbopack dev — use a relative path. */
 @import "../../../packages/ui/src/styles/globals.css";
 
+/*
+ * Zoah styles live on the web app (`apps/web/node_modules`). Tailwind resolves
+ * `@import` from the file that contains it, so this cannot sit in `packages/ui`.
+ */
+@import "@zoah/sns--ui/styles/all";
+
 /* Pasito stepper — movie/TV artwork rails (see detail-artwork-pasito-stepper.tsx). */
 .detail-artwork-pasito-hero {
 	--pill-dot-size: 8px;
@@ -24,21 +30,26 @@
 }
 
 /*
- * Poster → detail hero view transition (`listing-hero-view-transition.tsx`).
- * The clicked poster's group grows into the hero frame; old/new snapshots
- * cover the box instead of stretching (portrait poster → landscape art).
+ * Poster → detail card morph (`listing-hero-view-transition.tsx`). The clicked
+ * poster's box grows into the detail card while the poster crossfades into
+ * the card early in the move. Snapshots cover from the top edge because the
+ * card runs taller than the viewport. Not scoped to the `listing-hero`
+ * transition type: a cached detail route commits without the skeleton step
+ * and Next drops the Link's types on that path.
  */
 ::view-transition-group(.listing-hero) {
-	animation-duration: 460ms;
+	animation-duration: 520ms;
 	animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 ::view-transition-old(.listing-hero),
 ::view-transition-new(.listing-hero) {
+	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	animation-duration: 460ms;
-	animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+	object-position: top;
+	animation-duration: 220ms;
+	animation-timing-function: ease-out;
 }
 
 /*
@@ -67,6 +78,37 @@
 	::view-transition-old(.listing-hero),
 	::view-transition-new(.listing-hero) {
 		animation: none;
+	}
+}
+
+/*
+ * While the adaptive seed glides (`adaptive-theme-seed.ts`), color-only
+ * transitions would restart on every frame of the 900ms glide — hundreds of
+ * start/cancel pairs a frame. The root glide already moves these colors.
+ */
+html.adaptive-theme-gliding .transition-colors,
+html.adaptive-theme-gliding [class*="transition-[color"] {
+	transition: none !important;
+}
+
+/*
+ * Hero pager: the active dot fills left to right while its still holds
+ * (`ListingDetailHeroArtDots`). Transform only, so it stays on the compositor.
+ * Reduced motion never cycles, so this never runs there.
+ */
+.hero-art-dot-fill {
+	transform-origin: left center;
+	animation-name: hero-art-dot-fill;
+	animation-timing-function: linear;
+	animation-fill-mode: forwards;
+}
+
+@keyframes hero-art-dot-fill {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
 	}
 }
 

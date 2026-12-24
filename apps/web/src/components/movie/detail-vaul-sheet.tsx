@@ -17,6 +17,7 @@ import { useDismissSheetOnRouteChange } from "@/lib/use-dismiss-sheet-on-route-c
 import { useDrawerStackParentDepth } from "@/lib/use-drawer-stack-parent-depth";
 import { useLockDrawerScroll } from "@/lib/use-lock-drawer-scroll";
 import { useSoftwareGpuRendering } from "@/lib/use-software-gpu-rendering";
+import { HouseLights } from "./house-lights";
 import { SheetProgressiveBackdrop } from "./sheet-progressive-backdrop";
 
 /**
@@ -103,6 +104,8 @@ export function DetailVaulSheet({
 	 * swaps that remount a peer route). Default true for filmography-style sheets.
 	 */
 	dismissOnRouteChange = true,
+	/** Dims the page and the sheet while something plays (trailers). */
+	houseLights = false,
 	trigger,
 	/** Left slot aligned with the drag handle row (e.g. patron avatar in review reader). */
 	handleLeading,
@@ -121,6 +124,7 @@ export function DetailVaulSheet({
 	/** When nested opens on top of a parent sheet, keep Lenis locked for either. */
 	scrollLock?: boolean;
 	dismissOnRouteChange?: boolean;
+	houseLights?: boolean;
 	trigger?: ReactNode;
 	handleLeading?: ReactNode;
 	handleTrailing?: ReactNode;
@@ -177,11 +181,27 @@ export function DetailVaulSheet({
 						className={aboveAppModal ? "z-[255]" : appStack ? "z-[60]" : "z-50"}
 					/>
 				) : null}
+				{houseLights ? (
+					<HouseLights
+						open={open}
+						className={aboveAppModal ? "z-[255]" : appStack ? "z-[60]" : "z-50"}
+					/>
+				) : null}
 				<Drawer.Overlay className={overlayClassName} />
 				<Drawer.Content
 					data-still-detail-drawer=""
+					data-house-lights={
+						houseLights ? (open ? "open" : "closed") : undefined
+					}
 					className={contentClassName}
 				>
+					{houseLights ? (
+						<div
+							aria-hidden
+							data-state={open ? "open" : "closed"}
+							className="house-lights-sheet"
+						/>
+					) : null}
 					<DetailVaulDrawerHandleRow
 						handleLeading={handleLeading}
 						handleTrailing={handleTrailing}

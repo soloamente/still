@@ -6,12 +6,12 @@ import Link from "next/link";
 
 import { useRouter } from "next/navigation";
 import { useRef } from "react";
-import { toast } from "sonner";
 import z from "zod";
 import { useOptionalAuthLegalDrawer } from "@/components/auth/auth-legal-drawer";
 import { SignaturePad } from "@/components/auth/signature-pad";
 import { authClient } from "@/lib/auth-client";
 import { focusFirstInvalidField } from "@/lib/auth-field-a11y";
+import { toast } from "@/lib/toast";
 
 import { Field } from "./field";
 
@@ -65,7 +65,7 @@ export function SignUpForm() {
 						router.refresh();
 					},
 					onError: (err) => {
-						toast.error(err.error.message || "Could not create your account");
+						toast.error(err.error.message || "Couldn't create your account");
 					},
 				},
 			);
@@ -171,6 +171,7 @@ export function SignUpForm() {
 										asCreateAccount
 										canStart={fieldsOk}
 										isSubmitting={isSubmitting}
+										sealInitial={email.trim().charAt(0) || "S"}
 										onRequestStart={() => {
 											const parsed = fieldsSchema.safeParse({
 												email,

@@ -1,5 +1,5 @@
 /** Active-route match for the mobile bar. Home matches only exactly; other
- *  tabs also match nested child routes (e.g. /notifications/abc). */
+ *  tabs also match nested child routes (e.g. /diary/abc). */
 export function isActive(pathname: string, href: string): boolean {
 	return (
 		pathname === href || (href !== "/home" && pathname.startsWith(`${href}/`))

@@ -1,9 +1,21 @@
-export type SavedSection = "watchlist" | "wishlist" | "quotes";
+export type SavedSection =
+	| "watchlist"
+	| "wishlist"
+	| "listen-later"
+	| "lists"
+	| "quotes";
 
 export function parseSavedSection(
 	raw: string | null | undefined,
 ): SavedSection {
-	if (raw === "wishlist" || raw === "quotes") return raw;
+	if (
+		raw === "wishlist" ||
+		raw === "listen-later" ||
+		raw === "lists" ||
+		raw === "quotes"
+	) {
+		return raw;
+	}
 	return "watchlist";
 }
 
@@ -23,4 +35,17 @@ export function legacyWatchlistRedirect(params: URLSearchParams): string {
 
 export function legacyQuotesRedirect(params: URLSearchParams): string {
 	return withSection("quotes", params);
+}
+
+/**
+ * Lists chips build `/lists?…` hrefs. Inside `/saved` the same query lands on the
+ * Lists section instead, so the chips never navigate the patron off Saved.
+ */
+export function listsLobbyHrefForPath(
+	listsHref: string,
+	pathname: string | null,
+): string {
+	if (!pathname?.startsWith("/saved")) return listsHref;
+	const query = listsHref.split("?")[1] ?? "";
+	return withSection("lists", new URLSearchParams(query));
 }

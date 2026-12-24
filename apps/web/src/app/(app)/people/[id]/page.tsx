@@ -10,6 +10,10 @@ import { PersonDetailTmdbButton } from "@/components/people/person-detail-tmdb-b
 import { PersonDetailViewShell } from "@/components/people/person-detail-view-shell";
 import { PersonFilmographyCatalogue } from "@/components/people/person-filmography-catalogue";
 import { MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME } from "@/lib/movie-detail-sections";
+import {
+	ogImageMetadataFields,
+	ogPersonPath,
+} from "@/lib/og/og-image-metadata";
 import { buildPersonDetailInfoCards } from "@/lib/person-detail-facts";
 import { parsePersonDetailViewFromSearchParams } from "@/lib/person-detail-view";
 import type { PersonFilmographyRow } from "@/lib/person-filmography";
@@ -56,7 +60,19 @@ export async function generateMetadata({
 		.catch(() => ({ data: null as PersonPayload | null }));
 	const data = res.data as PersonPayload | null;
 	const name = data?.person?.name;
-	return { title: name ? `${name} · Filmography` : "Person" };
+	if (!name) return { title: "Person" };
+	const title = `${name} · Filmography`;
+	const share = ogImageMetadataFields(ogPersonPath(id), name);
+	return {
+		title,
+		openGraph: {
+			...share.openGraph,
+			title,
+			url: `/people/${id}`,
+			type: "profile",
+		},
+		twitter: { ...share.twitter, title },
+	};
 }
 
 export default async function PersonPage({
@@ -130,6 +146,12 @@ export default async function PersonPage({
 					profileUrl={person.profileUrl}
 					biography={person.biography?.trim() ? person.biography.trim() : null}
 					infoCards={infoCards}
+					backdropSrc={
+						// A landscape frame is the person in a film; else their portrait.
+						screenshots.find((shot) => (shot.aspectRatio ?? 0) > 1)?.src ??
+						person.profileUrl ??
+						null
+					}
 				/>
 			}
 			about={

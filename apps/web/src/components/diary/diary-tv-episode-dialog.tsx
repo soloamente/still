@@ -52,7 +52,12 @@ import {
 	fetchTvSeasonDetail,
 	fetchTvSeasons,
 } from "@/lib/still-api-fetch";
-import { isTmdbCdnUrl, tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
 import type { TvEpisodeSummary, TvSeasonSummary } from "@/lib/tv-watch-types";
 import { useSoftwareGpuRendering } from "@/lib/use-software-gpu-rendering";
 
@@ -84,6 +89,7 @@ function tvLogsToDiaryRows(
 			watchedAt: l.watchedAt ?? new Date(0).toISOString(),
 			createdAt: undefined,
 			rating: l.rating ?? null,
+			categoryRatings: l.categoryRatings,
 			liked: l.liked,
 			rewatch: l.rewatch ?? false,
 			note: l.note ?? null,
@@ -415,12 +421,13 @@ function DiaryTvCardFrame({
 					>
 						{posterSrc ? (
 							<Image
-								src={posterSrc}
+								src={tmdbCorsSrc(posterSrc)}
 								alt=""
 								fill
 								sizes="(max-width:640px) 80vw, 176px"
 								className="object-cover"
 								unoptimized={isTmdbCdnUrl(posterSrc)}
+								crossOrigin={tmdbCrossOrigin(posterSrc)}
 								priority
 							/>
 						) : null}
@@ -662,12 +669,13 @@ function SeasonPosterThumb({
 		>
 			{src ? (
 				<Image
-					src={src}
+					src={tmdbCorsSrc(src)}
 					alt=""
 					fill
 					sizes="44px"
 					className={cn("object-cover", concealed ? "invisible" : undefined)}
 					unoptimized={isTmdbCdnUrl(src)}
+					crossOrigin={tmdbCrossOrigin(src)}
 				/>
 			) : (
 				<span className="grid size-full place-items-center px-1 text-center text-[10px] text-muted-foreground leading-tight">
@@ -737,12 +745,13 @@ function DiaryTvPosterFlight({
 			}}
 		>
 			<Image
-				src={flight.src}
+				src={tmdbCorsSrc(flight.src)}
 				alt=""
 				fill
 				sizes="176px"
 				className="object-cover"
 				unoptimized={isTmdbCdnUrl(flight.src)}
+				crossOrigin={tmdbCrossOrigin(flight.src)}
 			/>
 		</div>
 	);
@@ -1578,7 +1587,7 @@ export function DiaryTvEpisodeDialog({
 							{/* Hidden while the two posters are trading places, so only the flyers are visible. */}
 							{largePosterSrc ? (
 								<Image
-									src={largePosterSrc}
+									src={tmdbCorsSrc(largePosterSrc)}
 									alt=""
 									fill
 									sizes="(max-width:640px) 80vw, 176px"
@@ -1587,6 +1596,7 @@ export function DiaryTvEpisodeDialog({
 										morph || posterSwap ? "invisible" : undefined,
 									)}
 									unoptimized={isTmdbCdnUrl(largePosterSrc)}
+									crossOrigin={tmdbCrossOrigin(largePosterSrc)}
 									priority
 								/>
 							) : null}

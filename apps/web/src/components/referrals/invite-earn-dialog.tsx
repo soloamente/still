@@ -1,23 +1,31 @@
 "use client";
 
 import { Button } from "@still/ui/components/button";
+import { CheckGlyph12 } from "@still/ui/icons/nucleo-ui/CheckGlyph12";
+import { CircleCheckGlyph18 } from "@still/ui/icons/nucleo-ui/CircleCheckGlyph18";
+import { CopyGlyph18 } from "@still/ui/icons/nucleo-ui/CopyGlyph18";
+import { GiftGlyph18 } from "@still/ui/icons/nucleo-ui/GiftGlyph18";
+import { LockGlyph18 } from "@still/ui/icons/nucleo-ui/LockGlyph18";
+import { UsersGlyph18 } from "@still/ui/icons/nucleo-ui/UsersGlyph18";
+import { XmarkGlyph18 } from "@still/ui/icons/nucleo-ui/XmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Check, Gift, Lock, Users, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-
 import { DetailMotionButtonWrap } from "@/components/movie/detail-motion-pressable";
+import { RollingLabel } from "@/components/ui/rolling-label";
 import { APP_MODAL_OVERLAY_CLASS } from "@/lib/app-modal-layer";
 import {
 	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 	DETAIL_MOTION_PRESSABLE_CLASS,
 } from "@/lib/detail-action-motion";
+import { errorCopy } from "@/lib/error-copy";
 import {
 	fetchReferralsMeClient,
 	type ReferralsMeMilestone,
 	type ReferralsMeResponse,
 } from "@/lib/fetch-referrals-me-client";
+import { useOverlayRoot } from "@/lib/overlay-root";
 import {
 	HORIZONTAL_OVERFLOW_RAIL_CLASSNAME,
 	useHorizontalScrollFades,
@@ -59,11 +67,11 @@ function MilestoneRailTile({ milestone }: { milestone: ReferralsMeMilestone }) {
 				aria-hidden
 			>
 				{isEarned ? (
-					<Check className="size-4" strokeWidth={2.25} />
+					<CheckGlyph12 className="size-4" />
 				) : milestone.state === "locked" ? (
-					<Lock className="size-3.5" strokeWidth={2.25} />
+					<LockGlyph18 className="size-3.5" />
 				) : (
-					<Gift className="size-4" strokeWidth={2.25} />
+					<GiftGlyph18 className="size-4" />
 				)}
 			</div>
 			<div className="min-w-0">
@@ -135,14 +143,10 @@ function InviteEarnDialogBody({
 							)}
 							onClick={onCopy}
 						>
-							{copyCopied ? (
-								<span className="inline-flex items-center gap-1.5">
-									<Check className="size-4" aria-hidden />
-									Copied
-								</span>
-							) : (
-								"Copy link"
-							)}
+							<RollingLabel
+								text={copyCopied ? "Copied" : "Copy link"}
+								icon={copyCopied ? CircleCheckGlyph18 : CopyGlyph18}
+							/>
 						</Button>
 					</DetailMotionButtonWrap>
 				</div>
@@ -216,7 +220,7 @@ export function InviteEarnDialog({
 	const reduceMotion = useReducedMotion();
 	const titleId = useId();
 	const descriptionId = useId();
-	const [mounted, setMounted] = useState(false);
+	const overlayRoot = useOverlayRoot();
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [data, setData] = useState<ReferralsMeResponse | null>(null);
@@ -229,17 +233,12 @@ export function InviteEarnDialog({
 			const next = await fetchReferralsMeClient();
 			setData(next);
 		} catch (err) {
-			const message =
-				err instanceof Error ? err.message : "Could not load referral details";
+			const message = errorCopy(err, "Couldn't load referral details");
 			setError(message);
 			setData(null);
 		} finally {
 			setLoading(false);
 		}
-	}, []);
-
-	useEffect(() => {
-		setMounted(true);
 	}, []);
 
 	useEffect(() => {
@@ -286,7 +285,7 @@ export function InviteEarnDialog({
 		? { duration: 0 }
 		: { duration: 0.25, ease: PANEL_EASE };
 
-	if (!mounted) return null;
+	if (!overlayRoot) return null;
 
 	return createPortal(
 		<AnimatePresence initial={false}>
@@ -327,7 +326,7 @@ export function InviteEarnDialog({
 									DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 								)}
 							>
-								<X className="size-4" aria-hidden />
+								<XmarkGlyph18 className="size-4" aria-hidden />
 							</Button>
 						</div>
 
@@ -340,7 +339,7 @@ export function InviteEarnDialog({
 									)}
 									aria-hidden
 								>
-									<Users className="size-5" strokeWidth={2.25} />
+									<UsersGlyph18 className="size-5" />
 								</div>
 								<h2
 									id={titleId}
@@ -414,6 +413,6 @@ export function InviteEarnDialog({
 				</motion.div>
 			) : null}
 		</AnimatePresence>,
-		document.body,
+		overlayRoot,
 	);
 }

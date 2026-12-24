@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	CATALOGUE_HORIZONTAL_POSTER_RAIL_SCROLL_CLASSNAME,
+	CONTINUE_WATCHING_RAIL_SCROLL_CLASSNAME,
 	cataloguePosterHoverShellClassName,
 } from "./catalogue-poster-hover";
 
@@ -16,6 +17,15 @@ describe("CATALOGUE_HORIZONTAL_POSTER_RAIL_SCROLL_CLASSNAME", () => {
 		expect(CATALOGUE_HORIZONTAL_POSTER_RAIL_SCROLL_CLASSNAME).not.toContain(
 			"t-avatar-group",
 		);
+	});
+});
+
+describe("CONTINUE_WATCHING_RAIL_SCROLL_CLASSNAME", () => {
+	test("scrolls sideways and keeps room above the tiles", () => {
+		expect(CONTINUE_WATCHING_RAIL_SCROLL_CLASSNAME).toContain(
+			"overflow-x-auto",
+		);
+		expect(CONTINUE_WATCHING_RAIL_SCROLL_CLASSNAME).toContain("pt-3");
 	});
 });
 

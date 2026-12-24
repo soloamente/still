@@ -1,27 +1,26 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ListingDetailCircleAsync } from "@/components/detail/listing-detail-circle-async";
-import type { MovieListForPageTab } from "@/components/movie/movie-detail-list-tile";
+import {
+	fetchGameDetailServer,
+	fetchGamePublicListsServer,
+} from "@/lib/fetch-game-detail-server";
+import { parseGameDetailTab } from "@/lib/game-detail-sections";
+import {
+	buildGameJsonLd,
+	gameMetaDescription,
+	serializeJsonLd,
+} from "@/lib/game-page-seo";
 import {
 	ogImageMetadataFields,
 	ogTitleGamePath,
 } from "@/lib/og/og-image-metadata";
-import { stillApiOrigin } from "@/lib/still-api-origin";
+
+import { getSiteOrigin } from "@/lib/site-origin";
 
 import { type GameDetailPayload, GamesDetailView } from "../games-detail-view";
-
-async function fetchGameDetail(id: number): Promise<GameDetailPayload | null> {
-	const jar = await cookies();
-	const res = await fetch(`${stillApiOrigin()}/api/games/${id}`, {
-		headers: { cookie: jar.toString() },
-		cache: "no-store",
-	});
-	if (res.status === 404) return null;
-	if (!res.ok) throw new Error(`game detail ${res.status}`);
-	return (await res.json()) as GameDetailPayload;
-}
 
 export async function generateMetadata({
 	params,
@@ -32,18 +31,22 @@ export async function generateMetadata({
 	const igdbId = Number.parseInt(id, 10);
 	if (!Number.isFinite(igdbId)) return { title: "Game" };
 	try {
-		const game = await fetchGameDetail(igdbId);
+		const game = await fetchGameDetailServer(igdbId);
 		if (!game) return { title: "Game not found" };
 		const share = ogImageMetadataFields(ogTitleGamePath(igdbId), game.title);
+		const description = gameMetaDescription(game);
 		return {
 			title: game.title,
+			description,
+			alternates: { canonical: `/games/${igdbId}` },
 			openGraph: {
 				...share.openGraph,
+				description,
 				title: game.title,
 				url: `/games/${igdbId}`,
 				type: "website",
 			},
-			twitter: { ...share.twitter, title: game.title },
+			twitter: { ...share.twitter, title: game.title, description },
 		};
 	} catch {
 		return { title: "Game" };
@@ -52,41 +55,39 @@ export async function generateMetadata({
 
 export default async function GameDetailPage({
 	params,
+	searchParams,
 }: {
 	params: Promise<{ id: string }>;
+	searchParams: Promise<{ tab?: string | string[] }>;
 }) {
 	const { id } = await params;
 	const igdbId = Number.parseInt(id, 10);
 	if (!Number.isFinite(igdbId)) notFound();
 
-	let game: GameDetailPayload | null = null;
-	try {
-		game = await fetchGameDetail(igdbId);
-	} catch {
-		game = null;
-	}
+	// Detail and lists in parallel (the lists used to wait for the detail).
+	const [game, publicLists] = await Promise.all([
+		fetchGameDetailServer(igdbId).catch((error: unknown) => {
+			console.error("[games] detail fetch failed", error);
+			return null as GameDetailPayload | null;
+		}),
+		fetchGamePublicListsServer(igdbId),
+	]);
 	if (!game) notFound();
-
-	const jar = await cookies();
-	let publicLists: MovieListForPageTab[] = [];
-	try {
-		const listsRes = await fetch(
-			`${stillApiOrigin()}/api/games/${igdbId}/lists`,
-			{
-				headers: { cookie: jar.toString() },
-				cache: "no-store",
-			},
-		);
-		if (listsRes.ok) {
-			publicLists = (await listsRes.json()) as MovieListForPageTab[];
-		}
-	} catch {
-		publicLists = [];
-	}
+	const [{ tab }, requestHeaders] = await Promise.all([
+		searchParams,
+		headers(),
+	]);
+	const jsonLd = buildGameJsonLd(game, getSiteOrigin(requestHeaders));
 
 	return (
 		<div className="flex flex-1 flex-col overflow-visible bg-background">
+			<script
+				type="application/ld+json"
+				// biome-ignore lint/security/noDangerouslySetInnerHtml: JSON with `<` escaped by serializeJsonLd
+				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+			/>
 			<GamesDetailView
+				initialTab={parseGameDetailTab(tab, game.steamAppId != null)}
 				game={game}
 				publicLists={publicLists}
 				circle={

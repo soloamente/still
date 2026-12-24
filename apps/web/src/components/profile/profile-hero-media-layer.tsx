@@ -11,6 +11,7 @@ import {
 	PROFILE_HERO_SCRIM_SIDE_CLASSNAME,
 	PROFILE_HERO_SHELL_MEDIA_CLASSNAME,
 } from "@/lib/profile-hero-layout";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 
 /** Full-bleed profile banner — backdrop under portrait + identity (home taste-hero pattern). */
 export function ProfileHeroMediaLayer({
@@ -40,13 +41,15 @@ export function ProfileHeroMediaLayer({
 						{bannerIsAnimated ? (
 							// biome-ignore lint/performance/noImgElement: Next Image does not animate GIF/WebP frames
 							<img
-								src={bannerSrc}
+								src={tmdbCorsSrc(bannerSrc)}
+								crossOrigin={tmdbCrossOrigin(bannerSrc)}
 								alt=""
 								className="size-full object-cover object-[center_42%]"
 							/>
 						) : (
 							<Image
-								src={bannerSrc}
+								src={tmdbCorsSrc(bannerSrc)}
+								crossOrigin={tmdbCrossOrigin(bannerSrc)}
 								alt=""
 								fill
 								unoptimized

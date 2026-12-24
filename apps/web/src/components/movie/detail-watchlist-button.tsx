@@ -57,10 +57,9 @@ export function DetailWatchlistButton({
 	const iconTransition = reduceMotion ? { duration: 0 } : ICON_SPRING;
 
 	return (
-		<TooltipProvider delay={0} closeDelay={80}>
+		<TooltipProvider>
 			<Tooltip>
 				<TooltipTrigger
-					delay={0}
 					render={
 						<motion.button
 							type="button"

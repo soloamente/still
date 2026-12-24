@@ -1,18 +1,14 @@
 "use client";
 
-import { cn } from "@still/ui/lib/utils";
 import { useCallback } from "react";
 
 import { CommunityInfiniteFooter } from "@/components/home/community-infinite-footer";
-import { CommunityReviewFeedRow } from "@/components/home/community-review-feed-row";
+import { CommunityReviewCard } from "@/components/home/community-review-card";
 import {
 	type HomeCommunityReviewRow,
 	mapCommunityReviewRow,
 } from "@/lib/home-community-core-fetch";
-import {
-	HOME_COMMUNITY_FEED_COLUMN_CLASSNAME,
-	HOME_COMMUNITY_FEED_LIST_CLASSNAME,
-} from "@/lib/home-community-lobby-layout";
+import { COMMUNITY_REVIEW_WALL_CLASSNAME } from "@/lib/home-community-lobby-layout";
 import type { HomeCommunityReviewSort } from "@/lib/home-community-review-sort";
 import type { HomeLeaderboardPeriod } from "@/lib/home-leaderboard-period";
 import { readViewerTimeZone } from "@/lib/home-leaderboard-period";
@@ -65,30 +61,33 @@ export function CommunityReviewsInfinite({
 		getKey: (r) => r.id,
 	});
 
-	const listClassName = cn(
-		HOME_COMMUNITY_FEED_COLUMN_CLASSNAME,
-		HOME_COMMUNITY_FEED_LIST_CLASSNAME,
-	);
+	const [first, ...others] = items;
+	// Only a review with a picture can carry the wide card.
+	const lead = first?.listing?.stillUrl ? first : null;
+	const tiles = lead ? others : items;
 
 	return (
 		<>
-			<ul className={listClassName}>
-				{items.map((review) => (
-					<li key={review.id}>
-						<CommunityReviewFeedRow review={review} />
+			<ul className={COMMUNITY_REVIEW_WALL_CLASSNAME}>
+				{lead ? (
+					<li key={lead.id} className="col-span-full">
+						<CommunityReviewCard review={lead} layout="lead" priority />
+					</li>
+				) : null}
+				{tiles.map((review) => (
+					<li key={review.id} className="min-w-0">
+						<CommunityReviewCard review={review} layout="wall" />
 					</li>
 				))}
 			</ul>
-			<div className={HOME_COMMUNITY_FEED_COLUMN_CLASSNAME}>
-				<CommunityInfiniteFooter
-					footerState={footerState}
-					sentinelRef={sentinelRef}
-					retry={retry}
-					loadingLabel={
-						topRated ? "Loading more top rated reviews" : "Loading more reviews"
-					}
-				/>
-			</div>
+			<CommunityInfiniteFooter
+				footerState={footerState}
+				sentinelRef={sentinelRef}
+				retry={retry}
+				loadingLabel={
+					topRated ? "Loading more top rated reviews" : "Loading more reviews"
+				}
+			/>
 		</>
 	);
 }

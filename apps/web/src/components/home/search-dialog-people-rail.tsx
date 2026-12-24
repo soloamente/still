@@ -12,13 +12,14 @@ import {
 	CatalogSearchTooltipContent,
 	SearchDialogRailTooltipProvider,
 } from "@/lib/catalog-search-tooltip-portal";
-import { posterSampledScrimStyle } from "@/lib/search-dialog-people-portrait-scrim";
 import type { SearchDialogPeopleRankMovement } from "@/lib/search-dialog-people-rank-delta";
+import { personScrimStyle } from "@/lib/search-dialog-person";
 import {
 	SEARCH_DIALOG_RAIL_ENTER_ANIMATE,
 	SEARCH_DIALOG_RAIL_ENTER_TRANSITION,
 	searchDialogRailEnterInitial,
 } from "@/lib/search-dialog-tab-pane-motion";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 import { useSearchDialogPeoplePortraitScrimColor } from "@/lib/use-search-dialog-people-portrait-scrim-color";
 
 export type SearchDialogPeopleRailItem = {
@@ -50,7 +51,8 @@ function SearchDialogPeopleRailTile({
 			{item.imageUrl ? (
 				// biome-ignore lint/performance/noImgElement: remote TMDb / avatar host, tiny tile
 				<img
-					src={item.imageUrl}
+					src={tmdbCorsSrc(item.imageUrl)}
+					crossOrigin={tmdbCrossOrigin(item.imageUrl)}
 					alt=""
 					width={64}
 					height={64}
@@ -63,11 +65,11 @@ function SearchDialogPeopleRailTile({
 					{initial}
 				</span>
 			)}
-			{/* Same bottom fade as poster captions — full tile, clear by the upper half. */}
+			{/* The People tab's fade, so the rank stays readable on pale photos. */}
 			<span
 				aria-hidden
 				className="pointer-events-none absolute inset-0 opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0"
-				style={posterSampledScrimStyle(scrimColor)}
+				style={personScrimStyle(scrimColor)}
 			/>
 			{/* Rank + movement — centered along the bottom edge, not mid-portrait. */}
 			<span className="pointer-events-none absolute inset-x-0 bottom-1.5 flex items-center justify-center gap-0.5 px-1 opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:opacity-0">

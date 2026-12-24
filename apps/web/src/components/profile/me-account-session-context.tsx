@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
 	createContext,
 	type ReactNode,
@@ -13,47 +12,22 @@ import {
 } from "react";
 
 import { MeAccountLeaveConfirmDialog } from "@/components/profile/me-account-leave-confirm-dialog";
+import type { SettingsTextDraft } from "@/components/profile/settings-form-dirty";
 
-/** Persisted settings draft — survives soft refresh while editing `/me/settings/*`. */
+/** Unsaved profile text — survives soft refresh while editing `/me/settings/*`. */
 export const ME_ACCOUNT_SETTINGS_DRAFT_STORAGE_KEY =
 	"still:me:settings-draft:v1";
 
-export type MeAccountSettingsDraftPayload = {
-	displayName: string;
-	bio: string;
-	pronouns: string;
-	location: string;
-	website: string;
-	isPrivate: boolean;
-	/** Legacy draft field — mirrored from senseAudioEnabled for older session drafts. */
-	theaterAudio?: boolean;
-	senseAudioEnabled?: boolean;
-	senseAudioAtmosphere?: boolean;
-	senseAudioFeedback?: boolean;
-	smoothScroll: boolean;
-	castCrewMonochromeOnHover: boolean;
-	profilePortraitGrayscaleUntilHover: boolean;
-	catalogMonochromePeersOnHover: boolean;
-	catalogTmdbWatchRegion: string;
-	catalogTmdbLanguage: string;
-	/** Empty string means “follow the browser language”. */
-	reviewTranslationLanguage?: string;
-	watchlistStreamingAlerts?: boolean;
-	showAdultContent?: boolean;
-	birthDate?: string;
-	showBirthDateOnProfile?: boolean;
-	presenceVisibility?: "friends" | "public";
-	appTheme?: string;
-};
+export type MeAccountSettingsDraftPayload = SettingsTextDraft;
 
 export type MeAccountPendingImage = { file: File; previewUrl: string };
 
-export function readStoredSettingsDraft(): MeAccountSettingsDraftPayload | null {
+export function readStoredSettingsDraft(): Partial<MeAccountSettingsDraftPayload> | null {
 	if (typeof window === "undefined") return null;
 	try {
 		const raw = sessionStorage.getItem(ME_ACCOUNT_SETTINGS_DRAFT_STORAGE_KEY);
 		if (!raw) return null;
-		return JSON.parse(raw) as MeAccountSettingsDraftPayload;
+		return JSON.parse(raw) as Partial<MeAccountSettingsDraftPayload>;
 	} catch {
 		return null;
 	}
@@ -107,11 +81,8 @@ type MeAccountSessionContextValue = {
 	 * to discard — used when leaving `/me/*` for another route.
 	 */
 	discardAllUnsaved: () => void;
-	/**
-	 * Navigate to `href` when safe; if there are unsaved edits, opens the leave dialog instead
-	 * (caller should `preventDefault` on a link click when this will run).
-	 */
-	requestLeaveTo: (href: string) => void;
+	/** Runs `leave` when nothing is unsaved; otherwise asks first and runs it on Discard. */
+	requestLeave: (leave: () => void) => void;
 };
 
 const MeAccountSessionContext =
@@ -122,8 +93,7 @@ export function MeAccountSessionProvider({
 }: {
 	children: ReactNode;
 }) {
-	const router = useRouter();
-	const [leaveTargetHref, setLeaveTargetHref] = useState<string | null>(null);
+	const [pendingLeave, setPendingLeave] = useState<(() => void) | null>(null);
 	const settingsDirtyRef = useRef(false);
 	const customizationDirtyRef = useRef(false);
 
@@ -206,28 +176,24 @@ export function MeAccountSessionProvider({
 		customizationDirtyRef.current = false;
 	}, [revokeAllCustomizationPending]);
 
-	const requestLeaveTo = useCallback(
-		(href: string) => {
-			if (!anyUnsaved()) {
-				router.push(href);
-				return;
-			}
-			setLeaveTargetHref(href);
+	const requestLeave = useCallback(
+		(leave: () => void) => {
+			if (anyUnsaved()) setPendingLeave(() => leave);
+			else leave();
 		},
-		[anyUnsaved, router],
+		[anyUnsaved],
 	);
 
 	const handleLeaveStay = useCallback(() => {
-		setLeaveTargetHref(null);
+		setPendingLeave(null);
 	}, []);
 
 	const handleLeaveDiscard = useCallback(() => {
-		if (!leaveTargetHref) return;
-		const target = leaveTargetHref;
-		setLeaveTargetHref(null);
+		if (!pendingLeave) return;
+		setPendingLeave(null);
 		discardAllUnsaved();
-		router.push(target);
-	}, [discardAllUnsaved, leaveTargetHref, router]);
+		pendingLeave();
+	}, [discardAllUnsaved, pendingLeave]);
 
 	useEffect(() => {
 		const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -250,14 +216,14 @@ export function MeAccountSessionProvider({
 			syncCustomizationDirty,
 			anyUnsaved,
 			discardAllUnsaved,
-			requestLeaveTo,
+			requestLeave,
 		}),
 		[
 			pendingAvatar,
 			pendingBanner,
 			anyUnsaved,
 			discardAllUnsaved,
-			requestLeaveTo,
+			requestLeave,
 			revokeAllCustomizationPending,
 			setPendingAvatar,
 			setPendingBanner,
@@ -270,7 +236,7 @@ export function MeAccountSessionProvider({
 		<MeAccountSessionContext.Provider value={value}>
 			{children}
 			<MeAccountLeaveConfirmDialog
-				open={leaveTargetHref !== null}
+				open={pendingLeave !== null}
 				onStay={handleLeaveStay}
 				onDiscard={handleLeaveDiscard}
 			/>

@@ -1,0 +1,24 @@
+/*
+ * Marketing page palette, taken from the Figma landing frame.
+ * Set on the page wrapper so the app theme (Calm, Cozy, …) does not recolor `/`.
+ */
+.landing-canvas {
+	--background: #2a2a2a;
+	--foreground: #ffffff;
+	--card: #1c1c1c;
+	--muted: #1c1c1c;
+	--muted-foreground: #929292;
+	--popover: #1c1c1c;
+	--color-background: #2a2a2a;
+	--color-foreground: #ffffff;
+	--color-card: #1c1c1c;
+	--color-muted: #1c1c1c;
+	--color-muted-foreground: #929292;
+	--color-popover: #1c1c1c;
+	/* The closing picture fades into this, and the footer keeps it. */
+	--landing-end: #150c3a;
+	background: #1c1c1c;
+	color: #ffffff;
+	/* Clip sideways without trapping vertical overflow. */
+	overflow-x: clip;
+}

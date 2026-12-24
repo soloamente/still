@@ -12,7 +12,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { create } from "zustand";
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
 import { DetailIconTooltip } from "@/components/movie/detail-icon-tooltip";
@@ -55,7 +54,10 @@ import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
 import { inferAnimatedFromProfileUrl } from "@/lib/profile-media";
 import { shouldShowReviewBody } from "@/lib/review-audio-fields";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
+import { useTextRefocus } from "@/lib/use-text-refocus";
 import { useViewerHasWatchedMovie } from "@/lib/use-viewer-has-watched-movie";
 
 /** Avatar byline pill + handle-row icon buttons share one height. */
@@ -115,6 +117,8 @@ export type ReviewEngagementPatch = {
 	likesCount: number;
 	dislikesCount?: number;
 	commentsCount?: number;
+	/** Whether the signed-in viewer likes it, so cards behind the drawer match. */
+	liked?: boolean;
 };
 
 type Store = {
@@ -295,6 +299,12 @@ export function ReviewDetailRoot() {
 	/** Active translation overlay — null means show the original title/body. */
 	const [translationView, setTranslationView] =
 		useState<ReviewTranslationView | null>(null);
+	const [translating, setTranslating] = useState(false);
+	const {
+		rootRef: reviewCopyRef,
+		stageRef: reviewCopyStageRef,
+		capture: captureReviewCopy,
+	} = useTextRefocus({ version: translationView, waiting: translating });
 	const [liveCommentSignal, setLiveCommentSignal] = useState(0);
 	const [liveCommentId, setLiveCommentId] = useState<string | null>(null);
 	const [liveReactionCounts, setLiveReactionCounts] = useState<{
@@ -348,23 +358,27 @@ export function ReviewDetailRoot() {
 		handleClose();
 	}, [detail, openComposer, handleClose]);
 
-	const handleConfirmDelete = useCallback(async () => {
-		const reviewId = detail?.review?.id ?? args?.reviewId;
-		if (!reviewId) return;
-		setDeleting(true);
-		try {
-			await api.api.reviews({ id: reviewId }).delete();
-			toast.success("Review deleted");
-			setDeleteOpen(false);
-			handleClose();
-			router.refresh();
-		} catch (err) {
-			console.error(err);
-			toast.error("Couldn't delete — try again");
-		} finally {
-			setDeleting(false);
-		}
-	}, [args?.reviewId, detail, handleClose, router]);
+	const handleConfirmDelete = useCallback(
+		async function run() {
+			const reviewId = detail?.review?.id ?? args?.reviewId;
+			if (!reviewId) return;
+			setDeleting(true);
+			try {
+				const res = await api.api.reviews({ id: reviewId }).delete();
+				if (res.error) throw res.error;
+				toast.success("Review deleted");
+				setDeleteOpen(false);
+				handleClose();
+				router.refresh();
+			} catch (err) {
+				console.error(err);
+				toast.failed("Couldn't delete your review", () => run());
+			} finally {
+				setDeleting(false);
+			}
+		},
+		[args?.reviewId, detail, handleClose, router],
+	);
 
 	const handleSelectStill = useCallback(
 		async (slideKey: string) => {
@@ -423,6 +437,7 @@ export function ReviewDetailRoot() {
 			useReviewDetail.getState().setReviewEngagement(reviewId, {
 				likesCount: state.likes,
 				dislikesCount: state.dislikes,
+				liked: state.liked,
 			});
 		}
 	}, []);
@@ -500,6 +515,7 @@ export function ReviewDetailRoot() {
 		if (!isOpen || !args) return;
 		setSpoilerRevealed(false);
 		setTranslationView(null);
+		setTranslating(false);
 		const reviewId = args.reviewId;
 		let cancelled = false;
 
@@ -577,12 +593,14 @@ export function ReviewDetailRoot() {
 					}
 				: current,
 		);
-		const reviewId = useReviewDetail.getState().args?.reviewId ?? null;
+		const reviewArgs = useReviewDetail.getState().args;
+		const reviewId = reviewArgs?.reviewId ?? null;
 		if (reviewId) {
 			const existing =
 				useReviewDetail.getState().engagementByReviewId[reviewId];
 			useReviewDetail.getState().setReviewEngagement(reviewId, {
-				likesCount: existing?.likesCount ?? 0,
+				likesCount:
+					existing?.likesCount ?? reviewArgs?.preview?.likesCount ?? 0,
 				dislikesCount: existing?.dislikesCount,
 				commentsCount: next.length,
 			});
@@ -849,7 +867,8 @@ export function ReviewDetailRoot() {
 										className="relative block aspect-[2/3] w-[7.5rem] overflow-hidden rounded-2xl bg-muted/30 shadow-lg transition-transform duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none"
 									>
 										<Image
-											src={posterUrl}
+											src={tmdbCorsSrc(posterUrl)}
+											crossOrigin={tmdbCrossOrigin(posterUrl)}
 											alt=""
 											fill
 											sizes="120px"
@@ -892,7 +911,8 @@ export function ReviewDetailRoot() {
 										className="relative block aspect-[2/3] w-[7.5rem] overflow-hidden rounded-2xl bg-muted/30 shadow-lg transition-transform duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none"
 									>
 										<Image
-											src={posterUrl}
+											src={tmdbCorsSrc(posterUrl)}
+											crossOrigin={tmdbCrossOrigin(posterUrl)}
 											alt=""
 											fill
 											sizes="120px"
@@ -943,7 +963,11 @@ export function ReviewDetailRoot() {
 									canTranslate={detail.canTranslate}
 									sourceLanguage={detail.review.sourceLanguage}
 									enabled={Boolean(session?.user?.id) && !isReviewOwner}
-									onViewChange={setTranslationView}
+									onViewChange={(view) => {
+										captureReviewCopy();
+										setTranslationView(view);
+									}}
+									onBusyChange={setTranslating}
 								/>
 							) : null}
 
@@ -955,7 +979,10 @@ export function ReviewDetailRoot() {
 									revealed={spoilerRevealed}
 									onReveal={() => setSpoilerRevealed(true)}
 								>
-									<div className="mx-auto flex w-full max-w-prose flex-col items-center text-center">
+									<div
+										ref={reviewCopyRef}
+										className="relative mx-auto flex w-full max-w-prose flex-col items-center text-center"
+									>
 										{hasDisplayRating ? (
 											<div
 												className={
@@ -971,6 +998,8 @@ export function ReviewDetailRoot() {
 										{displayTitle ? (
 											<h2
 												id="review-detail-title"
+												data-text-refocus=""
+												data-generated={translationView ? "" : undefined}
 												className={cn(
 													"max-w-prose text-balance px-3 font-semibold font-serif text-foreground text-xl leading-snug tracking-tight sm:px-4 sm:text-2xl",
 													hasDisplayRating ? "mt-3" : "mt-6",
@@ -994,6 +1023,8 @@ export function ReviewDetailRoot() {
 										{showReviewBody ? (
 											<p
 												data-review-body=""
+												data-text-refocus=""
+												data-generated={translationView ? "" : undefined}
 												className={cn(
 													"w-full max-w-prose whitespace-pre-wrap px-2 py-1 text-center tracking-tight outline-none",
 													displayTitle
@@ -1004,6 +1035,13 @@ export function ReviewDetailRoot() {
 												<ReviewBodyWithMentions body={displayBody} />
 											</p>
 										) : null}
+										{/* Moving copies of the words live here while a translation swaps in. */}
+										<div
+											ref={reviewCopyStageRef}
+											aria-hidden
+											inert
+											className="pointer-events-none absolute inset-0"
+										/>
 									</div>
 								</ReviewSpoilerGuard>
 								{loading && !detail ? (

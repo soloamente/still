@@ -66,6 +66,10 @@ import {
 	resolvePatchWatchVenue,
 } from "../lib/log-watch-venue";
 import { loadPatronPreferences } from "../lib/patron-preferences";
+import {
+	PUBLIC_PROFILE_COLUMNS,
+	PUBLIC_USER_COLUMNS,
+} from "../lib/public-person";
 import { hit } from "../lib/rate-limit";
 import { recomputeUserTasteSignature } from "../lib/recompute-user-taste-signature";
 import { recordProductEvent } from "../lib/record-product-event";
@@ -130,7 +134,8 @@ const logCreateFields = {
 			t.Literal("dropped"),
 		]),
 	),
-	gameHours: t.Optional(t.Number()),
+	/** `null` clears hours saved earlier. Bounds match `numeric(6, 1)`. */
+	gameHours: t.Optional(t.Nullable(t.Number({ minimum: 0, maximum: 99_999 }))),
 	gamePlatform: t.Optional(t.String()),
 };
 
@@ -150,7 +155,7 @@ type LogCreateBody = {
 	episodeNumber?: number;
 	visibility?: ContentVisibility;
 	gameStatus?: GameLogStatus;
-	gameHours?: number;
+	gameHours?: number | null;
 	gamePlatform?: string;
 };
 
@@ -297,9 +302,10 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 
 				const prefs = await loadPatronPreferences(user.id);
 				const publishReviewOnLog = readPublishReviewOnLog(prefs);
+				const gameId = body.gameId;
 				const steam = await publishSteamReviewAfterGameLog({
 					userId: user.id,
-					gameId: body.gameId,
+					gameId,
 					publishReviewOnLog,
 					visibility: visibilityForVerify ?? "public",
 					fetchMappedReview: async () => {
@@ -313,7 +319,7 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 						const [gameRow] = await db
 							.select({ steamAppId: game.steamAppId })
 							.from(game)
-							.where(eq(game.igdbId, body.gameId))
+							.where(eq(game.igdbId, gameId))
 							.limit(1);
 						if (gameRow?.steamAppId == null) return null;
 						return fetchPatronSteamReviewForApp(
@@ -686,7 +692,13 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 		async ({ query, user: viewer }) => {
 			const limit = Math.min(Number(query.limit ?? 30), 60);
 			const rows = await db
-				.select({ log, movie, tv, user, profile })
+				.select({
+					log,
+					movie,
+					tv,
+					user: PUBLIC_USER_COLUMNS,
+					profile: PUBLIC_PROFILE_COLUMNS,
+				})
 				.from(log)
 				.innerJoin(profile, eq(log.userId, profile.userId))
 				.leftJoin(user, eq(log.userId, user.id))
@@ -890,6 +902,8 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 							watchedAt: log.watchedAt,
 							createdAt: log.createdAt,
 							rating: log.rating,
+							categoryRatings: log.categoryRatings,
+							note: log.note,
 							liked: log.liked,
 							rewatch: log.rewatch,
 							watchVenue: log.watchVenue,
@@ -920,6 +934,8 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 							watchedAt: r.watchedAt,
 							createdAt: r.createdAt,
 							rating: r.rating,
+							categoryRatings: r.categoryRatings,
+							note: r.note,
 							liked: r.liked,
 							rewatch: r.rewatch,
 							watchVenue: r.watchVenue,
@@ -1007,6 +1023,10 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 								// Whole-series row is the completion log, not another episode.
 								nonShowTotal: sql<number>`count(*) filter (where ${log.logScope} <> 'show')`,
 								hasShowLog: sql<boolean>`bool_or(${log.logScope} = 'show')`,
+								// The patron's score for the show, for the diary's foil on 10s.
+								showRating: sql<
+									number | null
+								>`max(${log.rating}) filter (where ${log.logScope} = 'show')`,
 							})
 							.from(log)
 							.where(
@@ -1024,6 +1044,7 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 								total: number;
 								nonShowTotal: number;
 								hasShowLog: boolean;
+								showRating: number | null;
 							}[],
 						),
 				pageTvIds.length
@@ -1081,6 +1102,8 @@ export const logsRoute = new Elysia({ prefix: "/api/logs", tags: ["logs"] })
 							posterPath: r.posterPath,
 						},
 						logCount,
+						showRating:
+							stats?.showRating == null ? null : Number(stats.showRating),
 						primaryScope: {
 							logScope: (hasShowLog ? "show" : (scope?.logScope ?? "show")) as
 								| "show"

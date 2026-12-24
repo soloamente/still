@@ -1,0 +1,53 @@
+/*
+ * One picture carries the top of `/companion`: it fills the screen, shrinks
+ * into the diary, becomes the artwork friends see, then opens as a profile's
+ * banner. With room, scripts and
+ * motion the scenes share one pinned screen. Otherwise they are plain sections
+ * in reading order, each with its own picture.
+ */
+.companion-moving-picture {
+	display: none;
+}
+.companion-scene {
+	position: relative;
+	background-color: var(--scene-tone, transparent);
+}
+/* A phone fits the opening in less height than a wide, short window does. */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) and (
+		min-width: 22rem
+	) and (min-height: 46rem),
+	(prefers-reduced-motion: no-preference) and (scripting: enabled) and (
+		min-width: 22rem
+	) and (max-width: 39.99rem) and (min-height: 40rem) {
+	.companion-story {
+		height: 380svh;
+	}
+	.companion-stage {
+		position: sticky;
+		top: 0;
+		height: 100svh;
+		overflow: clip;
+	}
+	.companion-scene {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		min-height: 0;
+		/* The story paints it behind the moving picture. */
+		background-color: transparent;
+		pointer-events: none;
+	}
+	.companion-scene[data-active] {
+		pointer-events: auto;
+	}
+	.companion-moving-picture {
+		display: block;
+	}
+	.companion-still-picture {
+		display: none;
+	}
+	.companion-fade {
+		opacity: var(--shown);
+		transform: translateY(calc((1 - var(--shown)) * var(--rise, 0px)));
+	}
+}

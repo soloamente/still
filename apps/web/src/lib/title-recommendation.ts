@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { formatStoredLogRatingDisplay } from "@/lib/log-rating";
 
 /**
@@ -98,6 +100,34 @@ export function parseRecommendationNotificationPayload(
 		nonEmptyString(payload.fromName) ?? (handle ? `@${handle}` : "them");
 	return { recommendationId, fromUserId, fromName, mediaKind, tmdbId };
 }
+
+export type SealedRecommendationTarget = Pick<
+	RecommendationNotificationTarget,
+	"recommendationId" | "fromUserId" | "fromName"
+>;
+
+/** A row the server sent sealed: it says who it's from and nothing else. */
+export function parseSealedRecommendationPayload(
+	payload: Record<string, unknown>,
+): SealedRecommendationTarget | null {
+	const recommendationId = nonEmptyString(payload.recommendationId);
+	const fromUserId = nonEmptyString(payload.fromUserId);
+	if (payload.sealed !== true || !recommendationId || !fromUserId) return null;
+	const handle = nonEmptyString(payload.fromHandle);
+	const fromName =
+		nonEmptyString(payload.fromName) ?? (handle ? `@${handle}` : "Someone");
+	return { recommendationId, fromUserId, fromName };
+}
+
+/** What `POST /api/recommendations/:id/open` lets out. No title when it's sensitive. */
+export const openedRecommendationSchema = z.object({
+	mediaKind: z.enum(["movie", "tv"]),
+	href: z.string().startsWith("/"),
+	title: z.string().nullable(),
+	posterPath: z.string().nullable(),
+	detail: z.string().nullable(),
+});
+export type OpenedRecommendation = z.infer<typeof openedRecommendationSchema>;
 
 /** `{ code }` from a JSON error body (Elysia `status(4xx, { code })`). */
 export function sendRecommendationErrorCode(raw: unknown): string | null {

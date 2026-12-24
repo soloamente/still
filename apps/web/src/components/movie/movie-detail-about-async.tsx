@@ -1,14 +1,18 @@
 import { cn } from "@still/ui/lib/utils";
 
-import { CreditsCrawl } from "@/components/cinema/credits-crawl";
-import { CreditsFooter } from "@/components/cinema/credits-footer";
+import { FamiliarFacesSection } from "@/components/detail/familiar-faces-section";
+import { ListingFactsSection } from "@/components/detail/listing-facts-section";
+import { ListingVideosSection } from "@/components/detail/listing-videos-section";
+import { ListingWatchOrderSection } from "@/components/movie/listing-watch-order-section";
 import { MovieCastCrewArc } from "@/components/movie/movie-cast-crew-arc";
-import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import { MovieDetailRelatedCatalogue } from "@/components/movie/movie-detail-explore-tabs";
 import type { MovieDetailHeroSlide } from "@/components/movie/movie-detail-hero-media";
 import { MovieDetailPostersSection } from "@/components/movie/movie-detail-posters-section";
 import { MovieDetailStillsSection } from "@/components/movie/movie-detail-stills-carousel";
 import { MoviePremieresFestivals } from "@/components/movie/movie-premieres-festivals";
+import type { FactRow } from "@/lib/listing-answers";
+import type { ListingSearchFacets } from "@/lib/listing-search-facets";
+import type { ListingVideos } from "@/lib/listing-videos";
 import type { ArcCreditCard } from "@/lib/movie-cast-crew-arc";
 import {
 	MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME,
@@ -16,7 +20,6 @@ import {
 } from "@/lib/movie-detail-sections";
 import type {
 	buildCrewRows,
-	CreditsCrawlLineSeed,
 	PremiereRow,
 	TmdbMovieSummary,
 } from "@/lib/movie-detail-tmdb";
@@ -27,7 +30,6 @@ export interface MovieDetailAboutAsyncProps {
 	tmdbId: number;
 	title: string;
 	year: number | null;
-	directors: { name: string }[];
 	arcCast: ArcCreditCard[];
 	arcCrew: ArcCreditCard[];
 	fullCast: {
@@ -37,7 +39,6 @@ export interface MovieDetailAboutAsyncProps {
 		profile_path: string | null;
 	}[];
 	creditsCrewRows: ReturnType<typeof buildCrewRows>;
-	crewCrawlLines: CreditsCrawlLineSeed[];
 	imdbId: string | null;
 	festivalKeywords: string[];
 	premiereRows: PremiereRow[];
@@ -45,6 +46,10 @@ export interface MovieDetailAboutAsyncProps {
 	/** TMDb posters (`hero_artwork`) for the Posters gallery. */
 	posters?: MovieDetailHeroSlide[];
 	moreLikeThis: TmdbMovieSummary[];
+	videos: ListingVideos;
+	factRows: FactRow[];
+	factLinks: { label: string; url: string }[];
+	facets: ListingSearchFacets;
 }
 
 /** About tab — cast, awards, stills, credits (community lives on its own tab). */
@@ -53,18 +58,20 @@ export async function MovieDetailAboutAsync(props: MovieDetailAboutAsyncProps) {
 		tmdbId,
 		title,
 		year,
-		directors,
 		arcCast,
 		arcCrew,
 		fullCast,
 		creditsCrewRows,
-		crewCrawlLines,
 		imdbId,
 		festivalKeywords,
 		premiereRows,
 		screenshots = [],
 		posters = [],
 		moreLikeThis,
+		videos,
+		factRows,
+		factLinks,
+		facets,
 	} = props;
 
 	const wikidataAwards = await fetchWikidataMovieAwards({ tmdbId, imdbId });
@@ -110,6 +117,12 @@ export async function MovieDetailAboutAsync(props: MovieDetailAboutAsyncProps) {
 				</div>
 			) : null}
 
+			<FamiliarFacesSection listingKind="movie" tmdbId={tmdbId} />
+
+			<ListingWatchOrderSection listingKind="movie" tmdbId={tmdbId} />
+
+			<ListingVideosSection videos={videos} />
+
 			<MovieDetailPostersSection posters={posters} title={title} />
 
 			<MovieDetailStillsSection
@@ -119,35 +132,14 @@ export async function MovieDetailAboutAsync(props: MovieDetailAboutAsyncProps) {
 				sectionId={MOVIE_DETAIL_SECTION.stills}
 			/>
 
-			<MovieDetailRelatedCatalogue movies={moreLikeThis} listingKind="movie" />
-
-			{crewCrawlLines.length ? (
-				<MovieDetailBodySection
-					id={MOVIE_DETAIL_SECTION.credits}
-					title=""
-					showHeader={false}
-					className="pt-2 pb-2"
-				>
-					<CreditsCrawl
-						lines={crewCrawlLines}
-						durationSec={Math.min(
-							420,
-							Math.max(160, crewCrawlLines.length * 22),
-						)}
-					/>
-				</MovieDetailBodySection>
-			) : null}
-
-			<CreditsFooter
-				lines={[
-					title,
-					year ? `Released ${year}` : "Year TBD",
-					directors.length
-						? `Directed by ${directors.map((d) => d.name).join(" & ")}`
-						: "Director TBD",
-					`Title page #${tmdbId}`,
-				]}
+			<ListingFactsSection
+				rows={factRows}
+				links={factLinks}
+				facets={facets}
+				listingKind="movie"
 			/>
+
+			<MovieDetailRelatedCatalogue movies={moreLikeThis} listingKind="movie" />
 		</div>
 	);
 }

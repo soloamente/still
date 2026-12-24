@@ -1,5 +1,4 @@
 import type { PlanTierId } from "@still/plans";
-import { tierRank } from "@still/plans";
 
 /** True when the patron should change plans via Polar portal, not a new checkout. */
 export function canManagePolarBilling(input: {
@@ -16,14 +15,4 @@ export function canManagePolarBilling(input: {
 		(subscriptionTier !== "still" &&
 			(subscriptionStatus === "active" || subscriptionStatus === "past_due"))
 	);
-}
-
-/** Pricing tier card CTA when the viewer already has Polar billing. */
-export function pricingTierCtaLabel(
-	targetTier: PlanTierId,
-	viewerEffectiveTier: PlanTierId | null,
-): string {
-	const currentRank = tierRank(viewerEffectiveTier ?? "still");
-	const targetRank = tierRank(targetTier);
-	return targetRank > currentRank ? "Upgrade" : "Switch plan";
 }

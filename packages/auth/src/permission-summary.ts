@@ -39,6 +39,9 @@ export const ACTION_LABELS: Record<string, Record<string, string>> = {
 		read: "View patron feedback inbox",
 		reply: "Reply to feedback and change ticket status",
 	},
+	roadmap: {
+		edit: "Edit the public roadmap and review suggestions",
+	},
 };
 
 /**

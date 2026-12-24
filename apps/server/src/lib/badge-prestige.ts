@@ -33,9 +33,8 @@ export interface BadgePrestigeInput {
 /** Whether this badge should appear on the public profile milestone tray. */
 export function isProfileShowcaseBadge(badge: BadgePrestigeInput): boolean {
 	if (QUANTITY_MILESTONE_BADGE_IDS.has(badge.id)) return false;
-	if (badge.category === "watch_milestone" && badge.id !== "watch_1") {
-		return false;
-	}
+	// The cinema card replaced the film-count badges.
+	if (badge.category === "watch_milestone") return false;
 	return true;
 }
 

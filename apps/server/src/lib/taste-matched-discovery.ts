@@ -22,6 +22,12 @@ import {
 	mmrSelectCandidates,
 	normalizeScores,
 } from "./taste-scoring-math";
+import {
+	type LikedTitle,
+	likedTitlesFromDiary,
+	similarLikedTitles,
+	type TasteReasonTitle,
+} from "./taste-similar-titles";
 import { fetchSocialCandidates } from "./taste-social-candidates";
 import { fetchStratifiedCandidates } from "./taste-stratified-candidates";
 import {
@@ -69,6 +75,10 @@ export type TasteMatchMovie = {
 	overview?: string | null;
 	/** Short release date, e.g. "Mar 7, 2014". Falls back to the year in the UI. */
 	releaseLabel?: string | null;
+	/** Subscription service in the patron's watch region, when one has it. */
+	streamingProvider?: { providerName: string; logoPath: string | null } | null;
+	/** The patron's own liked titles closest to this one, best first. */
+	becauseOf?: TasteReasonTitle[];
 	/**
 	 * MMR score copied from the survivor that made the rail. Present on ranked
 	 * rows. Rows built before MMR omit it.
@@ -114,12 +124,15 @@ export type ScoredTasteMatchCandidate = {
 	score: number;
 	genreIds: number[];
 	year: number | null;
+	originalLanguage?: string | null;
 };
 
 type ScoreTasteMatchResult = {
 	coldStart: boolean;
 	genrePhrase: string | null;
 	scored: ScoredTasteMatchCandidate[];
+	/** What a pick can be called similar to. */
+	likedTitles?: readonly LikedTitle[];
 	meta: TasteMatchServeMeta;
 };
 
@@ -195,6 +208,7 @@ export function mergeBlendAndPenalizeCandidates(input: {
 			score: finalScore,
 			genreIds: candidate.genreIds,
 			year: candidate.year,
+			originalLanguage: candidate.originalLanguage,
 		});
 	}
 
@@ -214,6 +228,8 @@ export async function scoreTasteMatchCandidatesForUser(
 			.select({
 				rating: log.rating,
 				movieId: log.movieId,
+				title: movie.title,
+				posterPath: movie.posterPath,
 				genreIds: movie.genreIds,
 				year: movie.year,
 				originalLanguage: movie.originalLanguage,
@@ -422,6 +438,9 @@ export async function scoreTasteMatchCandidatesForUser(
 		coldStart: false,
 		genrePhrase,
 		scored,
+		likedTitles: likedTitlesFromDiary(
+			movieRows.map((row) => ({ ...row, tmdbId: row.movieId })),
+		),
 		meta: {
 			socialCount: [...socialScores.keys()].length,
 			soloCount: [...soloScores.keys()].length,
@@ -452,15 +471,21 @@ function payloadFromScoredResult(
 		lambda: MMR_LAMBDA,
 	});
 
-	const rowById = new Map(
-		result.scored.map((entry) => [entry.row.tmdbId, entry.row]),
+	const scoredById = new Map(
+		result.scored.map((entry) => [entry.row.tmdbId, entry]),
 	);
+	const likedTitles = result.likedTitles ?? [];
 	const movies = selected
-		.map((entry) => {
-			const row = rowById.get(entry.id);
-			if (!row) return null;
+		.map((entry): TasteMatchMovie | null => {
+			const scored = scoredById.get(entry.id);
+			if (!scored) return null;
+			const becauseOf = similarLikedTitles(scored, likedTitles);
 			// Hero ranking reads this score. It is the MMR survivor's score, not a rescore.
-			return { ...row, score: entry.score };
+			return {
+				...scored.row,
+				score: entry.score,
+				...(becauseOf.length > 0 ? { becauseOf } : {}),
+			};
 		})
 		.filter((row): row is TasteMatchMovie => row != null);
 
@@ -487,12 +512,26 @@ export async function buildTasteMatchedDiscoveryWithMeta(
 	);
 	let payload = payloadFromScoredResult(result);
 	if (!payload.coldStart && payload.movies.length > 0) {
-		const { enrichTasteMatchMovies } = await import("./taste-match-enrichment");
-		payload = {
-			...payload,
-			movies: await traceTiming("taste", "enrichMovies", () =>
+		const [
+			{ enrichTasteMatchMovies },
+			{ fetchTasteStreamingProviders, withStreamingProviders },
+		] = await Promise.all([
+			import("./taste-match-enrichment"),
+			import("./taste-streaming-provider"),
+		]);
+		const [enriched, providers] = await Promise.all([
+			traceTiming("taste", "enrichMovies", () =>
 				enrichTasteMatchMovies(payload.movies),
 			),
+			fetchTasteStreamingProviders(
+				userId,
+				payload.movies.map((row) => row.tmdbId),
+				"movie",
+			),
+		]);
+		payload = {
+			...payload,
+			movies: withStreamingProviders(enriched, providers),
 		};
 	}
 	const { finalizeTasteMatchedPayload } = await import(

@@ -1,21 +1,21 @@
 "use client";
 
 import { cn } from "@still/ui/lib/utils";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
-import { useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 
 import {
 	DetailImageLightbox,
 	detailImageLayoutId,
 } from "@/components/detail/detail-image-lightbox";
+import { LISTING_DETAIL_HERO_ART_HOLD_MS } from "@/components/detail/listing-detail-hero-art";
 import { DetailEditorialRailFooterControls } from "@/components/movie/detail-editorial-rail-controls";
 import { MovieDetailBodySection } from "@/components/movie/movie-detail-body-section";
 import type { MovieDetailHeroSlide } from "@/components/movie/movie-detail-hero-media";
 import {
 	DETAIL_EDITORIAL_RAIL_SCROLLPORT_CLASS,
 	DETAIL_EDITORIAL_RAIL_SLIDE_SNAP_CLASS,
-	DETAIL_EDITORIAL_RAIL_X_FADE_CLASS,
 	DETAIL_EDITORIAL_STILL_PORTRAIT_RAIL_EDGE_SPACER_CLASS,
 	DETAIL_EDITORIAL_STILL_PORTRAIT_SLIDE_WIDTH_CLASS,
 	DETAIL_EDITORIAL_STILL_RAIL_EDGE_SPACER_CLASS,
@@ -23,8 +23,12 @@ import {
 	DETAIL_EDITORIAL_STILL_SLIDE_WIDTH_CLASS,
 } from "@/lib/detail-editorial-rail-chrome";
 import { useDetailEditorialRailSnap } from "@/lib/detail-editorial-rail-snap";
-import { isIgdbCdnUrl } from "@/lib/igdb-image-url";
-import { isTmdbCdnUrl } from "@/lib/tmdb-poster-url";
+import { isIgdbCdnUrl, isSteamCdnUrl } from "@/lib/igdb-image-url";
+import {
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+} from "@/lib/tmdb-poster-url";
 
 /** Inset image edge — pure black/white at 10% (not tinted neutrals). */
 const STILL_IMAGE_OUTLINE_CLASS =
@@ -32,6 +36,13 @@ const STILL_IMAGE_OUTLINE_CLASS =
 
 /** Cinematic rail height — 16:9 frame plus vertical breathing room. */
 const STILL_RAIL_MIN_HEIGHT_CLASS = "min-h-[min(24rem,52vh)]";
+
+/**
+ * The rail spans the whole detail card (edge to edge, clipped by its rounded
+ * corners), so the neighbouring stills peek in at the page edges.
+ */
+const STILL_RAIL_FULL_BLEED_CLASS =
+	"relative left-1/2 w-screen max-w-none -translate-x-1/2";
 
 function isPortraitStillSlide(slide: MovieDetailHeroSlide): boolean {
 	return (
@@ -56,9 +67,8 @@ function StillsRailEdgeSpacer({ portrait }: { portrait?: boolean }) {
 	);
 }
 
-/** Inactive carousel slides — same dim/blur treatment as the reviews rail. */
-const STILL_SLIDE_INACTIVE_CLASS =
-	"opacity-45 blur-[3px] scale-[0.98] motion-reduce:blur-none motion-reduce:scale-100";
+/** Inactive neighbours: washed out (no blur), so the centered still leads. */
+const STILL_SLIDE_INACTIVE_CLASS = "opacity-35 saturate-50";
 
 /** `cover` = cinematic crop (movie/TV backdrops); `contain` = full frame (mixed person gallery). */
 export type DetailStillsImageFit = "cover" | "contain";
@@ -118,14 +128,15 @@ function MovieDetailStillSlide({
 		>
 			<button
 				type="button"
-				className="block w-full cursor-zoom-in rounded-[1.5rem] text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card md:rounded-[1.75rem]"
+				data-rail-draggable
+				className="block w-full cursor-zoom-in rounded-[1.25rem] text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card md:rounded-[1.5rem]"
 				aria-label={`Open ${slide.label} full screen`}
 				onClick={handleSlideClick}
 			>
 				<motion.figure
 					data-detail-image={detailImageLayoutId(layoutScope, slide.key)}
 					className={cn(
-						"relative overflow-hidden rounded-[1.5rem] bg-background shadow-[0_12px_40px_-16px_rgba(0,0,0,0.55)] sm:rounded-[1.5rem] md:rounded-[1.75rem]",
+						"relative overflow-hidden rounded-[1.25rem] bg-background md:rounded-[1.5rem]",
 						aspectRatio == null && "aspect-video",
 					)}
 					style={
@@ -135,23 +146,44 @@ function MovieDetailStillSlide({
 					}
 				>
 					<Image
-						src={slide.src}
+						src={tmdbCorsSrc(slide.src)}
 						alt={slide.label}
 						fill
 						className={cn(objectFitClass, STILL_IMAGE_OUTLINE_CLASS)}
 						sizes={
 							isPortraitCard
 								? "(max-width: 768px) 70vw, 20rem"
-								: "(max-width: 768px) 92vw, 56rem"
+								: "(max-width: 768px) 88vw, 80rem"
 						}
 						draggable={false}
 						// Catalogue stills are already sized on the CDN.
-						unoptimized={isTmdbCdnUrl(slide.src) || isIgdbCdnUrl(slide.src)}
+						unoptimized={
+							isTmdbCdnUrl(slide.src) ||
+							isIgdbCdnUrl(slide.src) ||
+							isSteamCdnUrl(slide.src)
+						}
+						crossOrigin={tmdbCrossOrigin(slide.src)}
 					/>
 				</motion.figure>
 			</button>
 		</li>
 	);
+}
+
+/** True while at least a fifth of the element is on screen (the rail only advances then). */
+function useInView(ref: RefObject<Element | null>): boolean {
+	const [inView, setInView] = useState(false);
+	useEffect(() => {
+		const element = ref.current;
+		if (!element) return;
+		const observer = new IntersectionObserver(
+			(entries) => setInView(entries.some((entry) => entry.isIntersecting)),
+			{ threshold: 0.2 },
+		);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [ref]);
+	return inView;
 }
 
 /**
@@ -197,6 +229,29 @@ export function MovieDetailStillsCarousel({
 		slideSelector: "[data-still-slide]",
 	});
 	const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+	const reduceMotion = useReducedMotion();
+	const inView = useInView(railRef);
+	// Bumped each time the hold resumes, so the progress fill restarts with the timer.
+	const [resumeCount, setResumeCount] = useState(0);
+	const cycling =
+		totalSlides > 1 &&
+		!reduceMotion &&
+		inView &&
+		viewerIndex == null &&
+		!isDragging;
+
+	useEffect(() => {
+		if (cycling) setResumeCount((count) => count + 1);
+	}, [cycling]);
+
+	// Same calm hold as the hero backdrop; any manual move restarts it from that still.
+	useEffect(() => {
+		if (!cycling) return;
+		const id = window.setTimeout(() => {
+			gotoSlide((activeSlideIndex + 1) % totalSlides);
+		}, LISTING_DETAIL_HERO_ART_HOLD_MS);
+		return () => window.clearTimeout(id);
+	}, [cycling, activeSlideIndex, totalSlides, gotoSlide]);
 
 	if (screenshots.length === 0) return null;
 
@@ -210,11 +265,7 @@ export function MovieDetailStillsCarousel({
 	return (
 		<div className={cn("flex flex-col", className)}>
 			<section
-				className={cn(
-					"relative isolate",
-					"-mx-2.5 w-[calc(100%+1.25rem)] sm:-mx-4 sm:w-[calc(100%+2rem)] md:-mx-5 md:w-[calc(100%+2.5rem)]",
-					"xl:-mx-28 xl:w-[calc(100%+14rem)] 2xl:-mx-32 2xl:w-[calc(100%+16rem)]",
-				)}
+				className={cn("isolate", STILL_RAIL_FULL_BLEED_CLASS)}
 				aria-label={ariaLabel}
 			>
 				<motion.div
@@ -224,7 +275,6 @@ export function MovieDetailStillsCarousel({
 						DETAIL_EDITORIAL_RAIL_SCROLLPORT_CLASS,
 						isDragging && "cursor-grabbing",
 						STILL_RAIL_MIN_HEIGHT_CLASS,
-						DETAIL_EDITORIAL_RAIL_X_FADE_CLASS,
 					)}
 				>
 					{/* items-center: mixed portrait/landscape cards share a mid-line, not stretch. */}
@@ -257,6 +307,11 @@ export function MovieDetailStillsCarousel({
 				onNext={nextSlide}
 				onGoto={gotoSlide}
 				ariaLabel={controlsAriaLabel}
+				arrowsOnMobileOnly
+				hold={{
+					holdMs: LISTING_DETAIL_HERO_ART_HOLD_MS,
+					holdKey: cycling ? `${activeSlideIndex}-${resumeCount}` : null,
+				}}
 			/>
 
 			<DetailImageLightbox

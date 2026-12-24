@@ -1,54 +1,44 @@
 "use client";
 
-import { env } from "@still/env/web";
 import { buttonVariants } from "@still/ui/components/button";
+import { ClapperboardGlyph18 } from "@still/ui/icons/nucleo-ui/ClapperboardGlyph18";
+import { EyeGlyph18 } from "@still/ui/icons/nucleo-ui/EyeGlyph18";
+import { XmarkGlyph18 } from "@still/ui/icons/nucleo-ui/XmarkGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { useReducedMotion } from "motion/react";
+import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { HomeTasteHeroMediaLayer } from "@/components/home/home-taste-hero-media-layer";
+import { SuggestionCardButtons } from "@/components/home/suggestion-card-buttons";
+import { SuggestionCards } from "@/components/home/suggestion-cards";
+import { SuggestionEyebrow } from "@/components/home/suggestion-eyebrow";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
-import { WatchlistNowOnLabel } from "@/components/watchlist/watchlist-now-on-label";
 import {
 	WatchlistRegionAction,
 	watchlistRegionGuidanceCopy,
 	watchlistRegionNeedsGuidance,
 } from "@/components/watchlist/watchlist-region-action";
-import { authClient } from "@/lib/auth-client";
 import { formatDayKey, pickDailySpotlight } from "@/lib/daily-pick";
-import {
-	DETAIL_MOTION_PRESSABLE_CLASS,
-	useDetailActionMotion,
-} from "@/lib/detail-action-motion";
+import { neighbourAfterRemoval } from "@/lib/hero-card-order";
 import { readViewerTimeZone } from "@/lib/home-leaderboard-period";
-import {
-	HOME_TASTE_HERO_BAND_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_2K_NUDGE_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_ALIGN_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_INSET_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_MOBILE_DROP_CLASSNAME,
-	HOME_TASTE_HERO_BAND_CONTENT_MOBILE_NUDGE_CLASSNAME,
-	HOME_TASTE_HERO_BOTTOM_GAP_CLASSNAME,
-	HOME_TASTE_HERO_SECTION_2K_RESERVE_CLASSNAME,
-} from "@/lib/home-taste-hero-layout";
-import { buildTasteHeroTrailerBackgroundSrc } from "@/lib/home-taste-hero-trailer-src";
-import { runTextStateSwap } from "@/lib/run-text-state-swap";
 import { trackSenseProductEvent } from "@/lib/sense-product-analytics";
 import {
-	fetchListingHeroOverview,
-	fetchMovieTitleLogoPath,
-	fetchMovieTrailer,
-} from "@/lib/still-api-fetch";
+	fetchListingTitleLogoPath,
+	fetchListingTrailer,
+} from "@/lib/suggestion-extras";
+import { nearbySuggestionIds } from "@/lib/suggestion-item";
 import { tmdbLogoUrlFromPath } from "@/lib/tmdb-logo-url";
+import { useHeroCardOrder } from "@/lib/use-hero-card-order";
+import { useLoadedById } from "@/lib/use-loaded-by-id";
 import { useTrackImpressionOnce } from "@/lib/use-track-impression-once";
 import {
 	readWatchTonightDayPin,
 	writeWatchTonightDayPin,
 } from "@/lib/watch-tonight-day-pin";
 import {
-	listingDetailHref,
+	tonightEyebrow,
+	visibleTonightPicks,
 	type WatchlistTonightHeroPayload,
 	type WatchlistTonightHeroPick,
 } from "@/lib/watchlist-tonight-hero-types";
@@ -58,22 +48,6 @@ type WatchlistHeroAction =
 	| "open_detail"
 	| "quick_log"
 	| "retry";
-
-/** Stored skips plus taps that landed before `useSession` had a real user id. */
-function mergeWatchTonightSkippedIds(
-	stored: number[],
-	pending: number[],
-): number[] {
-	const seen = new Set(stored);
-	const merged = [...stored];
-	for (const id of pending) {
-		if (!seen.has(id)) {
-			seen.add(id);
-			merged.push(id);
-		}
-	}
-	return merged;
-}
 
 function trackWatchlistHeroAction(
 	action: WatchlistHeroAction,
@@ -87,10 +61,6 @@ function trackWatchlistHeroAction(
 	});
 }
 
-/** Text hero pills — avoid `size: "pill"` (`h-10`); Quick log uses the same geometry. */
-const WATCH_TONIGHT_HERO_TEXT_PILL_CLASSNAME =
-	"inline-flex h-11 shrink-0 items-center justify-center rounded-full border border-transparent px-5 font-medium text-sm whitespace-nowrap transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
-
 function WatchlistTonightHeroEmpty({
 	failed,
 	onRetry,
@@ -101,7 +71,7 @@ function WatchlistTonightHeroEmpty({
 	return (
 		<section
 			aria-label="Watch tonight"
-			className="mb-2 flex w-full min-w-0 flex-col items-center gap-5 rounded-[2rem] bg-background px-6 py-10 text-center sm:px-10"
+			className="flex min-w-0 flex-col items-center gap-5 rounded-[2rem] bg-card px-6 py-10 text-center sm:px-10"
 		>
 			{failed ? (
 				<>
@@ -110,7 +80,7 @@ function WatchlistTonightHeroEmpty({
 							Couldn&apos;t load tonight&apos;s pick
 						</p>
 						<p className="text-muted-foreground text-sm">
-							Something went wrong on our side.
+							Try again in a moment.
 						</p>
 					</div>
 					<button
@@ -146,243 +116,116 @@ function WatchlistTonightHeroEmpty({
 	);
 }
 
+/** Logo and trailer for one card, kept as `null` when TMDb has none. */
+async function loadTonightExtras(pick: WatchlistTonightHeroPick) {
+	const [logoPath, trailer] = await Promise.all([
+		fetchListingTitleLogoPath(pick.listingKind, pick.tmdbId),
+		fetchListingTrailer(pick.listingKind, pick.tmdbId),
+	]);
+	return {
+		logoUrl: tmdbLogoUrlFromPath(logoPath, "w500"),
+		trailer: trailer
+			? { key: trailer.trailerKey, site: trailer.trailerSite }
+			: null,
+	};
+}
+
 /**
- * Tonight hero — ranked watchlist pick with **Pick another** over a pre-fetched pool.
- * Presentation follows the home taste hero (backdrop/trailer, logo, reason line).
+ * Tonight's pick and the next best saves, as the same row of wide cards as
+ * `/home`. One title a day is centred first; "Not tonight" puts a save off
+ * until tomorrow.
  */
 export function WatchlistTonightHero({
 	initial,
+	viewerUserId = "",
+	initialPickId = null,
 }: {
 	initial: WatchlistTonightHeroPayload;
+	/** Seeds the daily pick, so the server and the browser agree on it. */
+	viewerUserId?: string;
+	/** Today's pick worked out on the server, centred in the first paint. */
+	initialPickId?: number | null;
 }) {
 	const router = useRouter();
-	const reduceMotion = useReducedMotion();
-	const motionProps = useDetailActionMotion();
 	const openQuickLog = useQuickLog((s) => s.open);
-	const userId = authClient.useSession().data?.user.id ?? "";
-	/** Skips made before the session id hydrates — persist must merge these. */
-	const pendingSkipsRef = useRef<number[]>([]);
-	const [pool] = useState(initial.pool);
-	/** SSR + first client paint — localStorage pin applies in `useEffect` (Today hero parity). */
-	const [activeIndex, setActiveIndex] = useState(0);
-	const [logoPath, setLogoPath] = useState<string | null>(null);
-	const [trailer, setTrailer] = useState<{
-		trailerKey: string;
-		trailerSite: string;
-	} | null>(null);
-	const [heroOverview, setHeroOverview] = useState<string | null>(null);
+	const { pool } = initial;
+	const [loggedCardIds, setLoggedCardIds] = useState<readonly number[]>([]);
+	const [skippedIds, setSkippedIds] = useState<readonly number[]>([]);
+	const [pickId, setPickId] = useState(initialPickId);
+	const [chosenId, setChosenId] = useState<number | null>(null);
+	const [patronMoved, setPatronMoved] = useState(false);
 
-	const safeIndex = Math.min(activeIndex, Math.max(pool.length - 1, 0));
-	const spotlight = pool[safeIndex] ?? null;
-	const titleSwapRef = useRef<HTMLSpanElement>(null);
-	const reasonSwapRef = useRef<HTMLSpanElement>(null);
-	/** First paint already has the right copy — do not swap on mount. */
-	const skipFirstTextSwapRef = useRef(true);
-	/** useReducedMotion hydrates after mount; skip that rerun unless copy changed. */
-	const prevSwapTitleRef = useRef(spotlight?.title ?? "");
-	const prevSwapReasonRef = useRef(spotlight?.tonightReason ?? "");
+	const picks = useMemo(
+		() => visibleTonightPicks(pool, loggedCardIds, skippedIds),
+		[loggedCardIds, pool, skippedIds],
+	);
+	const ids = picks.map((pick) => pick.card.id);
+	const tonight = picks.find((pick) => pick.tmdbId === pickId) ?? null;
+	const activeId =
+		chosenId != null && ids.includes(chosenId)
+			? chosenId
+			: (tonight?.card.id ?? ids[0] ?? null);
+	const order = useHeroCardOrder({ ids, activeId, patronMoved });
+	const pickById = useMemo(
+		() => new Map(pool.map((pick) => [pick.card.id, pick])),
+		[pool],
+	);
+	const active = activeId == null ? null : (pickById.get(activeId) ?? null);
 
-	useEffect(() => {
-		if (skipFirstTextSwapRef.current) {
-			skipFirstTextSwapRef.current = false;
-			return;
-		}
-		const nextTitle = spotlight?.title ?? "";
-		const nextReason = spotlight?.tonightReason ?? "";
-		if (
-			prevSwapTitleRef.current === nextTitle &&
-			prevSwapReasonRef.current === nextReason
-		) {
-			return;
-		}
-		prevSwapTitleRef.current = nextTitle;
-		prevSwapReasonRef.current = nextReason;
-		if (reduceMotion) {
-			if (titleSwapRef.current) titleSwapRef.current.textContent = nextTitle;
-			if (reasonSwapRef.current) reasonSwapRef.current.textContent = nextReason;
-			return;
-		}
-		if (titleSwapRef.current) runTextStateSwap(titleSwapRef.current, nextTitle);
-		if (reasonSwapRef.current) {
-			runTextStateSwap(reasonSwapRef.current, nextReason);
-		}
-		// Title/reason come from the current spotlight; only the id should trigger a swap.
-	}, [spotlight?.tmdbId, reduceMotion]);
-
-	/** Day pin + spotlight index — never read `localStorage` in `useState` (hydration mismatch). */
-	useEffect(() => {
-		const dayKey = formatDayKey(readViewerTimeZone());
-		const pin = readWatchTonightDayPin(window.localStorage, dayKey);
-		const skippedIds = mergeWatchTonightSkippedIds(
-			pin?.skippedIds ?? [],
-			pendingSkipsRef.current,
-		);
-		const heroId = pickDailySpotlight({
-			rankedIds: pool.map((row) => row.tmdbId),
-			dayKey,
-			userId,
-			surface: "watchlist",
-			skippedIds,
-			pinnedId: pin?.tmdbId ?? null,
-		});
-		const nextIndex = Math.max(
-			0,
-			pool.findIndex((row) => row.tmdbId === heroId),
-		);
-		setActiveIndex(nextIndex);
-		if (userId === "") return;
-		if (
-			heroId != null &&
-			(heroId !== pin?.tmdbId || pendingSkipsRef.current.length > 0)
-		) {
-			try {
-				writeWatchTonightDayPin(window.localStorage, {
-					dayKey,
-					tmdbId: heroId,
-					skippedIds,
-				});
-				const written = readWatchTonightDayPin(window.localStorage, dayKey);
-				if (written) {
-					pendingSkipsRef.current = pendingSkipsRef.current.filter(
-						(id) => !written.skippedIds.includes(id),
-					);
-				}
-			} catch {
-				// Quota / blocked storage — the day's pick still shows this session.
-			}
-		}
-	}, [pool, userId]);
-
-	/** Skip the current title for the rest of the day without dropping prior skips. */
-	const advancePastSpotlight = useCallback(
-		(tmdbId: number) => {
-			const dayKey = formatDayKey(readViewerTimeZone());
-			const pin =
-				typeof window === "undefined"
-					? null
-					: readWatchTonightDayPin(window.localStorage, dayKey);
-			if (userId === "" && !pendingSkipsRef.current.includes(tmdbId)) {
-				pendingSkipsRef.current = [...pendingSkipsRef.current, tmdbId];
-			}
-			const skippedIds = mergeWatchTonightSkippedIds(
-				pin?.skippedIds.includes(tmdbId)
-					? pin.skippedIds
-					: [...(pin?.skippedIds ?? []), tmdbId],
-				pendingSkipsRef.current,
-			);
-			const heroId = pickDailySpotlight({
-				rankedIds: pool.map((row) => row.tmdbId),
-				dayKey,
-				userId,
-				surface: "watchlist",
-				skippedIds,
-				pinnedId: null,
-			});
-			const nextIndex = Math.max(
-				0,
-				pool.findIndex((row) => row.tmdbId === heroId),
-			);
-			if (userId !== "") {
-				try {
-					writeWatchTonightDayPin(window.localStorage, {
-						dayKey,
-						tmdbId: heroId ?? tmdbId,
-						skippedIds,
-					});
-					const written = readWatchTonightDayPin(window.localStorage, dayKey);
-					if (written) {
-						pendingSkipsRef.current = pendingSkipsRef.current.filter(
-							(id) => !written.skippedIds.includes(id),
-						);
-					}
-				} catch {
-					// Quota / blocked storage — the day's pick still shows this session.
-				}
-			}
-			setActiveIndex(nextIndex);
+	const extras = useLoadedById(
+		nearbySuggestionIds(order, activeId, 1),
+		async (id) => {
+			const pick = pickById.get(id);
+			return pick ? loadTonightExtras(pick) : null;
 		},
-		[pool, userId],
+	);
+	const items = useMemo(
+		() => picks.map((pick) => ({ ...pick.card, ...extras.get(pick.card.id) })),
+		[extras, picks],
 	);
 
-	useEffect(() => {
-		if (!spotlight) {
-			setHeroOverview(null);
-			return;
-		}
-		const seeded = spotlight.overview?.trim();
-		if (seeded) {
-			setHeroOverview(seeded);
-			return;
-		}
-		setHeroOverview(null);
-		let cancelled = false;
-		void fetchListingHeroOverview(spotlight.listingKind, spotlight.tmdbId).then(
-			(overview) => {
-				if (!cancelled) setHeroOverview(overview);
-			},
-		);
-		return () => {
-			cancelled = true;
-		};
-	}, [spotlight?.listingKind, spotlight?.overview, spotlight?.tmdbId]);
+	/** Works out today's pick with these saves put off, and remembers both. */
+	const settlePick = (nextSkippedIds: readonly number[]) => {
+		const dayKey = formatDayKey(readViewerTimeZone());
+		const pinnedId =
+			readWatchTonightDayPin(window.localStorage, dayKey)?.tmdbId ?? null;
+		const nextPickId = pickDailySpotlight({
+			rankedIds: pool.map((pick) => pick.tmdbId),
+			dayKey,
+			userId: viewerUserId,
+			surface: "watchlist",
+			skippedIds: [...nextSkippedIds],
+			pinnedId,
+		});
+		setSkippedIds(nextSkippedIds);
+		setPickId(nextPickId);
+		if (viewerUserId === "" || nextPickId == null) return;
+		writeWatchTonightDayPin(window.localStorage, {
+			dayKey,
+			tmdbId: nextPickId,
+			skippedIds: [...nextSkippedIds],
+		});
+	};
+	const settlePickRef = useRef(settlePick);
+	settlePickRef.current = settlePick;
 
+	// Saves put off earlier today live in this browser, so they apply after the first paint.
 	useEffect(() => {
-		setLogoPath(null);
-		setTrailer(null);
-		if (!spotlight || spotlight.listingKind !== "movie") return;
-		let cancelled = false;
-		void (async () => {
-			const [logo, trailerRow] = await Promise.all([
-				fetchMovieTitleLogoPath(spotlight.tmdbId),
-				fetchMovieTrailer(spotlight.tmdbId),
-			]);
-			if (cancelled) return;
-			setLogoPath(logo);
-			setTrailer(trailerRow);
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [spotlight]);
+		if (pool.length === 0) return;
+		const dayKey = formatDayKey(readViewerTimeZone());
+		const pin = readWatchTonightDayPin(window.localStorage, dayKey);
+		settlePickRef.current(pin?.skippedIds ?? []);
+	}, [pool]);
 
-	const hasPick = spotlight != null;
 	useTrackImpressionOnce(
 		"watchlist.hero_viewed",
 		{
-			has_pick: hasPick,
-			reason_kind: spotlight?.tonightReasonKind ?? null,
+			has_pick: active != null,
+			reason_kind: active?.tonightReasonKind ?? null,
 			pool_size: pool.length,
 		},
 		!initial.failed,
 	);
-
-	const handlePickAnother = useCallback(() => {
-		if (pool.length <= 1 || !spotlight) return;
-		trackWatchlistHeroAction("pick_another", spotlight);
-		advancePastSpotlight(spotlight.tmdbId);
-	}, [advancePastSpotlight, pool.length, spotlight]);
-
-	const handleQuickLog = useCallback(() => {
-		if (!spotlight) return;
-		trackWatchlistHeroAction("quick_log", spotlight);
-		const loggedTmdbId = spotlight.tmdbId;
-		if (spotlight.listingKind === "movie") {
-			openQuickLog({
-				movieId: spotlight.tmdbId,
-				onSuccess: () => {
-					advancePastSpotlight(loggedTmdbId);
-				},
-			});
-		} else {
-			openQuickLog({
-				tvId: spotlight.tmdbId,
-				logScope: "show",
-				onSuccess: () => {
-					advancePastSpotlight(loggedTmdbId);
-				},
-			});
-		}
-	}, [advancePastSpotlight, openQuickLog, spotlight]);
 
 	if (initial.failed) {
 		return (
@@ -395,152 +238,96 @@ export function WatchlistTonightHero({
 			/>
 		);
 	}
-
-	if (!spotlight) {
+	if (!active || activeId == null) {
 		return <WatchlistTonightHeroEmpty failed={false} onRetry={() => {}} />;
 	}
 
-	const backdropUrl = spotlight.posterUrl;
-	const trailerSrc =
-		trailer?.trailerKey && !reduceMotion
-			? buildTasteHeroTrailerBackgroundSrc(
-					trailer.trailerSite,
-					trailer.trailerKey,
-					env.NEXT_PUBLIC_SERVER_URL,
-				)
-			: null;
-	const titleLogoUrl = tmdbLogoUrlFromPath(logoPath, "w500");
-	const showRegionNote = watchlistRegionNeedsGuidance(initial.region);
+	const leave = (pick: WatchlistTonightHeroPick) => {
+		setPatronMoved(true);
+		setChosenId(neighbourAfterRemoval(order, pick.card.id));
+		settlePick([...new Set([...skippedIds, pick.tmdbId])]);
+	};
+
+	const quickLog = (pick: WatchlistTonightHeroPick) => {
+		trackWatchlistHeroAction("quick_log", pick);
+		const onSuccess = () => {
+			setLoggedCardIds((prev) => [...prev, pick.card.id]);
+			leave(pick);
+		};
+		openQuickLog(
+			pick.listingKind === "movie"
+				? { movieId: pick.tmdbId, onSuccess }
+				: { tvId: pick.tmdbId, logScope: "show", onSuccess },
+		);
+	};
+
+	const openDetail = (id: number) =>
+		trackWatchlistHeroAction("open_detail", pickById.get(id) ?? null);
 
 	return (
-		<section
-			aria-label="Watch tonight"
-			className={cn(
-				"relative isolate w-full min-w-0 pb-2",
-				HOME_TASTE_HERO_SECTION_2K_RESERVE_CLASSNAME,
-				HOME_TASTE_HERO_BOTTOM_GAP_CLASSNAME,
-			)}
-		>
-			<HomeTasteHeroMediaLayer
-				tmdbId={spotlight.tmdbId}
-				backdropUrl={backdropUrl}
-				trailerSrc={trailerSrc}
+		<section aria-label="Watch tonight">
+			<SuggestionCards
+				items={items}
+				order={order}
+				activeId={activeId}
+				label="Picks from your watchlist"
+				patronMoved={patronMoved}
+				onSettle={(id) => {
+					setPatronMoved(true);
+					setChosenId(id);
+				}}
+				onOpen={openDetail}
+				renderEyebrow={(id) => {
+					const pick = pickById.get(id);
+					const text = pick ? tonightEyebrow(pick, pick === tonight) : null;
+					return text ? <SuggestionEyebrow>{text}</SuggestionEyebrow> : null;
+				}}
+				renderActions={(item) => {
+					const pick = pickById.get(item.id);
+					if (!pick) return null;
+					const isShow = pick.listingKind === "tv";
+					return (
+						<SuggestionCardButtons
+							icon={<EyeGlyph18 aria-hidden />}
+							label="Quick log"
+							onClick={() => quickLog(pick)}
+							menu={{
+								title: item.title,
+								items: [
+									...(picks.length > 1
+										? [
+												{
+													label: "Not tonight",
+													Icon: XmarkGlyph18,
+													onSelect: () => {
+														trackWatchlistHeroAction("pick_another", pick);
+														leave(pick);
+													},
+												},
+											]
+										: []),
+									{
+										label: isShow ? "Open show page" : "Open film page",
+										Icon: ClapperboardGlyph18,
+										onSelect: () => {
+											openDetail(item.id);
+											router.push(item.href as Route);
+										},
+									},
+								],
+							}}
+						/>
+					);
+				}}
 			/>
-			<div className="relative z-10 overflow-visible rounded-[2rem] bg-transparent">
-				<div
-					className={cn(
-						"relative z-10 flex min-h-0 flex-col overflow-visible",
-						HOME_TASTE_HERO_BAND_CLASSNAME,
-						HOME_TASTE_HERO_BAND_CONTENT_ALIGN_CLASSNAME,
-					)}
-				>
-					<div
-						className={cn(
-							"relative z-20 mt-auto flex min-h-0 w-full flex-col gap-3 overflow-visible px-3 pb-1 sm:mt-0 sm:gap-2",
-							HOME_TASTE_HERO_BAND_CONTENT_INSET_CLASSNAME,
-							HOME_TASTE_HERO_BAND_CONTENT_MOBILE_DROP_CLASSNAME,
-							HOME_TASTE_HERO_BAND_CONTENT_2K_NUDGE_CLASSNAME,
-							"sm:px-6",
-						)}
-					>
-						<div
-							className={cn(
-								"mx-auto flex min-w-0 max-w-[min(100%,34rem)] flex-col gap-2 text-center sm:mx-0 sm:gap-3 sm:text-left",
-								HOME_TASTE_HERO_BAND_CONTENT_MOBILE_NUDGE_CLASSNAME,
-							)}
-						>
-							<p className="font-semibold text-pure-white/90 text-sm tracking-wide">
-								Watch tonight
-							</p>
-							<Link
-								href={listingDetailHref(spotlight)}
-								className="group mx-auto block min-w-0 sm:mx-0"
-								onClick={() =>
-									trackWatchlistHeroAction("open_detail", spotlight)
-								}
-							>
-								{titleLogoUrl ? (
-									<div className="relative mx-auto h-[clamp(2.25rem,5.5vw,5.75rem)] w-full max-w-[min(100%,14rem)] sm:mx-0 sm:max-w-[min(100%,32rem)]">
-										{/* biome-ignore lint/performance/noImgElement: TMDb wordmark */}
-										<img
-											src={titleLogoUrl}
-											alt=""
-											className="mx-auto size-full max-h-full max-w-full object-contain object-center drop-shadow-[0_2px_24px_rgba(0,0,0,0.45)] sm:mx-0 sm:object-left"
-										/>
-										<span ref={titleSwapRef} className="t-text-swap sr-only">
-											{spotlight.title}
-										</span>
-									</div>
-								) : (
-									<h2 className="text-balance font-sans font-semibold text-[clamp(1.75rem,5.5vw,3.25rem)] text-pure-white leading-[0.95] tracking-[-0.03em]">
-										<span ref={titleSwapRef} className="t-text-swap">
-											{spotlight.title}
-										</span>
-									</h2>
-								)}
-							</Link>
-							{spotlight.tonightReason ? (
-								<p className="text-pretty text-pure-white/85 text-sm sm:text-base">
-									<span ref={reasonSwapRef} className="t-text-swap sr-only">
-										{spotlight.tonightReason}
-									</span>
-									<WatchlistNowOnLabel
-										label={spotlight.tonightReason}
-										logoUrl={
-											spotlight.tonightReasonKind === "available"
-												? spotlight.tonightProviderLogoUrl
-												: null
-										}
-										className="justify-center sm:justify-start"
-										logoClassName="size-6"
-									/>
-								</p>
-							) : null}
-							{heroOverview ? (
-								<p className="line-clamp-2 text-pretty font-medium text-pure-white/75 text-sm leading-snug">
-									{heroOverview}
-								</p>
-							) : null}
-							{showRegionNote ? (
-								<p className="text-pretty text-pure-white/70 text-xs sm:text-sm">
-									{watchlistRegionGuidanceCopy(initial.region ?? null)}{" "}
-									<WatchlistRegionAction className="font-medium text-pure-white underline-offset-4 [@media(hover:hover)]:hover:underline">
-										Choose region
-									</WatchlistRegionAction>
-								</p>
-							) : null}
-							<div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:justify-start">
-								<button
-									type="button"
-									className={cn(
-										WATCH_TONIGHT_HERO_TEXT_PILL_CLASSNAME,
-										"bg-pure-white text-absolute-black",
-										DETAIL_MOTION_PRESSABLE_CLASS,
-									)}
-									style={motionProps.style}
-									onClick={handleQuickLog}
-								>
-									Quick log
-								</button>
-								{pool.length > 1 ? (
-									<button
-										type="button"
-										className={cn(
-											WATCH_TONIGHT_HERO_TEXT_PILL_CLASSNAME,
-											"bg-background text-foreground [@media(hover:hover)]:hover:bg-muted",
-											DETAIL_MOTION_PRESSABLE_CLASS,
-										)}
-										style={motionProps.style}
-										onClick={handlePickAnother}
-									>
-										Pick another
-									</button>
-								) : null}
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
+			{watchlistRegionNeedsGuidance(initial.region) ? (
+				<p className="mt-3 text-pretty text-center text-muted-foreground text-sm">
+					{watchlistRegionGuidanceCopy(initial.region ?? null)}{" "}
+					<WatchlistRegionAction className="rounded-sm font-medium text-foreground underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:underline">
+						Choose region
+					</WatchlistRegionAction>
+				</p>
+			) : null}
 		</section>
 	);
 }

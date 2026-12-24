@@ -23,7 +23,7 @@ export async function submitDevotedRequestClient(): Promise<DevotedRequestResult
 			? "Sign in to request a Devoted invite"
 			: response.status === 429
 				? "Slow down — try again in a bit"
-				: "Could not send your request";
+				: "Couldn't send your request";
 
 	const raw = await response.text().catch(() => "");
 	let message = fallback;

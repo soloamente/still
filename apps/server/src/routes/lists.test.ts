@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Elysia } from "elysia";
 
 type TestList = {
@@ -34,6 +34,7 @@ const listTable = { __table: "list" };
 const listItemTable = { __table: "listItem" };
 const movieTable = { __table: "movie" };
 const tvTable = { __table: "tv" };
+const gameTable = { __table: "game" };
 const reactionTable = { __table: "reaction" };
 const eventLogTable = { __table: "eventLog" };
 const profileTable = { __table: "profile" };
@@ -54,6 +55,7 @@ const exportedListItemTable = {
 };
 const exportedMovieTable = { ...movieTable, tmdbId: "tmdbId" };
 const exportedTvTable = { ...tvTable, tmdbId: "tmdbId" };
+const exportedGameTable = { ...gameTable, igdbId: "igdbId" };
 
 function createSelectQuery(projection: unknown) {
 	let fromTable: unknown = null;
@@ -175,6 +177,7 @@ mock.module("@still/db", () => ({
 	listItem: exportedListItemTable,
 	movie: exportedMovieTable,
 	tv: exportedTvTable,
+	game: exportedGameTable,
 	reaction: reactionTable,
 	eventLog: eventLogTable,
 	profile: profileTable,
@@ -350,6 +353,38 @@ async function getList(input: {
 	);
 }
 
+describe("POST /api/lists", () => {
+	test("saves a private list without a paid plan", async () => {
+		const { db } = await import("@still/db");
+		const saved: Array<Record<string, unknown>> = [];
+		const testDb = db as unknown as { insert?: unknown };
+		testDb.insert = () => ({
+			values: (row: Record<string, unknown>) => {
+				saved.push(row);
+				return Object.assign(Promise.resolve(), {
+					returning: async () => [{ ...row, coverMovieIds: [] }],
+				});
+			},
+		});
+		try {
+			const response = await makeApp().handle(
+				new Request("http://localhost/api/lists", {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						"x-user-id": "free-1",
+					},
+					body: JSON.stringify({ title: "Just for me", isPublic: false }),
+				}),
+			);
+			expect(response.status).toBe(200);
+			expect(saved[0]).toMatchObject({ userId: "free-1", isPublic: false });
+		} finally {
+			delete testDb.insert;
+		}
+	});
+});
+
 describe("GET /api/lists/:id", () => {
 	test("returns public list to anonymous viewers", async () => {
 		state.list = { ...testListFixture(), isPublic: true };
@@ -464,6 +499,29 @@ describe("POST /api/lists/:id/reorder", () => {
 			"lit-1",
 			"lit-2",
 		]);
+	});
+
+	test("hides the database error when saving the order fails", async () => {
+		const { db } = await import("@still/db");
+		const update = spyOn(db, "update").mockImplementation(() => {
+			throw new Error('Failed query: update "list_item"');
+		});
+		const log = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const response = await postReorder({
+				userId: "owner-1",
+				itemIds: ["lit-3", "lit-1", "lit-2"],
+			});
+
+			expect(response.status).toBe(500);
+			expect(await response.json()).toEqual({
+				error: "Couldn't save the new order. Try again.",
+			});
+			expect(log).toHaveBeenCalled();
+		} finally {
+			update.mockRestore();
+			log.mockRestore();
+		}
 	});
 
 	test("rejects duplicate ids", async () => {

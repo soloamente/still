@@ -18,7 +18,8 @@ export type NotificationKind =
 	| "tv.new_episode"
 	| "watchlist_now_streaming"
 	| "person_favorite_release"
-	| "person_favorite_now_streaming";
+	| "person_favorite_now_streaming"
+	| "music_artist_release";
 
 /** Mirrors server registry for Settings labels (keep ids in sync with `notification-delivery.ts`). */
 export const NOTIFICATION_KIND_SETTINGS: ReadonlyArray<{
@@ -81,7 +82,7 @@ export const NOTIFICATION_KIND_SETTINGS: ReadonlyArray<{
 		id: "tv.new_episode",
 		group: "watching",
 		label: "New TV episodes",
-		description: "When a show you track airs a new episode.",
+		description: "On the day a show you're watching airs, once a day.",
 		defaultEnabled: true,
 	},
 	{
@@ -105,6 +106,13 @@ export const NOTIFICATION_KIND_SETTINGS: ReadonlyArray<{
 		label: "Favorite people streaming",
 		description:
 			"When a title featuring someone you Favorited starts streaming in your region.",
+		defaultEnabled: true,
+	},
+	{
+		id: "music_artist_release",
+		group: "watching",
+		label: "New music",
+		description: "When an artist you favorited puts out an album or EP.",
 		defaultEnabled: true,
 	},
 	{

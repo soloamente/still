@@ -25,17 +25,17 @@ describe("shouldHideMobileTabBar", () => {
 describe("isActive", () => {
 	test("exact match is active", () => {
 		expect(isActive("/home", "/home")).toBe(true);
-		expect(isActive("/notifications", "/notifications")).toBe(true);
+		expect(isActive("/lists", "/lists")).toBe(true);
 	});
 	test("prefixed child route is active for non-home", () => {
-		expect(isActive("/notifications/abc", "/notifications")).toBe(true);
+		expect(isActive("/lists/abc", "/lists")).toBe(true);
 	});
 	test("home does NOT match other routes by prefix", () => {
 		expect(isActive("/homestead", "/home")).toBe(false);
 		expect(isActive("/diary", "/home")).toBe(false);
 	});
 	test("unrelated route is not active", () => {
-		expect(isActive("/diary", "/notifications")).toBe(false);
+		expect(isActive("/diary", "/lists")).toBe(false);
 	});
 });
 

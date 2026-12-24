@@ -3,8 +3,26 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "@still/ui/lib/utils";
 
-function TooltipProvider({ ...props }: TooltipPrimitive.Provider.Props) {
-	return <TooltipPrimitive.Provider data-slot="tooltip-provider" {...props} />;
+/** First tooltip waits for intent; neighbours then open at once while one was just open. */
+const TOOLTIP_OPEN_DELAY_MS = 500;
+const TOOLTIP_CLOSE_DELAY_MS = 80;
+const TOOLTIP_SKIP_WINDOW_MS = 300;
+
+function TooltipProvider({
+	delay = TOOLTIP_OPEN_DELAY_MS,
+	closeDelay = TOOLTIP_CLOSE_DELAY_MS,
+	timeout = TOOLTIP_SKIP_WINDOW_MS,
+	...props
+}: TooltipPrimitive.Provider.Props) {
+	return (
+		<TooltipPrimitive.Provider
+			data-slot="tooltip-provider"
+			delay={delay}
+			closeDelay={closeDelay}
+			timeout={timeout}
+			{...props}
+		/>
+	);
 }
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {

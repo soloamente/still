@@ -3,104 +3,55 @@
 import { Skeleton } from "@still/ui/components/skeleton";
 import IconBell from "@still/ui/icons/bell";
 import { cn } from "@still/ui/lib/utils";
-import type { LucideIcon } from "lucide-react";
-import {
-	AtSign,
-	Award,
-	Bell,
-	Download,
-	Flame,
-	Gift,
-	Heart,
-	MessageCircle,
-	Play,
-	ShieldCheck,
-	Star,
-	Trophy,
-	Tv,
-	UserPlus,
-} from "lucide-react";
-import Image from "next/image";
 import { useMemo, useRef } from "react";
-import {
-	ACHIEVEMENT_HEPTAGON_CLASS,
-	HEPTAGON_CLIP,
-} from "@/components/gamification/milestone-badge-glyph";
 import { NotificationRecommendationRow } from "@/components/notifications/notification-recommendation-row";
+import {
+	type NotificationPreviewRow,
+	NotificationRow,
+} from "@/components/notifications/notification-row";
 import { NotificationTasteChallengeRow } from "@/components/notifications/notification-taste-challenge-row";
 import { NotificationsInboxFilterChips } from "@/components/notifications/notifications-inbox-filter-chips";
-import { BADGE_ARTWORK_IMAGE_CLASS } from "@/lib/badge-artwork";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
-import { formatDistanceToNowStrict } from "@/lib/format";
-import { resolveNotificationBadgeIconUrl } from "@/lib/notification-badge-icon";
 import type { NotificationsInboxFilter } from "@/lib/notifications-inbox-filter";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
 
-/** Inbox row — same fields as `GET /api/notifications`. */
-export type NotificationPreviewRow = {
-	id: string;
-	kind: string;
-	title: string;
-	body: string | null;
-	payload: Record<string, unknown>;
-	readAt: string | null;
-	createdAt: string;
-};
-
-function iconForKind(kind: string): LucideIcon {
-	if (kind === "staff.role_changed") return ShieldCheck;
-	if (kind.startsWith("follow.")) return UserPlus;
-	if (kind.startsWith("chat.")) return MessageCircle;
-	if (kind.startsWith("comment.")) return MessageCircle;
-	if (kind.startsWith("mention.")) return AtSign;
-	if (kind.startsWith("badge.")) return Award;
-	if (kind.startsWith("achievement.")) return Trophy;
-	if (kind === "tv.new_episode") return Tv;
-	if (kind === "watchlist_now_streaming") return Play;
-	if (kind === "person_favorite_release") return Star;
-	if (kind === "person_favorite_now_streaming") return Play;
-	if (kind === "taste.challenge") return Trophy;
-	if (kind === "challenge.completed") return Trophy;
-	if (kind === "recommendation.received") return Gift;
-	if (kind === "review.liked") return Heart;
-	if (kind === "import.completed") return Download;
-	return Bell;
-}
-
-const notificationRowClassName = cn(
-	"flex w-full min-w-0 gap-3 rounded-[1.75rem] px-3 py-3.5 text-left transition-colors duration-200 ease-out motion-reduce:transition-none",
-	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover",
-	"[@media(hover:hover)]:hover:bg-card/80",
-);
+export type { NotificationPreviewRow };
 
 const panelPillClassName = cn(
-	"shrink-0 rounded-full bg-card px-3 py-1.5 font-medium text-foreground text-sm transition-colors duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none",
+	"shrink-0 rounded-full bg-background px-3 py-1.5 font-medium text-foreground text-sm transition-colors duration-200 ease-out active:scale-[0.98] motion-reduce:transition-none",
 	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
 );
 
-const BADGE_ARTWORK_FRAME_CLASS =
-	"relative flex h-11 w-10 shrink-0 items-center justify-center overflow-visible";
+/** `popup` hangs off the bell; `drawer` fills a bottom sheet. */
+type NotificationsPanelLayout = "popup" | "drawer";
 
 function NotificationMenuScrims({
+	layout,
 	showHeaderFade,
 	showFooterFade,
 }: {
+	layout: NotificationsPanelLayout;
 	showHeaderFade: boolean;
 	showFooterFade: boolean;
 }) {
+	const isDrawer = layout === "drawer";
 	return (
 		<>
 			<div
 				aria-hidden
 				className={cn(
-					"pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-linear-to-b from-25% from-popover via-popover/85 to-transparent transition-opacity duration-200 motion-reduce:transition-none",
+					"pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-linear-to-b from-25% to-transparent transition-opacity duration-200 motion-reduce:transition-none",
+					isDrawer ? "from-card via-card/85" : "from-popover via-popover/85",
 					showHeaderFade ? "opacity-100" : "opacity-0",
 				)}
 			/>
 			<div
 				aria-hidden
 				className={cn(
-					"pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16 bg-linear-to-t from-15% from-popover/95 via-popover/25 to-transparent transition-opacity duration-200 motion-reduce:transition-none",
+					"pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16 bg-linear-to-t from-15% to-transparent transition-opacity duration-200 motion-reduce:transition-none",
+					isDrawer
+						? "from-card/95 via-card/25"
+						: "from-popover/95 via-popover/25",
 					showFooterFade ? "opacity-100" : "opacity-0",
 				)}
 			/>
@@ -108,99 +59,15 @@ function NotificationMenuScrims({
 	);
 }
 
-function NotificationGlyph({ row }: { row: NotificationPreviewRow }) {
-	const badgeArtUrl =
-		row.kind === "badge.awarded"
-			? resolveNotificationBadgeIconUrl(row.payload)
-			: null;
-
-	if (badgeArtUrl) {
-		return (
-			<span className={BADGE_ARTWORK_FRAME_CLASS}>
-				<Image
-					src={badgeArtUrl}
-					alt=""
-					width={40}
-					height={48}
-					unoptimized
-					className={BADGE_ARTWORK_IMAGE_CLASS}
-				/>
-			</span>
-		);
-	}
-
-	if (row.kind === "achievement.unlocked") {
-		return (
-			<span
-				className={cn(
-					"grid size-10 shrink-0 place-items-center overflow-visible",
-					HEPTAGON_CLIP,
-					ACHIEVEMENT_HEPTAGON_CLASS,
-				)}
-			>
-				<Flame className="size-4 opacity-95" strokeWidth={1.5} aria-hidden />
-			</span>
-		);
-	}
-
-	const Icon = iconForKind(row.kind);
-	return (
-		<span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-desert-orange">
-			<Icon className="size-4 opacity-90" strokeWidth={1.5} aria-hidden />
-		</span>
-	);
-}
-
-function NotificationRowButton({
-	row,
-	onActivate,
-}: {
-	row: NotificationPreviewRow;
-	onActivate: (row: NotificationPreviewRow) => void;
-}) {
-	const unread = !row.readAt;
-
-	return (
-		<button
-			type="button"
-			className={cn(notificationRowClassName, unread && "bg-card/70")}
-			onClick={() => onActivate(row)}
-		>
-			<NotificationGlyph row={row} />
-			<span className="min-w-0 flex-1">
-				<span className="flex items-start gap-2">
-					<span className="min-w-0 flex-1 font-medium text-base text-foreground leading-snug">
-						{row.title}
-					</span>
-					{unread ? (
-						<span
-							className="mt-2 size-1.5 shrink-0 rounded-full bg-desert-orange"
-							aria-hidden
-						/>
-					) : null}
-				</span>
-				{row.body ? (
-					<span className="mt-0.5 line-clamp-2 block text-muted-foreground text-sm leading-snug">
-						{row.body}
-					</span>
-				) : null}
-				<span className="mt-1 block text-muted-foreground text-xs tabular-nums">
-					{formatDistanceToNowStrict(new Date(row.createdAt))} ago
-				</span>
-			</span>
-		</button>
-	);
-}
-
 function NotificationPreviewSkeleton() {
 	return (
 		<div className="space-y-1 px-0.5" aria-hidden>
 			{[0, 1, 2, 3].map((key) => (
-				<div key={key} className="flex gap-3 rounded-[1.75rem] px-3 py-3.5">
-					<Skeleton className="size-10 shrink-0 rounded-full bg-card" />
+				<div key={key} className="flex items-center gap-3 p-3">
+					<Skeleton className="size-11 shrink-0 rounded-full bg-background" />
 					<div className="min-w-0 flex-1 space-y-2 py-0.5">
-						<Skeleton className="h-4 w-[78%] rounded-full bg-card" />
-						<Skeleton className="h-3 w-[52%] rounded-full bg-card/80" />
+						<Skeleton className="h-4 w-[78%] rounded-full bg-background" />
+						<Skeleton className="h-3 w-[52%] rounded-full bg-background/80" />
 					</div>
 				</div>
 			))}
@@ -218,6 +85,7 @@ function NotificationScrollList({
 	loading,
 	emptyTitle,
 	emptyBody,
+	layout,
 }: {
 	rows: NotificationPreviewRow[];
 	onRowActivate: (row: NotificationPreviewRow) => void;
@@ -228,7 +96,9 @@ function NotificationScrollList({
 	loading: boolean;
 	emptyTitle: string;
 	emptyBody: string;
+	layout: NotificationsPanelLayout;
 }) {
+	const isDrawer = layout === "drawer";
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const contentKey = rows.map((r) => r.id).join("|");
 	const { showHeaderFade, showFooterFade } = useSheetScrollFades(
@@ -244,7 +114,7 @@ function NotificationScrollList({
 	if (rows.length === 0) {
 		return (
 			<div className="py-8 text-center" role="status">
-				<span className="mx-auto inline-flex size-12 items-center justify-center rounded-full bg-card text-foreground">
+				<span className="mx-auto inline-flex size-12 items-center justify-center rounded-full bg-background text-foreground">
 					<IconBell aria-hidden />
 				</span>
 				<p className="mt-3 font-medium text-base text-foreground">
@@ -258,16 +128,26 @@ function NotificationScrollList({
 	}
 
 	return (
-		<div className="relative min-h-0 overflow-hidden rounded-[2.5rem]">
+		<div
+			className={cn(
+				"relative min-h-0 overflow-hidden",
+				isDrawer ? "flex flex-1 flex-col" : "rounded-[2.5rem]",
+			)}
+		>
 			<NotificationMenuScrims
+				layout={layout}
 				showHeaderFade={showHeaderFade}
 				showFooterFade={showFooterFade}
 			/>
 			<div
 				ref={scrollRef}
-				className="scrollbar-thin max-h-[min(56vh,26rem)] min-h-0 overflow-y-auto overscroll-y-contain px-1 py-0.5 [-webkit-overflow-scrolling:touch]"
+				data-lenis-prevent
+				className={cn(
+					"scrollbar-none min-h-0 touch-pan-y overflow-y-auto overscroll-y-contain px-1 py-0.5 [-webkit-overflow-scrolling:touch]",
+					isDrawer ? "flex-1" : "max-h-[min(56vh,26rem)]",
+				)}
 			>
-				<div className="space-y-1.5 py-1.5">
+				<div className="space-y-0.5 py-1.5">
 					{rows.map((row) =>
 						row.kind === "taste.challenge" &&
 						onTasteChallengeAccept &&
@@ -287,11 +167,7 @@ function NotificationScrollList({
 								onBeforeSheetOpen={onBeforeSheetOpen}
 							/>
 						) : (
-							<NotificationRowButton
-								key={row.id}
-								row={row}
-								onActivate={onRowActivate}
-							/>
+							<NotificationRow key={row.id} row={row} onOpen={onRowActivate} />
 						),
 					)}
 				</div>
@@ -301,7 +177,7 @@ function NotificationScrollList({
 }
 
 /**
- * Notifications dropdown — scrollable inbox on `bg-popover`, home-style filter chips.
+ * The inbox, with home-style filter chips. Shown in the bell popup and the phone drawer.
  */
 export function NotificationsDropdownPanel({
 	authenticated,
@@ -317,6 +193,7 @@ export function NotificationsDropdownPanel({
 	onRowMarkRead,
 	onBeforeSheetOpen,
 	onSignIn,
+	layout = "popup",
 }: {
 	authenticated: boolean;
 	loading: boolean;
@@ -333,6 +210,7 @@ export function NotificationsDropdownPanel({
 	/** Close the host menu before an action opens a sheet on top. */
 	onBeforeSheetOpen?: () => void;
 	onSignIn: () => void;
+	layout?: NotificationsPanelLayout;
 }) {
 	const sorted = useMemo(
 		() =>
@@ -352,7 +230,7 @@ export function NotificationsDropdownPanel({
 		return (
 			<div className="space-y-3 pt-1">
 				<div className="py-4 text-center">
-					<span className="mx-auto inline-flex size-12 items-center justify-center rounded-full bg-card text-foreground">
+					<span className="mx-auto inline-flex size-12 items-center justify-center rounded-full bg-background text-foreground">
 						<IconBell aria-hidden />
 					</span>
 					<p className="mt-3 font-medium text-base text-foreground">
@@ -385,7 +263,12 @@ export function NotificationsDropdownPanel({
 				};
 
 	return (
-		<div className="flex min-h-0 flex-col gap-2">
+		<div
+			className={cn(
+				"flex min-h-0 flex-col gap-2",
+				layout === "drawer" && "flex-1",
+			)}
+		>
 			<NotificationsInboxFilterChips
 				active={filter}
 				onChange={onFilterChange}
@@ -401,6 +284,7 @@ export function NotificationsDropdownPanel({
 				loading={loading}
 				emptyTitle={emptyCopy.title}
 				emptyBody={emptyCopy.body}
+				layout={layout}
 			/>
 
 			{filter === "unread" && hasUnread ? (

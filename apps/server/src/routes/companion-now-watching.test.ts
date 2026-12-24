@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { Elysia } from "elysia";
 import {
 	CompanionNowWatching,
@@ -6,6 +6,11 @@ import {
 } from "../lib/companion-now-watching";
 import { MemoryCompanionPairingStore } from "../lib/companion-pairing";
 import { buildCompanionRoute } from "./companion";
+
+/** Without this, naming the episode reads the database and then TMDb. */
+mock.module("../lib/tv-season-cache", () => ({
+	getTvSeasonDetailCached: async () => ({ episodes: [] }),
+}));
 
 const USER_ID = "usr_companion";
 

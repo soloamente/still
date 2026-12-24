@@ -8,6 +8,7 @@ export function shouldRefreshRouteAfterMutation(pathname: string): boolean {
 		pathname.startsWith("/movies/") ||
 		pathname.startsWith("/tv/") ||
 		pathname.startsWith("/games/") ||
+		pathname.startsWith("/music/") ||
 		pathname.startsWith("/diary") ||
 		pathname.startsWith("/profile")
 	);

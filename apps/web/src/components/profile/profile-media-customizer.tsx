@@ -1,15 +1,16 @@
 "use client";
 
+import { CloudUploadGlyph18 } from "@still/ui/icons/nucleo-ui/CloudUploadGlyph18";
 import { cn } from "@still/ui/lib/utils";
-import { Upload } from "lucide-react";
 import Image from "next/image";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { ImageCropDialog } from "@/components/profile/image-crop-dialog";
 import { useMeAccountSession } from "@/components/profile/me-account-session-context";
 import { MeSecondaryButton } from "@/components/profile/me-secondary-button";
 import { cropGifToFile } from "@/lib/crop-gif";
 import { cropImageToFile } from "@/lib/crop-image";
+import { errorCopy } from "@/lib/error-copy";
 import { profilePatronAvatarImageUrl } from "@/lib/profile-avatar";
 import { profileBannerImageUrl } from "@/lib/profile-banner";
 import {
@@ -27,6 +28,8 @@ import {
 	PROFILE_PORTRAIT_FILLED_SHELL_CLASSNAME,
 	PROFILE_PORTRAIT_SHELL_CLASSNAME,
 } from "@/lib/profile-portrait-shell";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
+import { toast } from "@/lib/toast";
 
 /** Placeholder banner wash when no image — matches `ProfilePatronHeader` default. */
 const PROFILE_BANNER_PLACEHOLDER_ACCENT = "#c45c26";
@@ -39,11 +42,13 @@ type ProfileMediaCustomizerProps = {
 	isPro?: boolean;
 	/** Disables pickers while the settings form is saving. */
 	disabled?: boolean;
+	/** Name and details under the portrait, as visitors see them. */
+	children?: ReactNode;
 };
 
 /**
  * Banner + portrait pickers for Settings → Profile.
- * Staged files live in `MeAccountSession` until the header Save runs.
+ * Staged files live in `MeAccountSession` until Save runs.
  */
 export function ProfileMediaCustomizer({
 	handle,
@@ -51,6 +56,7 @@ export function ProfileMediaCustomizer({
 	hasAvatar: initialHasAvatar,
 	isPro = false,
 	disabled = false,
+	children,
 }: ProfileMediaCustomizerProps) {
 	const {
 		pendingBanner,
@@ -101,7 +107,7 @@ export function ProfileMediaCustomizer({
 				assertProfileMediaUploadSize(file);
 				assertAnimatedGifUploadAllowed(file, isPro);
 			} catch (err) {
-				toast.error(err instanceof Error ? err.message : "File too large");
+				toast.error(errorCopy(err, "File too large"));
 				return;
 			}
 			setCropState({
@@ -119,7 +125,7 @@ export function ProfileMediaCustomizer({
 				assertProfileMediaUploadSize(file);
 				assertAnimatedGifUploadAllowed(file, isPro);
 			} catch (err) {
-				toast.error(err instanceof Error ? err.message : "File too large");
+				toast.error(errorCopy(err, "File too large"));
 				return;
 			}
 			setCropState({
@@ -169,9 +175,7 @@ export function ProfileMediaCustomizer({
 					setPendingAvatar({ file: cropped, previewUrl });
 				}
 			} catch (err) {
-				toast.error(
-					err instanceof Error ? err.message : "Couldn't process image",
-				);
+				toast.error(errorCopy(err, "Couldn't process image"));
 			} finally {
 				closeCrop();
 			}
@@ -204,23 +208,25 @@ export function ProfileMediaCustomizer({
 	}, [mediaDirty, syncCustomizationDirty]);
 
 	return (
-		<header className="relative mb-8 shrink-0">
+		<header className="relative shrink-0">
 			{/*
 			 * Portrait straddles the banner (`-mt-14`) on purpose. Keep this
 			 * header in-flow so the Identity form never slides under the media.
 			 */}
-			<div className="relative aspect-[3/1] w-full overflow-hidden rounded-2xl bg-muted/25">
+			<div className="relative aspect-[3/1] w-full overflow-hidden rounded-mobbin-3xl bg-background">
 				{pendingBanner ? (
 					// biome-ignore lint/performance/noImgElement: local file preview before save
 					<img
-						src={pendingBanner.previewUrl}
+						src={tmdbCorsSrc(pendingBanner.previewUrl)}
+						crossOrigin={tmdbCrossOrigin(pendingBanner.previewUrl)}
 						alt=""
 						className="absolute inset-0 size-full object-cover"
 					/>
 				) : bannerSrc ? (
 					<Image
 						key={bannerSrc}
-						src={bannerSrc}
+						src={tmdbCorsSrc(bannerSrc)}
+						crossOrigin={tmdbCrossOrigin(bannerSrc)}
 						alt=""
 						fill
 						unoptimized
@@ -247,12 +253,11 @@ export function ProfileMediaCustomizer({
 						onClick={() => bannerFileRef.current?.click()}
 						disabled={disabled}
 						className={cn(
-							"bg-card/95 text-foreground shadow-md backdrop-blur-sm",
+							"bg-card/95 text-foreground backdrop-blur-sm",
 							"[@media(hover:hover)]:hover:bg-card! [@media(hover:hover)]:hover:text-foreground",
-							"[@media(hover:hover)]:hover:shadow-lg",
 						)}
 					>
-						<Upload className="size-4" aria-hidden />
+						<CloudUploadGlyph18 className="size-4" aria-hidden />
 						Choose banner
 					</MeSecondaryButton>
 				</div>
@@ -280,14 +285,15 @@ export function ProfileMediaCustomizer({
 						{portraitSrc ? (
 							// biome-ignore lint/performance/noImgElement: blob preview or streamed avatar
 							<img
-								src={portraitSrc}
+								src={tmdbCorsSrc(portraitSrc)}
+								crossOrigin={tmdbCrossOrigin(portraitSrc)}
 								alt=""
 								className="relative z-0 size-full object-cover"
 							/>
 						) : (
 							// Raised card tile — must read as tappable on `bg-background` settings panels.
 							<span className="relative z-0 flex size-full flex-col items-center justify-center gap-1.5 px-2 text-center">
-								<Upload
+								<CloudUploadGlyph18
 									className="size-5 shrink-0 text-muted-foreground"
 									aria-hidden
 								/>
@@ -312,13 +318,10 @@ export function ProfileMediaCustomizer({
 					</button>
 				</div>
 
-				<p className="text-balance text-muted-foreground text-sm leading-relaxed">
-					Choose a banner or portrait, then use Save in the header to apply.
-					Cancel drops unstaged picks.
-				</p>
+				{children}
 				{isPro ? (
-					<p className="mt-2 text-balance text-muted-foreground text-sm leading-relaxed">
-						Sense Pro: upload animated GIF for banner and portrait.
+					<p className="mt-3 text-balance text-muted-foreground text-xs">
+						Your plan includes animated GIFs for both photos.
 					</p>
 				) : null}
 			</div>

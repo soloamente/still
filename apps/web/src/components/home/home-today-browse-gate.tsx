@@ -31,16 +31,26 @@ export function HomeTodayBrowseGate({
 
 	return (
 		<div
-			className="t-today-slide"
+			// The hidden page waits a few pixels to the side; clip it so the document
+			// never scrolls sideways. Each page puts the gutter back itself.
+			className="t-today-slide -mx-[15px] overflow-x-clip"
 			data-page={page}
 			style={{
 				["--page-exit-enabled" as string]: todaySlideExitEnabled(hasShownOnce),
 			}}
 		>
-			<section className="t-page" data-page-id="1">
+			<section
+				className="t-page px-[15px]"
+				data-page-id="1"
+				inert={activeBrowse !== "movies"}
+			>
 				{movie}
 			</section>
-			<section className="t-page" data-page-id="2">
+			<section
+				className="t-page px-[15px]"
+				data-page-id="2"
+				inert={activeBrowse !== "tv"}
+			>
 				{tv}
 			</section>
 		</div>

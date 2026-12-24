@@ -1,4 +1,5 @@
 import type { PlanTierId } from "@still/plans";
+import type { PresenceDotState } from "@still/realtime";
 
 import type { DiaryMetalTier } from "@/lib/diary-metal-tier";
 import type { PatronActivityState } from "@/lib/patron-activity-tracker";
@@ -19,7 +20,7 @@ export type ListingPresenceViewingPatron = {
 	planTier: PlanTierId;
 	staffRole: StaffRole | null;
 	/** Explicit server signal used to render online-now badges. */
-	presenceState: "active" | "away";
+	presenceState: PresenceDotState;
 };
 
 export type ListingPresenceSnapshot = {

@@ -28,6 +28,8 @@ import { getCachedDiscordPresence } from "./discord-presence-client";
 import { fetchMutualFollowingIds } from "./mutual-follow-cache";
 import { loadPatronEntitlements } from "./patron-entitlements";
 import { patronHasPlanFeature } from "./plan-feature-access";
+import { getPresenceRedis } from "./presence-redis";
+import { fetchPresenceStatus } from "./presence-status";
 
 export type ProfileDiscordActivityResponse =
 	| { visible: false }
@@ -40,6 +42,18 @@ export type FetchProfileDiscordActivityResult =
 			status: 404 | 403;
 			error: string | ContentPrivatePayload;
 	  };
+
+/** Hidden when the status can't be read, so an outage never reveals someone. */
+async function isAppearingOffline(userId: string): Promise<boolean> {
+	try {
+		return (
+			(await fetchPresenceStatus(getPresenceRedis(), userId)) === "offline"
+		);
+	} catch (error) {
+		console.error("[presence] status read failed, hiding activity", error);
+		return true;
+	}
+}
 
 /**
  * Returns formatted Discord activity for a profile when the viewer is allowed
@@ -71,6 +85,11 @@ export async function fetchProfileDiscordActivity(input: {
 			status: 403,
 			error: contentPrivatePayload("profile"),
 		};
+	}
+
+	// Showing what they're watching would give away someone appearing offline.
+	if (!isOwner && (await isAppearingOffline(ownerUserId))) {
+		return { ok: true, body: { visible: false } };
 	}
 
 	const metadata = await fetchDiscordActivityProfileMetadata(ownerUserId);

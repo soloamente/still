@@ -1,20 +1,24 @@
 "use client";
 
-import { Button } from "@still/ui/components/button";
-import { cn } from "@still/ui/lib/utils";
-import { KeyRound, Loader2 } from "lucide-react";
+import { KeyGlyph18 } from "@still/ui/icons/nucleo-ui/KeyGlyph18";
+import { Loader4Glyph18 } from "@still/ui/icons/nucleo-ui/Loader4Glyph18";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+
+import { SettingsConfirmButton } from "@/components/profile/settings-confirm";
+import {
+	SETTINGS_PILL_CLASS,
+	SettingsRow,
+} from "@/components/profile/settings-rows";
 import { authClient } from "@/lib/auth-client";
-import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import {
 	addPasskeyErrorMessage,
 	defaultPasskeyName,
 	isPasskeyCancelled,
 	isPasskeySupported,
 } from "@/lib/passkey-support";
+import { toast } from "@/lib/toast";
 
-const ADDED_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const ADDED_DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
 function formatAdded(value: Date | string | undefined): string | null {
 	if (!value) return null;
@@ -28,22 +32,12 @@ type PasskeyRow = {
 	createdAt?: Date | string;
 };
 
-const SECONDARY_PILL_CLASS = cn(
-	"shrink-0 rounded-full",
-	DETAIL_CANVAS_ON_CARD_HOVER_CLASS,
-);
-
-/**
- * Settings → Profile **Passkeys**: list, add, and remove (inline confirm).
- * Buttons are `type="button"` — Settings wraps the page in one `<form>`.
- */
+/** Settings → Security passkeys: list, add, and remove behind a confirm. */
 export function MePasskeys() {
 	const { data, isPending, error } = authClient.useListPasskeys();
 	// null until checked after mount (WebAuthn is browser-only).
 	const [canAdd, setCanAdd] = useState<boolean | null>(null);
 	const [isAdding, setIsAdding] = useState(false);
-	const [confirmingId, setConfirmingId] = useState<string | null>(null);
-	const [removingId, setRemovingId] = useState<string | null>(null);
 
 	useEffect(() => {
 		setCanAdd(isPasskeySupported(window));
@@ -67,130 +61,73 @@ export function MePasskeys() {
 		}
 	};
 
+	// Throwing keeps the confirm open so the patron can try again.
 	const removePasskey = async (id: string) => {
-		setRemovingId(id);
 		const { error: removeError } = await authClient.passkey.deletePasskey({
 			id,
 		});
-		setRemovingId(null);
-		setConfirmingId(null);
 		if (removeError) {
-			toast.error("We couldn't remove that passkey. Try again.");
-			return;
+			toast.error("Couldn't remove that passkey. Try again.");
+			throw new Error("Passkey removal failed");
 		}
 		toast.success("Passkey removed");
 	};
 
-	let listContent: React.ReactNode;
-	if (isPending) {
-		listContent = (
-			<p className="text-muted-foreground text-sm">Loading passkeys…</p>
-		);
-	} else if (error) {
-		listContent = (
-			<p className="text-muted-foreground text-sm" role="alert">
-				We couldn't load your passkeys. Refresh to try again.
-			</p>
-		);
-	} else if (passkeys.length === 0) {
-		listContent = (
-			<p className="max-w-prose text-muted-foreground text-sm leading-relaxed">
-				Sign in with your fingerprint, face, or device PIN instead of a
-				password. Your passkey stays on your device.
-			</p>
-		);
-	} else {
-		listContent = (
-			<ul aria-label="Your passkeys" className="space-y-2">
-				{passkeys.map((passkey) => {
-					const label = passkey.name || "Passkey";
-					const added = formatAdded(passkey.createdAt);
-					const isConfirming = confirmingId === passkey.id;
-					const isRemoving = removingId === passkey.id;
-					return (
-						<li
-							className="flex flex-col gap-3 rounded-2xl bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-							key={passkey.id}
-						>
-							<div className="flex min-w-0 items-center gap-3">
-								<KeyRound
-									aria-hidden
-									className="size-5 shrink-0 text-muted-foreground"
-								/>
-								<div className="min-w-0">
-									<p className="truncate font-medium text-foreground text-sm">
-										{label}
-									</p>
-									{added ? (
-										<p className="text-muted-foreground text-xs">
-											Added {added}
-										</p>
-									) : null}
-								</div>
-							</div>
-							{isConfirming ? (
-								<div className="flex flex-wrap items-center gap-2">
-									<span className="text-muted-foreground text-sm">
-										Remove this passkey?
-									</span>
-									<Button
-										aria-label={`Remove ${label} passkey`}
-										className="rounded-full border-transparent"
-										disabled={isRemoving}
-										onClick={() => void removePasskey(passkey.id)}
-										type="button"
-										variant="destructive"
-									>
-										{isRemoving ? "Removing…" : "Remove"}
-									</Button>
-									<Button
-										className={SECONDARY_PILL_CLASS}
-										disabled={isRemoving}
-										onClick={() => setConfirmingId(null)}
-										type="button"
-										variant="secondary"
-									>
-										Cancel
-									</Button>
-								</div>
-							) : (
-								<Button
-									aria-label={`Remove ${label} passkey`}
-									className={SECONDARY_PILL_CLASS}
-									onClick={() => setConfirmingId(passkey.id)}
-									type="button"
-									variant="secondary"
-								>
-									Remove
-								</Button>
-							)}
-						</li>
-					);
-				})}
-			</ul>
-		);
-	}
+	const addDescription =
+		canAdd === false
+			? "This browser can't create passkeys. Try another browser or device."
+			: isPending
+				? "Loading passkeys…"
+				: error
+					? "Couldn't load your passkeys. Refresh to try again."
+					: passkeys.length === 0
+						? "None yet."
+						: "Add one for each device you use.";
 
 	return (
-		<div className="space-y-4">
-			{listContent}
-			{canAdd === true ? (
-				<Button
-					className={SECONDARY_PILL_CLASS}
-					disabled={isAdding}
-					onClick={() => void addPasskey()}
-					type="button"
-				>
-					{isAdding ? (
-						<Loader2 aria-hidden className="mr-2 size-4 animate-spin" />
-					) : null}
-					{isAdding ? "Waiting for your device…" : "Add passkey"}
-				</Button>
-			) : canAdd === false ? (
-				<p className="text-muted-foreground text-sm">
-					This browser can't create passkeys. Try another browser or device.
-				</p>
-			) : null}
-		</div>
+		<>
+			{passkeys.map((passkey) => {
+				const label = passkey.name || "Passkey";
+				const added = formatAdded(passkey.createdAt);
+				return (
+					<SettingsRow
+						description={added ? `Added ${added}` : null}
+						key={passkey.id}
+						leading={
+							<KeyGlyph18
+								aria-hidden
+								className="size-5 shrink-0 text-muted-foreground"
+							/>
+						}
+						title={label}
+					>
+						<SettingsConfirmButton
+							aria-label={`Remove ${label} passkey`}
+							confirmLabel="Remove"
+							description="You won't be able to sign in with it anymore. Your device may keep its own copy."
+							onConfirm={() => removePasskey(passkey.id)}
+							title={`Remove ${label}?`}
+						>
+							Remove
+						</SettingsConfirmButton>
+					</SettingsRow>
+				);
+			})}
+			<SettingsRow description={addDescription} stacked title="Add a passkey">
+				{canAdd ? (
+					<button
+						className={SETTINGS_PILL_CLASS}
+						disabled={isAdding}
+						onClick={() => void addPasskey()}
+						type="button"
+					>
+						{isAdding ? (
+							<Loader4Glyph18 aria-hidden className="size-4 animate-spin" />
+						) : null}
+						{isAdding ? "Waiting for your device…" : "Add passkey"}
+					</button>
+				) : null}
+			</SettingsRow>
+		</>
 	);
 }

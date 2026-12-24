@@ -50,21 +50,29 @@ if (files.length === 0) {
 	process.exit(0);
 }
 
-const result = spawnSync(
-	process.execPath,
-	[
-		"biome",
-		"check",
-		"--write",
-		"--no-errors-on-unmatched",
-		"--files-ignore-unknown=true",
-		...files,
-	],
-	{
-		cwd: repoRoot,
-		stdio: "inherit",
-		shell: false,
-	},
-);
+/** Windows caps a command line near 32,000 characters, so large commits run in batches. */
+const BATCH_SIZE = 150;
 
-process.exit(result.status ?? 1);
+let exitCode = 0;
+for (let start = 0; start < files.length; start += BATCH_SIZE) {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"biome",
+			"check",
+			"--write",
+			"--no-errors-on-unmatched",
+			"--files-ignore-unknown=true",
+			...files.slice(start, start + BATCH_SIZE),
+		],
+		{
+			cwd: repoRoot,
+			stdio: "inherit",
+			shell: false,
+		},
+	);
+	if (result.error) console.error(result.error.message);
+	if (result.status !== 0) exitCode = result.status ?? 1;
+}
+
+process.exit(exitCode);

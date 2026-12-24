@@ -38,7 +38,7 @@ export type NotificationsInboxContextValue = {
 const NotificationsInboxContext =
 	createContext<NotificationsInboxContextValue | null>(null);
 
-/** Patron inbox state — shared across bell surfaces, mobile tab, and /notifications. */
+/** Patron inbox state — shared across bell surfaces and the mobile tab. */
 export function NotificationsInboxProvider({
 	children,
 }: {

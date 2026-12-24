@@ -1,10 +1,10 @@
 "use client";
 
 import { cn } from "@still/ui/lib/utils";
-import { Loader2 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
 	Fragment,
+	memo,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -13,6 +13,7 @@ import {
 	useState,
 } from "react";
 
+import { CatalogueLoadingTiles } from "@/components/catalogue/catalogue-loading-tiles";
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import { CataloguePosterTile } from "@/components/catalogue/catalogue-poster-tile";
 import {
@@ -32,6 +33,7 @@ import {
 	fetchTvPopular,
 	isFetchAbortError,
 } from "@/lib/still-api-fetch";
+import { mergeDedupe } from "@/lib/use-infinite-pager";
 import type { WatchlistReasonKind } from "@/lib/watchlist-tile-analytics";
 
 export type PopularMovieSeed = {
@@ -125,8 +127,8 @@ interface PopularMoviesInfiniteProps {
 	 */
 	monochromePeersOnHover?: boolean;
 	/**
-	 * Fade + stagger poster cells on mount, after catalogue resets (e.g. Latest ↔ Popular),
-	 * and when infinite scroll appends rows (new indices pick up delay from capped index).
+	 * Fade + stagger the first page's cells on mount and after catalogue resets
+	 * (e.g. Latest ↔ Popular). Rows from infinite scroll replace loading posters directly.
 	 */
 	staggerPosterEntrance?: boolean;
 	/** Replaces the auto “popular / discover / upcoming” phrase in the exhausted caption. */
@@ -178,8 +180,11 @@ interface PopularMoviesInfiniteProps {
 	renderPoster?: (movie: PopularMovieSeed, index: number) => ReactNode;
 }
 
-/** How far below the fold we start pulling the next sheet (pixels). Mirrors “feels infinite” pacing. */
-const SCROLL_MARGIN_PX = 280;
+/**
+ * How far below the fold the end of the grid may be when the next page is pulled.
+ * The loading posters sit above that end, so this covers them and a row of headroom.
+ */
+const SCROLL_MARGIN_PX = 800;
 
 /**
  * TMDb pages are fixed width (~20 rows). We still **append** in smaller chunks so each
@@ -187,6 +192,19 @@ const SCROLL_MARGIN_PX = 280;
  * the patron needs more (tall viewports still drain via `peekIfRoomForMore`).
  */
 const HOME_CATALOGUE_APPEND_CHUNK = 12;
+
+/** Skips posters that have not changed, so a long grid does not redraw on every append. */
+const PosterCell = memo(function PosterCell({
+	movie,
+	index,
+	render,
+}: {
+	movie: PopularMovieSeed;
+	index: number;
+	render: (movie: PopularMovieSeed, index: number) => ReactNode;
+}) {
+	return render(movie, index);
+});
 
 export function PopularMoviesInfinite({
 	seedMovies,
@@ -257,6 +275,8 @@ export function PopularMoviesInfinite({
 		return "idle";
 	});
 
+	/** Bumped with every append, even when all its rows were duplicates. */
+	const [appendCount, setAppendCount] = useState(0);
 	const sentinelRef = useRef<HTMLDivElement>(null);
 	/** Let the IntersectionObserver call the latest loader without tearing the observer on each tick. */
 	const loadMoreRef = useRef<() => Promise<void>>(async () => {});
@@ -290,28 +310,15 @@ export function PopularMoviesInfinite({
 		const gen = seedGenRef.current;
 		const keyOf = getDedupeKey ?? ((m: PopularMovieSeed) => String(m.id));
 
-		const flushRemainderChunk = (): boolean => {
+		// Taken from the queue here, not in the state updater: React runs updaters
+		// later, so the checks below would still see a full queue and never stop.
+		const flushRemainderChunk = () => {
 			const queue = remainderQueueRef.current;
-			if (queue.length === 0) return false;
-			setItems((prev) => {
-				if (gen !== seedGenRef.current) return prev;
-				const seen = new Set(prev.map(keyOf));
-				const out = [...prev];
-				let appended = 0;
-				while (queue.length > 0 && appended < HOME_CATALOGUE_APPEND_CHUNK) {
-					const row = queue.shift();
-					if (row === undefined) break;
-					const k = keyOf(row);
-					if (!seen.has(k)) {
-						seen.add(k);
-						out.push(row);
-						appended += 1;
-					}
-				}
-				remainderQueueRef.current = queue;
-				return out;
-			});
-			return true;
+			const chunk = queue.slice(0, HOME_CATALOGUE_APPEND_CHUNK);
+			remainderQueueRef.current = queue.slice(HOME_CATALOGUE_APPEND_CHUNK);
+			setItems((prev) =>
+				gen === seedGenRef.current ? mergeDedupe(prev, chunk, keyOf) : prev,
+			);
 		};
 
 		const next = nextPageRef.current;
@@ -341,9 +348,7 @@ export function PopularMoviesInfinite({
 
 			loadingRef.current = false;
 			setFooterState(depleted ? "exhausted" : "idle");
-			if (!depleted || moreFromBuffer) {
-				queueMicrotask(() => peekIfRoomForMore());
-			}
+			if (!depleted) setAppendCount((count) => count + 1);
 			return;
 		}
 
@@ -467,11 +472,9 @@ export function PopularMoviesInfinite({
 
 				setFooterState(depleted ? "exhausted" : "idle");
 
-				if (!depleted) {
-					queueMicrotask(() => peekIfRoomForMore());
-				}
+				if (!depleted) setAppendCount((count) => count + 1);
 			} else {
-				remainderQueueRef.current.push(...rawBatch);
+				remainderQueueRef.current = [...remainderQueueRef.current, ...rawBatch];
 				flushRemainderChunk();
 
 				const moreFromBuffer = remainderQueueRef.current.length > 0;
@@ -488,10 +491,7 @@ export function PopularMoviesInfinite({
 
 				setFooterState(depleted ? "exhausted" : "idle");
 
-				/** Drain tall viewports until the sentinel scrolls below the chrome. */
-				if (!depleted || moreFromBuffer) {
-					queueMicrotask(() => peekIfRoomForMore());
-				}
+				if (!depleted) setAppendCount((count) => count + 1);
 			}
 		} catch (error) {
 			if (gen !== seedGenRef.current) return;
@@ -513,7 +513,6 @@ export function PopularMoviesInfinite({
 		discoverAirDateGte,
 		discoverTvStatus,
 		upcomingReleaseRegion,
-		peekIfRoomForMore,
 		staticCatalogue,
 		loadPage,
 		getDedupeKey,
@@ -574,16 +573,22 @@ export function PopularMoviesInfinite({
 	const showSentinel =
 		!staticCatalogue && !blockedReason && footerState !== "exhausted";
 
-	/** IntersectionObserver — primary trigger for normal scroll velocities. */
+	/**
+	 * Loads more whenever the end of the grid is near. Observes afresh after every
+	 * append: a new observer always reports once, so a tall viewport fills page by
+	 * page, and only after the last rows are on the page.
+	 */
 	useEffect(() => {
+		void appendCount;
 		if (!showSentinel) return;
 
 		const el = sentinelRef.current;
 		if (!el) return;
 
 		const observer = new IntersectionObserver(
-			([entry]) => {
-				if (!entry?.isIntersecting) return;
+			(entries) => {
+				// Newest last: a busy page gets "left" and "came back" in one delivery.
+				if (!entries.at(-1)?.isIntersecting) return;
 				void loadMoreRef.current();
 			},
 			{ root: null, rootMargin: `${SCROLL_MARGIN_PX}px`, threshold: 0 },
@@ -591,7 +596,7 @@ export function PopularMoviesInfinite({
 
 		observer.observe(el);
 		return () => observer.disconnect();
-	}, [showSentinel]);
+	}, [showSentinel, appendCount]);
 
 	/** Sentinel remounts when exhausted → idle (e.g. after `router.refresh()`); peek drains tall viewports. */
 	useEffect(() => {
@@ -679,6 +684,7 @@ export function PopularMoviesInfinite({
 	);
 
 	const motionPosterCells = staggerPosterEntrance && !reduceMotion;
+	const seedCount = seedMovies.length;
 
 	/**
 	 * `AnimatePresence` diffs its **`children` prop by reference** (see FM `presentChildren !== diffedChildren`).
@@ -702,7 +708,8 @@ export function PopularMoviesInfinite({
 					key={presenceKey}
 					layout={false}
 					className="min-w-0 overflow-visible"
-					initial={{ opacity: 0 }}
+					// Later pages take over from loading posters: a fade would leave a hole.
+					initial={index < seedCount ? { opacity: 0 } : false}
 					animate={{ opacity: 1 }}
 					exit={{
 						opacity: 0,
@@ -718,12 +725,13 @@ export function PopularMoviesInfinite({
 						delay: Math.min(index, 28) * 0.055,
 					}}
 				>
-					{renderLobbyMoviePoster(m, index)}
+					<PosterCell movie={m} index={index} render={renderLobbyMoviePoster} />
 				</motion.div>
 			);
 		});
 	}, [
 		motionPosterCells,
+		seedCount,
 		waveKey,
 		items,
 		getPosterCellKey,
@@ -750,11 +758,21 @@ export function PopularMoviesInfinite({
 						const cellKey = getPosterCellKey?.(m, index) ?? String(m.id);
 						return (
 							<Fragment key={cellKey}>
-								{renderLobbyMoviePoster(m, index)}
+								<PosterCell
+									movie={m}
+									index={index}
+									render={renderLobbyMoviePoster}
+								/>
 							</Fragment>
 						);
 					})
 				)}
+				{showSentinel && footerState !== "error" ? (
+					<CatalogueLoadingTiles
+						itemCount={items.length}
+						frameClassName={posterFrameClassName ?? "rounded-md bg-card"}
+					/>
+				) : null}
 			</CataloguePosterGroup>
 
 			{showSentinel ? (
@@ -771,13 +789,7 @@ export function PopularMoviesInfinite({
 				aria-busy={footerState === "loading"}
 			>
 				{footerState === "loading" ? (
-					<>
-						<Loader2
-							className="size-7 animate-spin text-muted-foreground"
-							aria-hidden
-						/>
-						<span className="sr-only">Loading more titles</span>
-					</>
+					<span className="sr-only">Loading more titles</span>
 				) : null}
 				{footerState === "error" ? (
 					<p className="text-center text-muted-foreground text-sm">

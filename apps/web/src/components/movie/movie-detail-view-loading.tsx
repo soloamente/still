@@ -8,7 +8,7 @@ import { cn } from "@still/ui/lib/utils";
 import { LobbyStickyChromeFallback } from "@/components/app/lobby-suspense-fallbacks";
 import { LISTING_DETAIL_BACKDROP_MASK_CLASS } from "@/components/detail/listing-detail-backdrop";
 import { LISTING_DETAIL_HERO_GEOMETRY_CLASS } from "@/components/detail/listing-detail-hero-art";
-import { ListingHeroLoadingArt } from "@/components/detail/listing-hero-view-transition";
+import { ListingHeroPendingCardTransition } from "@/components/detail/listing-hero-view-transition";
 import { HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME } from "@/lib/home-lobby-catalogue-layout";
 import {
 	MOVIE_DETAIL_ABOUT_COLUMN_CLASSNAME,
@@ -199,24 +199,24 @@ export function MovieDetailViewLoading() {
 	return (
 		<div className="flex flex-1 flex-col bg-background">
 			<LobbyStickyChromeFallback />
-			<section
-				className={cn(
-					HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
-					"relative flex-1 overflow-x-clip overflow-y-visible px-6 pt-6",
-					LISTING_DETAIL_HERO_GEOMETRY_CLASS,
-				)}
-			>
-				<MovieDetailBackdropFallback />
-				{/* Clicked poster's stand-in for the poster → hero view transition. */}
-				<ListingHeroLoadingArt />
-				<div className="relative z-10">
-					<MovieDetailTopBarFallback />
-				</div>
-				<article className="relative z-10 flex flex-1 flex-col">
-					<MovieDetailHeroFallback />
-					<MovieDetailAboutBodyFallback />
-				</article>
-			</section>
+			<ListingHeroPendingCardTransition>
+				<section
+					className={cn(
+						HOME_LOBBY_CATALOGUE_SECTION_BASE_CLASSNAME,
+						"relative flex-1 overflow-x-clip overflow-y-visible px-6 pt-6",
+						LISTING_DETAIL_HERO_GEOMETRY_CLASS,
+					)}
+				>
+					<MovieDetailBackdropFallback />
+					<div className="relative z-10">
+						<MovieDetailTopBarFallback />
+					</div>
+					<article className="relative z-10 flex flex-1 flex-col">
+						<MovieDetailHeroFallback />
+						<MovieDetailAboutBodyFallback />
+					</article>
+				</section>
+			</ListingHeroPendingCardTransition>
 		</div>
 	);
 }

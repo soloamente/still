@@ -29,6 +29,15 @@ export const LEGAL_SUBPROCESSORS: LegalSubprocessor[] = [
 			"Basic profile and sign-in when you choose Discord, Apple, or another provider.",
 	},
 	{
+		name: "Music services you connect",
+		purpose:
+			"Your library, recent plays, and current song when you connect Spotify, Apple Music, Last.fm, or ListenBrainz.",
+	},
+	{
+		name: "MusicBrainz, ListenBrainz, Cover Art Archive, and iTunes",
+		purpose: "Music catalogue, artwork, and song previews.",
+	},
+	{
 		name: "YouTube",
 		purpose:
 			"Trailer embeds after you grant embeds consent or choose to load a trailer.",

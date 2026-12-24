@@ -83,7 +83,7 @@ export function parseSteamConnectReturn(value: unknown): SteamConnectReturn {
 export function steamConnectSettingsPath(target: SteamConnectReturn): string {
 	return target === "security"
 		? "/me/settings/security"
-		: "/me/settings/profile";
+		: "/me/settings/connections";
 }
 
 export function buildSteamConnectCallbackUrl(

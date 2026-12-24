@@ -12,6 +12,8 @@ import {
 	normalizeRecommendationNote,
 	parseRecommendationReasonCode,
 	type RecommendationMediaKind,
+	recommendationDetail,
+	recommendationHref,
 } from "../lib/title-recommendation";
 import {
 	fetchRecommendationSuggestions,
@@ -19,6 +21,7 @@ import {
 	loadRecommendableTitle,
 	loadRecommendationGate,
 } from "../lib/title-recommendation-query";
+import { invalidateWatchlistTonightSocial } from "../lib/watchlist-tonight-signals";
 import {
 	upsertMovieWatchlistItem,
 	upsertTvWatchlistItem,
@@ -36,6 +39,9 @@ async function loadOwnRecommendation(id: string, recipientId: string) {
 			tvId: titleRecommendation.tvId,
 			openedAt: titleRecommendation.openedAt,
 			acceptedAt: titleRecommendation.acceptedAt,
+			note: titleRecommendation.note,
+			reasonCode: titleRecommendation.reasonCode,
+			sensitiveScrub: titleRecommendation.sensitiveScrub,
 		})
 		.from(titleRecommendation)
 		.where(
@@ -46,6 +52,26 @@ async function loadOwnRecommendation(id: string, recipientId: string) {
 		)
 		.limit(1);
 	return row ?? null;
+}
+
+/** What comes out when the seal breaks. A sensitive title stays unnamed. */
+async function loadOpenedRecommendation(
+	row: NonNullable<Awaited<ReturnType<typeof loadOwnRecommendation>>>,
+) {
+	const mediaKind: RecommendationMediaKind =
+		row.movieId != null ? "movie" : "tv";
+	const tmdbId = (row.movieId ?? row.tvId) as number;
+	const title = await loadRecommendableTitle(mediaKind, tmdbId);
+	const isHidden = row.sensitiveScrub || title?.sensitive === true;
+	return {
+		mediaKind,
+		tmdbId,
+		href: recommendationHref(mediaKind, tmdbId, row.id),
+		sensitive: isHidden,
+		title: isHidden ? null : (title?.title ?? null),
+		posterPath: isHidden ? null : (title?.posterPath ?? null),
+		detail: isHidden ? null : recommendationDetail(row.note, row.reasonCode),
+	};
 }
 
 /**
@@ -245,6 +271,8 @@ export const recommendationsRoute = new Elysia({
 		if (!user) return status(401, "Unauthorized");
 		const row = await loadOwnRecommendation(params.id, user.id);
 		if (!row) return status(404, "Not found");
+		// Loaded first: if that fails, the seal stays whole.
+		const recommendation = await loadOpenedRecommendation(row);
 		if (!row.openedAt) {
 			const opened = await db
 				.update(titleRecommendation)
@@ -256,13 +284,14 @@ export const recommendationsRoute = new Elysia({
 					),
 				)
 				.returning({ id: titleRecommendation.id });
+			invalidateWatchlistTonightSocial(user.id);
 			if (opened.length > 0) {
 				void recordProductEvent(user.id, "recommendation.opened", {
 					recommendationId: row.id,
 				});
 			}
 		}
-		return { ok: true };
+		return { ok: true, recommendation };
 	})
 	.post("/:id/accept", async ({ params, user, status }) => {
 		if (!user) return status(401, "Unauthorized");

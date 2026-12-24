@@ -4,7 +4,6 @@ import type { PlanTierId } from "@still/plans";
 import { cn } from "@still/ui/lib/utils";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { create } from "zustand";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { PatronPortraitWithAura } from "@/components/profile/patron-portrait-with-aura";
@@ -13,6 +12,7 @@ import { api } from "@/lib/api";
 
 import { inferAnimatedFromProfileUrl } from "@/lib/profile-media";
 import type { StaffRole } from "@/lib/staff-role-labels";
+import { toast } from "@/lib/toast";
 
 const PROFILE_FOLLOWS_TAB_OPTIONS = [
 	{ id: "followers" as const, label: "Followers" },
@@ -268,11 +268,12 @@ function FollowRow({
 		const next = !following;
 		setFollowing(next);
 		try {
-			if (next) await api.api.follows({ userId: row.userId }).post();
-			else await api.api.follows({ userId: row.userId }).delete();
+			const route = api.api.follows({ userId: row.userId });
+			const res = next ? await route.post() : await route.delete();
+			if (res.error) throw res.error;
 		} catch {
 			setFollowing(!next);
-			toast.error("Couldn't update");
+			toast.failed("Couldn't update who you follow.", () => toggle());
 		} finally {
 			setBusy(false);
 		}

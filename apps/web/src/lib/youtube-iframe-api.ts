@@ -2,8 +2,16 @@
 export type YouTubePlayer = {
 	destroy: () => void;
 	mute: () => void;
+	unMute: () => void;
 	playVideo: () => void;
+	pauseVideo: () => void;
+	seekTo: (seconds: number, allowSeekAhead: boolean) => void;
 	getPlayerState: () => number;
+	getCurrentTime: () => number;
+	getDuration: () => number;
+	isMuted: () => boolean;
+	getVolume: () => number;
+	setVolume: (percent: number) => void;
 };
 
 export type YouTubePlayerEvent = {
@@ -12,7 +20,8 @@ export type YouTubePlayerEvent = {
 };
 
 type YouTubePlayerOptions = {
-	videoId: string;
+	/** Left out when taking over a frame that is already on the page. */
+	videoId?: string;
 	width?: string | number;
 	height?: string | number;
 	playerVars?: Record<string, string | number | undefined>;

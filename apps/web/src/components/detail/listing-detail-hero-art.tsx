@@ -15,6 +15,10 @@ import {
 	useState,
 } from "react";
 
+import {
+	adaptiveSeedFromArt,
+	requestAdaptiveSeed,
+} from "@/lib/adaptive-theme-seed";
 import { useSearchDialogPeoplePortraitScrimColor } from "@/lib/use-search-dialog-people-portrait-scrim-color";
 
 /** Hold each still long enough to read as a calm backdrop, not a slideshow. */
@@ -38,6 +42,10 @@ const HERO_TINT_ART_SHARE = "55%";
 type HeroArtState = {
 	index: number;
 	count: number;
+	/** The stills advance on their own (more than one, motion allowed). */
+	cycling: boolean;
+	/** Bumped on a manual pick, so the active dot's fill restarts. */
+	cycleKey: number;
 	select: (index: number) => void;
 };
 
@@ -82,9 +90,11 @@ export function ListingDetailHeroArtProvider({
 		() => ({
 			index: slideCount > 0 ? index % slideCount : 0,
 			count: slideCount,
+			cycling: canCycle,
+			cycleKey,
 			select,
 		}),
-		[index, slideCount, select],
+		[index, slideCount, canCycle, cycleKey, select],
 	);
 
 	return (
@@ -98,7 +108,8 @@ export function useListingDetailHeroArt(): HeroArtState | null {
 
 /**
  * Pager dots under the hero meta line. The active still stretches into a
- * short pill; hidden when there is a single still.
+ * short pill that fills while that still holds, so the change is visibly
+ * coming; hidden when there is a single still.
  */
 export function ListingDetailHeroArtDots({
 	className,
@@ -121,17 +132,31 @@ export function ListingDetailHeroArtDots({
 						aria-current={active ? "true" : undefined}
 						onClick={() => art.select(i)}
 						// Generous hit area around a small mark.
-						className="group/dot flex h-5 items-center px-[3px] focus-visible:outline-none"
+						className="group/dot flex h-6 items-center px-[3px] focus-visible:outline-none"
 					>
 						<span
 							className={cn(
-								"block h-1.5 rounded-full transition-[width,background-color] duration-300 ease-out motion-reduce:transition-none",
+								"relative block h-1.5 overflow-hidden rounded-full transition-[width,background-color] duration-300 ease-out motion-reduce:transition-none",
 								"group-focus-visible/dot:ring-2 group-focus-visible/dot:ring-ring",
 								active
-									? "w-4 bg-foreground/85"
+									? art.cycling
+										? "w-4 bg-foreground/30"
+										: "w-4 bg-foreground/85"
 									: "w-1.5 bg-foreground/30 [@media(hover:hover)]:group-hover/dot:bg-foreground/55",
 							)}
-						/>
+						>
+							{active && art.cycling ? (
+								<span
+									// A new key on every advance or pick restarts the fill.
+									key={`${art.index}-${art.cycleKey}`}
+									aria-hidden
+									className="hero-art-dot-fill absolute inset-0 rounded-full bg-foreground/85"
+									style={{
+										animationDuration: `${LISTING_DETAIL_HERO_ART_HOLD_MS}ms`,
+									}}
+								/>
+							) : null}
+						</span>
 					</button>
 				);
 			})}
@@ -188,6 +213,17 @@ function listingDetailHeroTintGradient(
 	return `linear-gradient(180deg, ${tint} 0%, ${stops.join(", ")})`;
 }
 
+/** A color that is already known, or one sampled from the image. */
+function useListingTintColor(
+	color: string | null | undefined,
+	imageUrl: string | null,
+): string | null {
+	const sampled = useSearchDialogPeoplePortraitScrimColor(
+		color ? null : imageUrl,
+	);
+	return color ?? sampled;
+}
+
 /**
  * Solid color sampled from the hero art, painted from the top of the detail
  * card down to the foot of the hero content, then fading into the card all the
@@ -196,17 +232,20 @@ function listingDetailHeroTintGradient(
  * Fades in once the color is known (instantly under reduced motion).
  */
 export function ListingDetailHeroTint({
-	imageUrl,
+	imageUrl = null,
+	color,
 	endRef,
 	className,
 }: {
-	/** Image to sample: the first hero still. */
-	imageUrl: string | null;
+	/** Image to sample: the title poster (or the first hero still). */
+	imageUrl?: string | null;
+	/** Use this CSS color and sample nothing (a patron's profile accent). */
+	color?: string | null;
 	/** Hero content: the fade begins just above its bottom edge. */
 	endRef: RefObject<HTMLElement | null>;
 	className?: string;
 }) {
-	const rgb = useSearchDialogPeoplePortraitScrimColor(imageUrl);
+	const rgb = useListingTintColor(color, imageUrl);
 	// Callback ref: the effect re-runs once the layer is really in the DOM.
 	const [layer, setLayer] = useState<HTMLDivElement | null>(null);
 	const [heroEndPx, setHeroEndPx] = useState<number | null>(null);
@@ -277,7 +316,9 @@ export function ListingDetailHeroTint({
 			aria-hidden
 			className={cn(
 				"pointer-events-none absolute inset-0 z-0 rounded-[inherit]",
-				"transition-opacity duration-700 ease-out motion-reduce:transition-none",
+				// A known color shows at once; a sampled one arrives late and fades in.
+				!color &&
+					"transition-opacity duration-700 ease-out motion-reduce:transition-none",
 				rgb && heroEndPx != null ? "opacity-100" : "opacity-0",
 				className,
 			)}
@@ -287,41 +328,27 @@ export function ListingDetailHeroTint({
 }
 
 /**
- * Adaptive seed: the art's hue at a fixed lightness (chroma capped), so bright
- * or washed-out art still gives a dark shell that keeps white text readable.
- */
-function adaptiveSeedColor(rgb: string): string {
-	return `oklch(from ${rgb} 0.33 min(c, 0.11) h)`;
-}
-
-/** Adaptive accent: the same hue, light enough to read on the tinted shell. */
-function adaptiveAccentColor(rgb: string): string {
-	return `oklch(from ${rgb} 0.8 min(c, 0.13) h)`;
-}
-
-/**
  * Adaptive theme: publishes the title art's sampled color as `--adaptive-seed`
  * (and a lighter `--adaptive-accent`) on <html> while a detail page is open.
  * `html.theme-adaptive` mixes every surface from it; other themes ignore it.
- * Removed on leave, so the shell glides back to neutral.
+ * Removed on leave, so the shell glides back to neutral. A change waits for a
+ * running view transition (the poster morph) to end — see `adaptive-theme-seed`.
  */
 export function ListingDetailAdaptiveTheme({
-	imageUrl,
+	imageUrl = null,
+	color,
 }: {
-	/** Same image the hero tint samples, so the color is cached once. */
-	imageUrl: string | null;
+	/** Same image the hero tint samples (the poster), so the color is cached once. */
+	imageUrl?: string | null;
+	/** Use this CSS color and sample nothing (a patron's profile accent). */
+	color?: string | null;
 }) {
-	const rgb = useSearchDialogPeoplePortraitScrimColor(imageUrl);
+	const rgb = useListingTintColor(color, imageUrl);
 
 	useEffect(() => {
 		if (!rgb) return;
-		const root = document.documentElement.style;
-		root.setProperty("--adaptive-seed", adaptiveSeedColor(rgb));
-		root.setProperty("--adaptive-accent", adaptiveAccentColor(rgb));
-		return () => {
-			root.removeProperty("--adaptive-seed");
-			root.removeProperty("--adaptive-accent");
-		};
+		requestAdaptiveSeed(adaptiveSeedFromArt(rgb));
+		return () => requestAdaptiveSeed(null);
 	}, [rgb]);
 
 	return null;

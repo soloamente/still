@@ -126,8 +126,8 @@ export const quotesRoute = new Elysia({
 				const result = await importMovieQuotesNow(movieId);
 				return result;
 			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				return ctx.status(502, message);
+				console.error("[quotes/import] failed", err);
+				return ctx.status(502, "Couldn't import the quotes. Try again.");
 			}
 		},
 		{

@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DetailDrawerScrollBody } from "@/components/movie/detail-drawer-scroll-body";
 import { DetailVaulSheet } from "@/components/movie/detail-vaul-sheet";
 import { SheetScrollScrims } from "@/components/movie/sheet-scroll-scrims";
+import { RecommendationSentStage } from "@/components/recommend/recommendation-sent-stage";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import {
 	fetchRecommendSuggestions,
@@ -18,6 +19,7 @@ import {
 import {
 	RECOMMEND_NOTE_MAX,
 	RECOMMEND_REASON_OPTIONS,
+	type RecommendMediaKind,
 	type RecommendPick,
 	type RecommendReasonCode,
 	type RecommendSuggestion,
@@ -26,12 +28,15 @@ import {
 	recommendSuggestionMeta,
 	sendRecommendationErrorCode,
 } from "@/lib/title-recommendation";
-import { isTmdbCdnUrl, tmdbPosterUrlFromPath } from "@/lib/tmdb-poster-url";
 import {
-	type CatalogTextSearchListingKind,
-	useCatalogTextSearch,
-} from "@/lib/use-catalog-text-search";
+	isTmdbCdnUrl,
+	tmdbCorsSrc,
+	tmdbCrossOrigin,
+	tmdbPosterUrlFromPath,
+} from "@/lib/tmdb-poster-url";
+import { useCatalogTextSearch } from "@/lib/use-catalog-text-search";
 import { useSheetScrollFades } from "@/lib/use-sheet-scroll-fades";
+import { preloadWaxSeal } from "@/lib/wax-seal";
 
 /** Search rows shown under the field — the sheet is a quick pick, not a catalogue. */
 const SEARCH_RESULT_LIMIT = 6;
@@ -73,12 +78,13 @@ function RecommendPoster({
 		>
 			{src ? (
 				<Image
-					src={src}
+					src={tmdbCorsSrc(src)}
 					alt={`${title} poster`}
 					fill
 					sizes={size === "lg" ? "96px" : "44px"}
 					className="object-cover"
 					unoptimized={isTmdbCdnUrl(src)}
+					crossOrigin={tmdbCrossOrigin(src)}
 				/>
 			) : null}
 		</span>
@@ -102,13 +108,16 @@ function pickFromSuggestion(s: RecommendSuggestion): RecommendPick {
 export function RecommendBackSheet({
 	open,
 	target,
+	senderName,
 	onClose,
 	onSent,
 }: {
 	open: boolean;
 	target: RecommendTarget;
+	/** Whose initial goes in the wax. */
+	senderName: string;
 	onClose: () => void;
-	/** Fires after the server accepted the send (sheet closes itself). */
+	/** Fires after the server accepted the send (the sheet closes once it is sealed). */
 	onSent?: (pick: RecommendPick) => void;
 }) {
 	const name = target.recipientName;
@@ -122,12 +131,12 @@ export function RecommendBackSheet({
 		status: "loading",
 	});
 	const [query, setQuery] = useState("");
-	const [searchKind, setSearchKind] =
-		useState<CatalogTextSearchListingKind>("movie");
+	const [searchKind, setSearchKind] = useState<RecommendMediaKind>("movie");
 	const [pick, setPick] = useState<RecommendPick | null>(null);
 	const [reason, setReason] = useState<RecommendReasonCode | null>(null);
 	const [note, setNote] = useState("");
 	const [sending, setSending] = useState(false);
+	const [isSent, setIsSent] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	/** Adult / sensitive title — patron must confirm before the send goes out. */
 	const [confirmingSensitive, setConfirmingSensitive] = useState(false);
@@ -175,6 +184,7 @@ export function RecommendBackSheet({
 
 	function handleChoose(next: RecommendPick) {
 		stepChangedRef.current = true;
+		void preloadWaxSeal(senderName);
 		setPick(next);
 		setError(null);
 		setConfirmingSensitive(false);
@@ -210,8 +220,8 @@ export function RecommendBackSheet({
 		});
 		setSending(false);
 		if (res.ok) {
+			setIsSent(true);
 			onSent?.(pick);
-			onClose();
 			return;
 		}
 		const code = sendRecommendationErrorCode(res.error?.raw);
@@ -238,7 +248,14 @@ export function RecommendBackSheet({
 			<div className="relative isolate flex min-h-0 w-full flex-1 flex-col">
 				<DetailDrawerScrollBody scrollRef={scrollRef}>
 					<div className="mx-auto flex w-full max-w-xl flex-col gap-6 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
-						{pick == null ? (
+						{pick && isSent ? (
+							<RecommendationSentStage
+								onDone={onClose}
+								posterPath={pick.posterPathOrUrl}
+								recipientName={name}
+								senderName={senderName}
+							/>
+						) : pick == null ? (
 							<>
 								<h2
 									ref={pickHeadingRef}

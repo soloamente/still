@@ -54,6 +54,11 @@ mock.module("@still/db", () => ({
 	profile: {},
 }));
 
+// Only `GET /` draws rows; these tests cover the role-change lookup.
+mock.module("../lib/notification-visuals", () => ({
+	withNotificationVisuals: async (rows: unknown[]) => rows,
+}));
+
 mock.module("@still/auth", () => ({
 	auth: {
 		api: {

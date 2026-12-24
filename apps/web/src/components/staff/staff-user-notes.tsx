@@ -3,10 +3,10 @@
 import { Button } from "@still/ui/components/button";
 import { Textarea } from "@still/ui/components/textarea";
 import { useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
 import { roleLabel } from "@/lib/staff-role-labels";
+import { toast } from "@/lib/toast";
 
 export type StaffUserNote = {
 	id: string;
@@ -52,7 +52,7 @@ export function StaffUserNotes({
 				body: trimmed,
 			});
 			if (res.error) {
-				toast.error(errorMessage(res.error.value, "Could not add note"));
+				toast.error(errorMessage(res.error.value, "Couldn't add note"));
 				return;
 			}
 			const data = res.data as { note: StaffUserNote } | null;
@@ -62,7 +62,7 @@ export function StaffUserNotes({
 				toast.success("Note added");
 			}
 		} catch (err) {
-			toast.error(errorMessage(err, "Could not add note"));
+			toast.error(errorMessage(err, "Couldn't add note"));
 		} finally {
 			setSubmitting(false);
 		}

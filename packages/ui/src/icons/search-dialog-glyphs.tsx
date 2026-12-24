@@ -8,6 +8,7 @@ import { CircleQuestionGlyph18 } from "./nucleo-ui/CircleQuestionGlyph18";
 import { ClapperboardGlyph18 } from "./nucleo-ui/ClapperboardGlyph18";
 import { CompassGlyph18 } from "./nucleo-ui/CompassGlyph18";
 import { FaceSmileGlyph18 } from "./nucleo-ui/FaceSmileGlyph18";
+import { GamepadGlyph18 } from "./nucleo-ui/GamepadGlyph18";
 import { GhostGlyph18 } from "./nucleo-ui/GhostGlyph18";
 import { GreekTempleGlyph18 } from "./nucleo-ui/GreekTempleGlyph18";
 import { HeartGlyph18 } from "./nucleo-ui/HeartGlyph18";
@@ -65,6 +66,14 @@ export function IconSearchDialogTv(props: SearchDialogNucleoGlyphProps) {
 
 export function IconSearchDialogPeople(props: SearchDialogNucleoGlyphProps) {
 	return <UsersGlyph18 {...glyphProps(props)} />;
+}
+
+export function IconSearchDialogGames(props: SearchDialogNucleoGlyphProps) {
+	return <GamepadGlyph18 {...glyphProps(props)} />;
+}
+
+export function IconSearchDialogMusic(props: SearchDialogNucleoGlyphProps) {
+	return <MusicGlyph18 {...glyphProps(props)} />;
 }
 
 export function IconSearchDialogCurated(props: SearchDialogNucleoGlyphProps) {

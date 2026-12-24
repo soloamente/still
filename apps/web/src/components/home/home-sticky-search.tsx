@@ -22,24 +22,36 @@ import {
 import { createPortal, flushSync } from "react-dom";
 
 import { openGuestAccountDialog } from "@/components/auth/guest-account-dialog";
-import { SearchDialogCastCrewResults } from "@/components/home/search-dialog-cast-crew-results";
+import { SearchDialogArtists } from "@/components/home/search-dialog-artists";
+import { SearchDialogEmptyState } from "@/components/home/search-dialog-empty-state";
 import { SearchDialogFooter } from "@/components/home/search-dialog-footer";
 import { SearchDialogGenreRail } from "@/components/home/search-dialog-genre-rail";
 import { SearchDialogListResults } from "@/components/home/search-dialog-list-results";
 import { SearchDialogMediaChip } from "@/components/home/search-dialog-media-chip";
+import { SearchDialogMusic } from "@/components/home/search-dialog-music";
 import {
 	SearchDialogPeopleRail,
 	type SearchDialogPeopleRailItem,
 } from "@/components/home/search-dialog-people-rail";
+import { SearchDialogPeopleTab } from "@/components/home/search-dialog-people-tab";
+import {
+	PeopleBrowseWall,
+	PeopleWallSkeleton,
+} from "@/components/home/search-dialog-people-wall";
 import { SearchDialogPosterGrid } from "@/components/home/search-dialog-poster-grid";
 import { SearchDialogPosterRail } from "@/components/home/search-dialog-poster-rail";
 import { SearchDialogRecentSearches } from "@/components/home/search-dialog-recent-searches";
 import { SearchDialogListSkeleton } from "@/components/home/search-dialog-result-skeletons";
 import { SearchDialogSelectedStudioTile } from "@/components/home/search-dialog-selected-studio";
+import {
+	SearchDialogShowGrid,
+	SearchDialogShowRail,
+} from "@/components/home/search-dialog-show-tiles";
 import { SearchDialogStreamingRail } from "@/components/home/search-dialog-streaming-rail";
 import { SearchDialogStudioRail } from "@/components/home/search-dialog-studio-rail";
 import { SearchTagPill } from "@/components/home/search-tag-pill";
 import { SearchTokenField } from "@/components/home/search-token-field";
+import { LogPlayingRow } from "@/components/music/log-playing";
 import {
 	appThemeSearchBorderBeamColor,
 	DEFAULT_APP_THEME_CLASS,
@@ -53,7 +65,7 @@ import {
 	useCatalogSearchDialog,
 } from "@/lib/catalog-search-dialog-store";
 import { CatalogSearchTooltipPortalProvider } from "@/lib/catalog-search-tooltip-portal";
-import { isGamesRoute } from "@/lib/games-nav";
+import { isGamesRoute, isMusicRoute } from "@/lib/games-nav";
 import { parseHomeBrowseSurface } from "@/lib/home-browse-surface";
 import {
 	committedCatalogueSearchNeedsTagMetadata,
@@ -77,11 +89,17 @@ import {
 	restoreFromHomeSearchRecent,
 } from "@/lib/home-search-recent-storage";
 import { runInputClearDissolve } from "@/lib/input-clear-dissolve";
-import { normalizeProfileSearchQuery } from "@/lib/profile-search-query";
+import { useArtistSearch } from "@/lib/music/use-artist-search";
+import { useMusicSearch } from "@/lib/music/use-music-search";
+import { usePopularArtists } from "@/lib/music/use-popular-artists";
 import {
 	moveSearchDialogEmptyBrowseFocus,
 	type SearchDialogEmptyBrowseSection,
 } from "@/lib/search-dialog-empty-browse-keyboard";
+import {
+	searchDialogEmptyStateAction,
+	searchDialogEmptyStateCopy,
+} from "@/lib/search-dialog-empty-state";
 import {
 	buildSearchDialogGenreRailItems,
 	type SearchDialogGenreRailItem,
@@ -91,11 +109,18 @@ import {
 	type SearchDialogListingKind,
 	searchDialogCatalogueKind,
 } from "@/lib/search-dialog-listing-kind";
+import { photosFirst } from "@/lib/search-dialog-person";
 import {
 	moveSearchDialogResultFocus,
+	type SearchDialogResultArrow,
 	searchDialogResultArrowFromKey,
 	useSearchDialogPosterGridColumnCount,
 } from "@/lib/search-dialog-result-keyboard";
+import type { SearchDialogResultMode } from "@/lib/search-dialog-results-copy";
+import {
+	moveSpatialFocus,
+	readSpatialItems,
+} from "@/lib/search-dialog-spatial-focus";
 import { findSearchDialogStreamingProvider } from "@/lib/search-dialog-streaming-providers";
 import { findSearchDialogStudio } from "@/lib/search-dialog-studios";
 import {
@@ -105,22 +130,26 @@ import {
 } from "@/lib/search-dialog-tab-pane-motion";
 import {
 	deriveSearchState,
+	rankPeopleTabSuggestions,
 	rankTagSuggestions,
 	type SearchTag,
 	searchTagKey,
+	studioUsesOwnLogo,
 	upsertTag,
 } from "@/lib/search-query-tags";
 import { recordPersonSearchHit } from "@/lib/still-api-fetch";
-import { useCastCrewSearch } from "@/lib/use-cast-crew-search";
 import { useCatalogTextSearch } from "@/lib/use-catalog-text-search";
 import { useCatalogTmdbLanguage } from "@/lib/use-catalog-tmdb-language";
 import { useCatalogueTagSearch } from "@/lib/use-catalogue-tag-search";
-import { useProfileSearch } from "@/lib/use-profile-search";
+import { useFittedPanelHeight } from "@/lib/use-fitted-panel-height";
+import { usePeopleTabSearch } from "@/lib/use-people-tab-search";
+import { useSearchCompletionNames } from "@/lib/use-search-completion-names";
 import {
 	type SearchDialogBrowseCategory,
 	type SearchDialogBrowsePreviewItem,
 	useSearchDialogBrowsePreview,
 } from "@/lib/use-search-dialog-browse-preview";
+import { useSearchDialogGameStudios } from "@/lib/use-search-dialog-game-studios";
 import {
 	mergeSearchDialogGenres,
 	useSearchDialogGenres,
@@ -176,16 +205,7 @@ function SearchDialogBodyScrims({
  * Global catalog search sheet — mounted once in `AppShell`. Opens from the sticky pill,
  * bottom-nav search, or ⌘K / Ctrl+K with the same anchored grow animation.
  */
-export type CatalogSearchViewer = {
-	id: string;
-	handle: string;
-};
-
-export function CatalogSearchDialogRoot({
-	viewer = null,
-}: {
-	viewer?: CatalogSearchViewer | null;
-}) {
+export function CatalogSearchDialogRoot() {
 	const router = useRouter();
 	const pathname = usePathname();
 	const searchParams = useSearchParams();
@@ -247,6 +267,7 @@ export function CatalogSearchDialogRoot({
 	const softwareGpu = useSoftwareGpuRendering();
 	const browseSurface = parseHomeBrowseSurface(searchParams.get("browse"));
 	const onGamesRoute = isGamesRoute(pathname ?? "");
+	const onMusicRoute = isMusicRoute(pathname ?? "");
 
 	useEffect(() => {
 		setPortalReady(true);
@@ -299,13 +320,29 @@ export function CatalogSearchDialogRoot({
 	const trimmedDraft = freeText.trim();
 	const tagState = deriveSearchState(searchTags);
 	const hasMediaTag = searchTags.some((t) => t.kind === "media");
-	/** Media pills stay Movies/Shows; otherwise Tab can land on People. */
+	/** Media pills stay on their catalogue; otherwise Tab can land on People or Games. */
 	const effectiveListingKind: SearchDialogListingKind = hasMediaTag
 		? tagState.listingKind
 		: searchListingKind;
 	const isPeopleSearch =
 		effectiveListingKind === "people" && tagState.resultMode !== "lists";
+	const isShowSearch =
+		effectiveListingKind === "tv" && tagState.resultMode !== "lists";
+	const isGameSearch =
+		effectiveListingKind === "game" && tagState.resultMode !== "lists";
+	const isMusicSearch =
+		effectiveListingKind === "music" && tagState.resultMode !== "lists";
 	const catalogueListingKind = searchDialogCatalogueKind(effectiveListingKind);
+	const catalogueResultLabel = isGameSearch
+		? "Games"
+		: catalogueListingKind === "tv"
+			? "Shows"
+			: "Movies";
+	const catalogueResultNoun = isGameSearch
+		? "games"
+		: catalogueListingKind === "tv"
+			? "TV shows"
+			: "films";
 
 	const openDialogFromRect = useCallback(
 		(r: DOMRect) => {
@@ -343,7 +380,13 @@ export function CatalogSearchDialogRoot({
 				}
 				setSearchListingKind(
 					seed?.listingKind ??
-						(onGamesRoute ? "game" : browseSurface === "tv" ? "tv" : "movie"),
+						(onGamesRoute
+							? "game"
+							: onMusicRoute
+								? "music"
+								: browseSurface === "tv"
+									? "tv"
+									: "movie"),
 				);
 				setPanelLayout({
 					...layout,
@@ -362,7 +405,7 @@ export function CatalogSearchDialogRoot({
 				});
 			}
 		},
-		[browseSurface, onGamesRoute, reduceMotion, searchParams],
+		[browseSurface, onGamesRoute, onMusicRoute, reduceMotion, searchParams],
 	);
 
 	useEffect(() => {
@@ -422,6 +465,14 @@ export function CatalogSearchDialogRoot({
 		[beginClose],
 	);
 
+	const handleMemberSelect = useCallback(
+		(handle: string) => {
+			pendingNavigationRef.current = `/profile/${encodeURIComponent(handle)}`;
+			beginClose();
+		},
+		[beginClose],
+	);
+
 	const handlePersonSelect = useCallback(
 		(id: number, snapshot?: { name?: string; imageUrl?: string | null }) => {
 			void recordPersonSearchHit(id, {
@@ -441,21 +492,23 @@ export function CatalogSearchDialogRoot({
 	const sheetLayoutReady = Boolean(panelLayout);
 	const browsePreviewEnabled = sheetLayoutReady && isEmptyDraft;
 	/** TMDb popular people on empty query (unsigned too); typed query uses cast/crew search. */
-	const popularPeopleEnabled = sheetLayoutReady && trimmedDraft === "";
+	const popularPeopleEnabled =
+		sheetLayoutReady &&
+		trimmedDraft === "" &&
+		effectiveListingKind !== "game" &&
+		effectiveListingKind !== "music";
 	const committedLobbySearchRaw = searchParams.get("search")?.trim() ?? "";
 	const committedLobbyBrowse = browseSurface === "tv" ? "tv" : "movies";
 	const committedLobbySearchActive =
 		Boolean(committedLobbySearchRaw) &&
 		browseSurface !== "community" &&
 		isHomeCatalogueSearchActive(searchParams, committedLobbyBrowse);
-	const gamesEmptySuggestions =
-		onGamesRoute && browsePreviewEnabled && isEmptyDraft;
 	const { items: browsePreviewItems, loading: browsePreviewLoading } =
 		useSearchDialogBrowsePreview(
 			browseCategory,
 			null,
-			browsePreviewEnabled,
-			gamesEmptySuggestions,
+			browsePreviewEnabled && !isMusicSearch,
+			effectiveListingKind === "game",
 		);
 	/** Tab chip (`effectiveListingKind`) drives people fetch — not `browseCategory` alone. */
 	const searchDialogPopularPeopleMedia =
@@ -479,15 +532,25 @@ export function CatalogSearchDialogRoot({
 				? "Trending in film"
 				: "People";
 	const emptyBrowseIsPeople = isEmptyDraft && effectiveListingKind === "people";
+	const popularArtists = usePopularArtists(
+		sheetLayoutReady && emptyBrowseIsPeople,
+	);
+	const emptyBrowseIsGames = isEmptyDraft && effectiveListingKind === "game";
+	const showFilmBrowseRails =
+		effectiveListingKind !== "people" &&
+		effectiveListingKind !== "game" &&
+		effectiveListingKind !== "music";
+	const searchDialogReferenceEnabled =
+		dialogOpen &&
+		(committedLobbySearchActive ||
+			(sheetLayoutReady && (browsePreviewEnabled || !isEmptyDraft)));
 	const {
 		studios: browseStudios,
 		loading: browseStudiosLoading,
 		loaded: browseStudiosLoaded,
-	} = useSearchDialogStudios(
-		dialogOpen &&
-			(committedLobbySearchActive ||
-				(sheetLayoutReady && (browsePreviewEnabled || !isEmptyDraft))),
-	);
+	} = useSearchDialogStudios(searchDialogReferenceEnabled);
+	const { studios: gameStudios, loading: gameStudiosLoading } =
+		useSearchDialogGameStudios(searchDialogReferenceEnabled);
 	const {
 		providers: browseStreamingProviders,
 		loading: browseStreamingLoading,
@@ -580,34 +643,59 @@ export function CatalogSearchDialogRoot({
 	const genreCuratedTagCount = searchTags.filter(
 		(t) => t.kind === "genre" || t.kind === "curated",
 	).length;
-	const catalogueTagsActive =
-		searchTags.length > 0 && tagState.resultMode !== "lists";
+
+	/**
+	 * A pressed chip leaves the page with its rail and takes the focus along, so
+	 * whatever is typed next would be lost. Touch is left alone: focusing there
+	 * raises the keyboard over the results.
+	 */
+	const returnFocusToField = useCallback(() => {
+		if (window.matchMedia("(pointer: coarse)").matches) return;
+		dialogRef.current
+			?.querySelector<HTMLInputElement>('input[name="q"]')
+			?.focus();
+	}, []);
 
 	const handleStudioRailSelect = useCallback(
-		(companyId: number | null) => {
+		(
+			companyId: number | null,
+			studioList?: readonly {
+				id: number;
+				name: string;
+				logoUrl: string | null;
+				catalogue?: "film" | "game";
+			}[],
+		) => {
+			returnFocusToField();
 			if (companyId == null) {
 				setSearchTags((prev) => prev.filter((tag) => tag.kind !== "studio"));
 				return;
 			}
-			const studio = findSearchDialogStudio(browseStudios, companyId);
+			const studio = findSearchDialogStudio(
+				[...(studioList ?? browseStudios)],
+				companyId,
+			);
 			if (!studio) return;
-			const listingKind =
-				catalogueListingKind === "tv" ? ("tv" as const) : ("movie" as const);
+			const gameStudio = studio.catalogue === "game";
+			setSearchListingKind(
+				gameStudio ? "game" : catalogueListingKind === "tv" ? "tv" : "movie",
+			);
 			setSearchTags((prev) =>
 				upsertTag(prev, {
 					kind: "studio",
 					id: studio.id,
 					name: studio.name,
 					logoUrl: studio.logoUrl,
+					...(gameStudio ? { catalogue: "game" as const } : {}),
 				}),
 			);
-			setSearchListingKind(listingKind);
 		},
-		[browseStudios, catalogueListingKind],
+		[browseStudios, catalogueListingKind, returnFocusToField],
 	);
 
 	const handleStreamingRailSelect = useCallback(
 		(providerId: number | null) => {
+			returnFocusToField();
 			if (providerId == null) {
 				setSearchTags((prev) => prev.filter((tag) => tag.kind !== "streaming"));
 				return;
@@ -626,19 +714,24 @@ export function CatalogSearchDialogRoot({
 				}),
 			);
 		},
-		[browseStreamingProviders],
+		[browseStreamingProviders, returnFocusToField],
 	);
 
-	const handleListingKindCycle = useCallback(() => {
-		const next = cycleSearchListingKind(effectiveListingKind);
+	const selectListingKind = useCallback((next: SearchDialogListingKind) => {
 		setSearchListingKind(next);
 		setBrowseCategory(
 			next === "tv" ? "tv" : next === "people" ? "people" : "movies",
 		);
 		setSearchTags((prev) => {
-			if (next === "people") {
-				// People search is free-text cast/crew — drop catalogue filter pills.
-				return prev.filter(
+			const withoutGameStudios = prev.filter(
+				(tag) =>
+					tag.kind !== "gameFacet" &&
+					tag.kind !== "musicFacet" &&
+					!(tag.kind === "studio" && tag.catalogue === "game"),
+			);
+			if (next === "people" || next === "game" || next === "music") {
+				// People, games and music are their own catalogues — drop film and TV filter pills.
+				return withoutGameStudios.filter(
 					(tag) =>
 						tag.kind !== "media" &&
 						tag.kind !== "studio" &&
@@ -647,13 +740,27 @@ export function CatalogSearchDialogRoot({
 						tag.kind !== "curated",
 				);
 			}
-			if (!prev.some((tag) => tag.kind === "media")) return prev;
-			return upsertTag(prev, { kind: "media", listingKind: next });
+			// Films have no network, so that filter would silently do nothing.
+			const kept =
+				next === "movie"
+					? withoutGameStudios.filter(
+							(tag) => !(tag.kind === "studio" && tag.catalogue === "network"),
+						)
+					: withoutGameStudios;
+			if (!kept.some((tag) => tag.kind === "media")) return kept;
+			return upsertTag(kept, {
+				kind: "media",
+				listingKind: next,
+			});
 		});
-	}, [effectiveListingKind]);
+	}, []);
+	const handleListingKindCycle = useCallback(() => {
+		selectListingKind(cycleSearchListingKind(effectiveListingKind));
+	}, [effectiveListingKind, selectListingKind]);
 
 	const handleGenreRailSelect = useCallback(
 		(item: SearchDialogGenreRailItem) => {
+			returnFocusToField();
 			if (item.kind === "curated") {
 				setSearchTags((prev) => {
 					const exists = prev.some(
@@ -697,53 +804,187 @@ export function CatalogSearchDialogRoot({
 				});
 			});
 		},
-		[],
+		[returnFocusToField],
 	);
 
 	const structuredSearch = useCatalogueTagSearch(
 		searchTags,
 		freeText,
-		showSheet && searchTags.length > 0 && !isPeopleSearch,
-		catalogueListingKind,
+		showSheet && searchTags.length > 0 && !isPeopleSearch && !isMusicSearch,
+		isGameSearch ? "game" : catalogueListingKind,
 	);
 	const {
 		results: plainSearchResults,
 		totalResults: plainSearchTotalResults,
 		loading: plainSearchLoading,
 		setupHint: plainSetupHint,
+		loadMore: loadMoreGameSearch,
 	} = useCatalogTextSearch(
-		searchTags.length === 0 && !isPeopleSearch ? freeText : "",
-		catalogueListingKind,
+		searchTags.length === 0 && !isPeopleSearch && !isMusicSearch
+			? freeText
+			: "",
+		isGameSearch ? "game" : catalogueListingKind,
 	);
-	const {
-		results: peopleSearchResults,
-		totalResults: peopleSearchTotalResults,
-		loading: peopleSearchLoading,
-		setupHint: peopleSetupHint,
-	} = useCastCrewSearch(
+	const usesStructuredSearch = structuredSearch.active;
+	const musicFacet = searchTags.find(
+		(tag): tag is Extract<SearchTag, { kind: "musicFacet" }> =>
+			tag.kind === "musicFacet",
+	);
+	const musicSearch = useMusicSearch(
+		freeText,
+		showSheet && isMusicSearch,
+		musicFacet ?? null,
+	);
+	const loadMoreGames = usesStructuredSearch
+		? structuredSearch.loadMoreGames
+		: loadMoreGameSearch;
+	const catalogueLoading = usesStructuredSearch
+		? structuredSearch.loading
+		: plainSearchLoading;
+	const dialogSearchResults = isGameSearch
+		? usesStructuredSearch
+			? structuredSearch.catalogueResults
+			: plainSearchResults
+		: (usesStructuredSearch
+				? structuredSearch.catalogueResults
+				: plainSearchResults
+			).slice(0, SEARCH_DIALOG_MAX_RESULTS);
+	const isListsMode = tagState.resultMode === "lists";
+	/** Studio, streaming, genre and curated pills (media and lists are modes). */
+	const hasFilterTags = searchTags.some(
+		(tag) => tag.kind !== "media" && tag.kind !== "lists",
+	);
+	const catalogueFoundNothing =
+		!isEmptyDraft &&
+		!isListsMode &&
+		!isPeopleSearch &&
+		!isMusicSearch &&
+		!catalogueLoading &&
+		dialogSearchResults.length === 0;
+	const peopleSearch = usePeopleTabSearch(freeText, {
+		enabled: showSheet && isPeopleSearch && searchTags.length === 0,
+		lookUpMembers: showSheet && catalogueFoundNothing && !hasFilterTags,
+	});
+	const artistSearch = useArtistSearch(
 		freeText,
 		showSheet && isPeopleSearch && searchTags.length === 0,
 	);
-	const usesStructuredSearch = structuredSearch.active;
-	const searchLoading = isPeopleSearch
-		? peopleSearchLoading
-		: usesStructuredSearch
-			? structuredSearch.loading
-			: plainSearchLoading;
+	const artistResults = artistSearch.artists;
+	const [tabFinishesName, setTabFinishesName] = useState(false);
+	const catalogueCompletionNames = useSearchCompletionNames({
+		kind:
+			isListsMode || effectiveListingKind === "music"
+				? "lists"
+				: effectiveListingKind,
+		rows: usesStructuredSearch
+			? structuredSearch.catalogueResults
+			: plainSearchResults,
+		people: peopleSearch,
+	});
+	const completionNames =
+		isMusicSearch && !musicSearch.isBrowsing
+			? musicSearch.names
+			: catalogueCompletionNames;
+	const memberResults = peopleSearch.members;
+	// Drawn and picked in this order, so the arrow keys match the screen.
+	const dialogPeopleResults = useMemo(
+		() =>
+			photosFirst(peopleSearch.castCrew.slice(0, SEARCH_DIALOG_MAX_RESULTS)),
+		[peopleSearch.castCrew],
+	);
+	const peopleResultCount =
+		memberResults.length + artistResults.length + dialogPeopleResults.length;
+	const searchLoading = isMusicSearch
+		? musicSearch.isLoading
+		: isPeopleSearch
+			? peopleSearch.loading
+			: catalogueLoading;
 	const setupHint = isPeopleSearch
-		? peopleSetupHint
+		? peopleSearch.setupHint
 		: usesStructuredSearch
 			? structuredSearch.setupHint
 			: plainSetupHint;
-	const dialogSearchResults = (
-		usesStructuredSearch
-			? structuredSearch.catalogueResults
-			: plainSearchResults
-	).slice(0, SEARCH_DIALOG_MAX_RESULTS);
-	const dialogPeopleResults = peopleSearchResults.slice(
-		0,
-		SEARCH_DIALOG_MAX_RESULTS,
-	);
+
+	// Skeletons keep the current size; the panel moves once, to the real results.
+	const {
+		panelRef,
+		wellRef,
+		contentRef,
+		height: fittedPanelHeight,
+	} = useFittedPanelHeight(!isEmptyDraft && searchLoading);
+
+	const searchFoundNothing =
+		!isEmptyDraft &&
+		!searchLoading &&
+		(isListsMode
+			? structuredSearch.listResults.length === 0
+			: isMusicSearch
+				? musicSearch.items.length === 0 && !musicSearch.hasFailed
+				: isPeopleSearch
+					? peopleResultCount === 0 && !artistSearch.isLoading
+					: dialogSearchResults.length === 0);
+	const resultMode: SearchDialogResultMode = isListsMode
+		? "lists"
+		: effectiveListingKind;
+	const listsNeedSignIn = isListsMode && structuredSearch.needsSignIn;
+	const hasQuery = trimmedDraft !== "";
+	const emptyStateCopy = listsNeedSignIn
+		? {
+				title: "Sign in to search your lists",
+				description: "The lists you make are kept with your account.",
+			}
+		: searchDialogEmptyStateCopy({
+				mode: resultMode,
+				hasQuery,
+				hasFilters: hasFilterTags,
+			});
+	const emptyStateAction = setupHint
+		? null
+		: searchDialogEmptyStateAction({
+				mode: resultMode,
+				hasQuery,
+				hasFilters: hasFilterTags,
+				memberMatchCount: peopleSearch.memberMatchCount,
+			});
+	const emptyStateActionPending =
+		catalogueFoundNothing && peopleSearch.memberMatchesLoading;
+	const emptyStateHasAction =
+		searchFoundNothing &&
+		!emptyStateActionPending &&
+		(listsNeedSignIn || emptyStateAction !== null);
+
+	const runEmptyStateAction = () => {
+		if (listsNeedSignIn) {
+			// The account dialog cannot sit above this modal's top layer.
+			beginClose();
+			openGuestAccountDialog();
+			return;
+		}
+		if (!emptyStateAction) return;
+		switch (emptyStateAction.kind) {
+			case "open-lists":
+				pendingNavigationRef.current = "/lists";
+				beginClose();
+				return;
+			case "clear-filters":
+				setSearchTags((prev) => prev.filter((tag) => tag.kind === "media"));
+				break;
+			case "see-people":
+				selectListingKind("people");
+				break;
+			case "clear-search":
+				setFreeText("");
+				break;
+			default: {
+				const _exhaustive: never = emptyStateAction;
+				return _exhaustive;
+			}
+		}
+		// The pressed button is about to unmount — keep typing where it was.
+		dialogRef.current
+			?.querySelector<HTMLInputElement>('input[name="q"]')
+			?.focus();
+	};
 
 	type EmptyBrowseKeyboardPick =
 		| { type: "recent"; entry: RecentSearchEntryV2 }
@@ -751,6 +992,7 @@ export function CatalogSearchDialogRoot({
 		| { type: "streaming"; id: number; selected: boolean }
 		| { type: "genre"; item: SearchDialogGenreRailItem }
 		| { type: "preview"; item: SearchDialogBrowsePreviewItem }
+		| { type: "music"; href: string }
 		| { type: "personRail"; item: SearchDialogPeopleRailItem }
 		| {
 				type: "personList";
@@ -769,6 +1011,7 @@ export function CatalogSearchDialogRoot({
 			genres: null as number | null,
 			preview: null as number | null,
 			peopleRail: null as number | null,
+			popularArtists: null as number | null,
 			popularPeople: null as number | null,
 		};
 
@@ -805,6 +1048,12 @@ export function CatalogSearchDialogRoot({
 		});
 
 		if (emptyBrowseIsPeople) {
+			pushList("popularArtists", popularArtists.artists.length, (local) => {
+				const artist = popularArtists.artists[local];
+				if (artist) {
+					picks.push({ type: "music", href: `/music/artists/${artist.id}` });
+				}
+			});
 			pushList("popularPeople", popularPeopleResults.length, (local) => {
 				const hit = popularPeopleResults[local];
 				if (!hit) return;
@@ -818,7 +1067,33 @@ export function CatalogSearchDialogRoot({
 			return { sections, picks, totalCount: picks.length, indexBase };
 		}
 
-		if (effectiveListingKind !== "people") {
+		if (effectiveListingKind === "music") {
+			pushRail("preview", musicSearch.items.length, (local) => {
+				const item = musicSearch.items[local];
+				if (item) picks.push({ type: "music", href: item.href });
+			});
+			return { sections, picks, totalCount: picks.length, indexBase };
+		}
+
+		if (effectiveListingKind === "game") {
+			pushRail("studios", gameStudios.length, (local) => {
+				const studio = gameStudios[local];
+				if (!studio) return;
+				picks.push({
+					type: "studio",
+					id: studio.id,
+					selected: tagState.studioId === studio.id,
+				});
+			});
+			pushRail("preview", browsePreviewItems.length, (local) => {
+				const item = browsePreviewItems[local];
+				if (!item) return;
+				picks.push({ type: "preview", item });
+			});
+			return { sections, picks, totalCount: picks.length, indexBase };
+		}
+
+		if (showFilmBrowseRails) {
 			pushRail("studios", browseStudios.length, (local) => {
 				const studio = browseStudios[local];
 				if (!studio) return;
@@ -864,45 +1139,57 @@ export function CatalogSearchDialogRoot({
 		browseStudios,
 		effectiveListingKind,
 		emptyBrowseIsPeople,
+		showFilmBrowseRails,
 		genreRailItems,
 		isEmptyDraft,
+		popularArtists.artists,
 		popularPeopleRailItems,
 		popularPeopleResults,
 		recentQueries,
 		tagState.resultMode,
 		tagState.studioId,
 		tagState.streamingProviderId,
+		gameStudios,
+		musicSearch.items,
 	]);
 
-	const popularPeopleRail = emptyBrowseIsPeople ? null : (
-		<SearchDialogPeopleRail
-			items={popularPeopleRailItems}
-			loading={popularPeopleLoading}
-			label={searchDialogPopularPeopleRailLabel}
-			keyboardFocusedIndex={
-				emptyBrowseKeyboard.totalCount > 0 ? keyboardResultIndex : null
-			}
-			resultIndexBase={emptyBrowseKeyboard.indexBase.peopleRail ?? 0}
-			onPick={(item) =>
-				handlePersonSelect(Number(item.id), {
-					name: item.name,
-					imageUrl: item.imageUrl,
-				})
-			}
-		/>
-	);
+	const popularPeopleRail =
+		emptyBrowseIsPeople || emptyBrowseIsGames ? null : (
+			<SearchDialogPeopleRail
+				items={popularPeopleRailItems}
+				loading={popularPeopleLoading}
+				label={searchDialogPopularPeopleRailLabel}
+				keyboardFocusedIndex={
+					emptyBrowseKeyboard.totalCount > 0 ? keyboardResultIndex : null
+				}
+				resultIndexBase={emptyBrowseKeyboard.indexBase.peopleRail ?? 0}
+				onPick={(item) =>
+					handlePersonSelect(Number(item.id), {
+						name: item.name,
+						imageUrl: item.imageUrl,
+					})
+				}
+			/>
+		);
 
 	const searchDialogKeyboardResultCount = useMemo(() => {
+		// An empty section's only stop is its next-step button.
+		if (searchFoundNothing) return emptyStateHasAction ? 1 : 0;
 		if (tagState.resultMode === "lists") return 0;
 		if (isEmptyDraft) return emptyBrowseKeyboard.totalCount;
-		if (isPeopleSearch) return dialogPeopleResults.length;
+		if (isMusicSearch) return musicSearch.items.length;
+		if (isPeopleSearch) return peopleResultCount;
 		return dialogSearchResults.length;
 	}, [
-		dialogPeopleResults.length,
+		isMusicSearch,
+		musicSearch.items.length,
 		dialogSearchResults.length,
 		emptyBrowseKeyboard.totalCount,
+		emptyStateHasAction,
 		isEmptyDraft,
 		isPeopleSearch,
+		peopleResultCount,
+		searchFoundNothing,
 		tagState.resultMode,
 	]);
 
@@ -914,16 +1201,25 @@ export function CatalogSearchDialogRoot({
 
 	const searchDialogResultKeyboardEnabled = searchDialogKeyboardResultCount > 0;
 
+	/** More games loading while scrolling only adds to the end, so the place is kept. */
+	const keyboardResetCount = isGameSearch
+		? Math.min(1, searchDialogKeyboardResultCount)
+		: searchDialogKeyboardResultCount;
 	useEffect(() => {
 		setKeyboardResultIndex(null);
 	}, [
 		effectiveListingKind,
 		isPeopleSearch,
 		emptyBrowseKeyboard.totalCount,
-		searchDialogKeyboardResultCount,
+		keyboardResetCount,
 		searchTags,
 		trimmedDraft,
 	]);
+
+	// A new search starts at its best match, not wherever the last one was left.
+	useEffect(() => {
+		searchBodyScrollRef.current?.scrollTo({ top: 0 });
+	}, [effectiveListingKind, searchTags, trimmedDraft]);
 
 	useEffect(() => {
 		if (keyboardResultIndex == null || !showSheet) return;
@@ -943,11 +1239,13 @@ export function CatalogSearchDialogRoot({
 		? emptyBrowseKeyboard.totalCount
 		: tagState.resultMode === "lists"
 			? structuredSearch.listResults.length
-			: isPeopleSearch
-				? peopleSearchTotalResults
-				: usesStructuredSearch
-					? structuredSearch.catalogueTotalResults
-					: plainSearchTotalResults;
+			: isMusicSearch
+				? musicSearch.items.length
+				: isPeopleSearch
+					? peopleSearch.total + artistResults.length
+					: usesStructuredSearch
+						? structuredSearch.catalogueTotalResults
+						: plainSearchTotalResults;
 
 	const dialogTagRow = searchTags.filter((tag) => tag.kind !== "media");
 	const selectedStudioTag = searchTags.find(
@@ -955,60 +1253,40 @@ export function CatalogSearchDialogRoot({
 			tag.kind === "studio",
 	);
 
-	const profileSearchQuery = normalizeProfileSearchQuery(trimmedDraft);
-	const peopleSearchEnabled =
-		Boolean(viewer) && profileSearchQuery.length >= 1 && showSheet;
-	const { hits: profileSearchHits } = useProfileSearch(
-		trimmedDraft,
-		peopleSearchEnabled,
-	);
-	/** Screen reader status for active search (result count or empty state). */
+	/**
+	 * Screen reader status while searching and for result counts. Empty states are
+	 * visible text inside the same live region, so they announce themselves.
+	 */
 	const searchResultsStatusMessage = useMemo(() => {
-		if (isEmptyDraft) return "";
+		if (isEmptyDraft || searchFoundNothing) return "";
 		if (searchLoading) return "Searching";
 		if (tagState.resultMode === "lists") {
-			if (structuredSearch.needsSignIn) {
-				return "Sign in to search your lists";
-			}
 			const n = structuredSearch.listResults.length;
-			if (n === 0) {
-				return trimmedDraft
-					? `No lists match ${trimmedDraft}`
-					: "You have no lists yet";
-			}
 			return `${n} ${n === 1 ? "list" : "lists"} found`;
 		}
+		if (isMusicSearch) {
+			const n = musicSearch.items.length;
+			return musicSearch.hasFailed
+				? ""
+				: `${n} ${n === 1 ? "result" : "results"} found`;
+		}
 		if (isPeopleSearch) {
-			const n = dialogPeopleResults.length;
-			if (n === 0) {
-				if (setupHint) return setupHint;
-				return trimmedDraft
-					? `No people found for ${trimmedDraft}`
-					: "No people found";
-			}
-			return `${n} ${n === 1 ? "person" : "people"} found`;
+			return `${peopleResultCount} ${peopleResultCount === 1 ? "person" : "people"} found`;
 		}
-		const n = dialogSearchResults.length;
-		const label = catalogueListingKind === "tv" ? "TV shows" : "films";
-		if (n === 0) {
-			if (setupHint) return setupHint;
-			return trimmedDraft
-				? `No ${label} found for ${trimmedDraft}`
-				: `No ${label} found`;
-		}
-		return `${n} ${label} found`;
+		return `${dialogSearchResults.length} ${catalogueResultNoun} found`;
 	}, [
 		isEmptyDraft,
+		searchFoundNothing,
 		searchLoading,
 		tagState.resultMode,
-		structuredSearch.needsSignIn,
 		structuredSearch.listResults.length,
+		isMusicSearch,
+		musicSearch.items.length,
+		musicSearch.hasFailed,
 		isPeopleSearch,
-		dialogPeopleResults.length,
+		peopleResultCount,
 		dialogSearchResults.length,
-		catalogueListingKind,
-		setupHint,
-		trimmedDraft,
+		catalogueResultNoun,
 	]);
 
 	const recentGenreOptions = useMemo(
@@ -1028,10 +1306,11 @@ export function CatalogSearchDialogRoot({
 				tagState.resultMode,
 				dialogSearchResults.length,
 				structuredSearch.listResults.length,
-				profileSearchHits.length,
+				peopleResultCount,
 				searchLoading ? "loading" : "idle",
 				recentQueries.length,
 				browsePreviewItems.length,
+				musicSearch.items.length,
 			].join("\0"),
 		[
 			isEmptyDraft,
@@ -1039,10 +1318,11 @@ export function CatalogSearchDialogRoot({
 			tagState.resultMode,
 			dialogSearchResults.length,
 			structuredSearch.listResults.length,
-			profileSearchHits.length,
+			peopleResultCount,
 			searchLoading,
 			recentQueries.length,
 			browsePreviewItems.length,
+			musicSearch.items.length,
 		],
 	);
 	const { showHeaderFade, showFooterFade } = useSheetScrollFades(
@@ -1050,6 +1330,25 @@ export function CatalogSearchDialogRoot({
 		showSheet,
 		searchBodyScrollContentKey,
 	);
+
+	useEffect(() => {
+		const el = searchBodyScrollRef.current;
+		if (!el || !showSheet || !isGameSearch || isEmptyDraft) return;
+		const onScroll = () => {
+			const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+			if (remaining > 280) return;
+			loadMoreGames();
+		};
+		el.addEventListener("scroll", onScroll, { passive: true });
+		onScroll();
+		return () => el.removeEventListener("scroll", onScroll);
+	}, [
+		isEmptyDraft,
+		isGameSearch,
+		loadMoreGames,
+		dialogSearchResults.length,
+		showSheet,
+	]);
 
 	// Re-read localStorage when route or genre locale changes so chip labels stay current.
 	useEffect(() => {
@@ -1142,6 +1441,8 @@ export function CatalogSearchDialogRoot({
 
 	/** Enter on catalogue drafts — commit to `/home?search=` or record recents only. */
 	const commitOrSubmitDraft = useCallback(() => {
+		// Music opens from its results; `/home?search=` only knows films and shows.
+		if (isMusicSearch) return;
 		// People mode opens via row tap — Enter just records the query.
 		if (isPeopleSearch) {
 			submitQuery();
@@ -1184,6 +1485,7 @@ export function CatalogSearchDialogRoot({
 		beginClose,
 		browseSurface,
 		catalogueListingKind,
+		isMusicSearch,
 		isPeopleSearch,
 		pathname,
 		router,
@@ -1199,6 +1501,7 @@ export function CatalogSearchDialogRoot({
 	};
 
 	const handleRecentPick = (entry: RecentSearchEntryV2) => {
+		returnFocusToField();
 		const { tags, freeText: restoredText } = restoreFromHomeSearchRecent(
 			entry,
 			recentGenreOptions,
@@ -1227,7 +1530,7 @@ export function CatalogSearchDialogRoot({
 
 	const handleCatalogSearchPick = (
 		id: number,
-		kindOverride?: "movie" | "tv",
+		kindOverride?: "movie" | "tv" | "game",
 	) => {
 		if (trimmedDraft || searchTags.length > 0) {
 			setRecentQueries(
@@ -1241,11 +1544,23 @@ export function CatalogSearchDialogRoot({
 		}
 		// Category body passes the row's own kind; legacy catalog grid relies on
 		// the Movies/Shows chip / media tag (people mode never hits this path).
-		const kind = kindOverride ?? catalogueListingKind;
+		const kind = kindOverride ?? (isGameSearch ? "game" : catalogueListingKind);
 		pendingNavigationRef.current =
-			kind === "tv" ? `/tv/${id}` : `/movies/${id}`;
+			kind === "tv"
+				? `/tv/${id}`
+				: kind === "game"
+					? `/games/${id}`
+					: `/movies/${id}`;
 		beginClose();
 	};
+
+	const handleMusicPick = useCallback(
+		(href: string) => {
+			pendingNavigationRef.current = href;
+			beginClose();
+		},
+		[beginClose],
+	);
 
 	const pickKeyboardFocusedResult = useCallback(() => {
 		if (keyboardResultIndex == null) return;
@@ -1257,7 +1572,10 @@ export function CatalogSearchDialogRoot({
 					handleRecentPick(pick.entry);
 					return;
 				case "studio":
-					handleStudioRailSelect(pick.selected ? null : pick.id);
+					handleStudioRailSelect(
+						pick.selected ? null : pick.id,
+						effectiveListingKind === "game" ? gameStudios : browseStudios,
+					);
 					return;
 				case "streaming":
 					handleStreamingRailSelect(pick.selected ? null : pick.id);
@@ -1267,6 +1585,9 @@ export function CatalogSearchDialogRoot({
 					return;
 				case "preview":
 					handlePreviewPick(pick.item);
+					return;
+				case "music":
+					handleMusicPick(pick.href);
 					return;
 				case "personRail":
 					handlePersonSelect(Number(pick.item.id), {
@@ -1286,8 +1607,28 @@ export function CatalogSearchDialogRoot({
 				}
 			}
 		}
+		if (searchFoundNothing) {
+			runEmptyStateAction();
+			return;
+		}
+		if (isMusicSearch) {
+			const hit = musicSearch.items[keyboardResultIndex];
+			if (hit) handleMusicPick(hit.href);
+			return;
+		}
 		if (isPeopleSearch) {
-			const hit = dialogPeopleResults[keyboardResultIndex];
+			const member = memberResults[keyboardResultIndex];
+			if (member) {
+				handleMemberSelect(member.handle);
+				return;
+			}
+			const artistIndex = keyboardResultIndex - memberResults.length;
+			const artist = artistResults[artistIndex];
+			if (artist) {
+				handleMusicPick(`/music/artists/${artist.id}`);
+				return;
+			}
+			const hit = dialogPeopleResults[artistIndex - artistResults.length];
 			if (!hit) return;
 			handlePersonSelect(hit.id, {
 				name: hit.name,
@@ -1299,11 +1640,16 @@ export function CatalogSearchDialogRoot({
 		if (!hit) return;
 		handleCatalogSearchPick(hit.id);
 	}, [
+		artistResults,
 		dialogPeopleResults,
 		dialogSearchResults,
 		emptyBrowseKeyboard.picks,
 		handleCatalogSearchPick,
 		handleGenreRailSelect,
+		handleMemberSelect,
+		handleMusicPick,
+		isMusicSearch,
+		musicSearch.items,
 		handlePersonSelect,
 		handlePreviewPick,
 		handleRecentPick,
@@ -1312,7 +1658,23 @@ export function CatalogSearchDialogRoot({
 		isEmptyDraft,
 		isPeopleSearch,
 		keyboardResultIndex,
+		memberResults,
+		runEmptyStateAction,
+		searchFoundNothing,
+		browseStudios,
+		effectiveListingKind,
+		gameStudios,
 	]);
+
+	const moveFocusOnScreen = useCallback(
+		(focusedIndex: number | null, direction: SearchDialogResultArrow) =>
+			moveSpatialFocus(
+				focusedIndex,
+				dialogRef.current ? readSpatialItems(dialogRef.current) : [],
+				direction,
+			),
+		[],
+	);
 
 	const searchDialogResultKeyboard = useMemo(
 		() => ({
@@ -1324,12 +1686,26 @@ export function CatalogSearchDialogRoot({
 			emptyBrowseSections: isEmptyDraft
 				? emptyBrowseKeyboard.sections
 				: undefined,
+			moveFocus:
+				(effectiveListingKind === "people" ||
+					isShowSearch ||
+					isGameSearch ||
+					isMusicSearch) &&
+				!searchFoundNothing
+					? moveFocusOnScreen
+					: undefined,
 			onFocusIndexChange: setKeyboardResultIndex,
 			onPickFocused: pickKeyboardFocusedResult,
 		}),
 		[
+			effectiveListingKind,
 			emptyBrowseKeyboard.sections,
+			moveFocusOnScreen,
+			searchFoundNothing,
 			isEmptyDraft,
+			isGameSearch,
+			isMusicSearch,
+			isShowSearch,
 			keyboardResultIndex,
 			pickKeyboardFocusedResult,
 			posterGridColumns,
@@ -1341,16 +1717,21 @@ export function CatalogSearchDialogRoot({
 
 	const tagSuggestionCount = useMemo(
 		() =>
-			rankTagSuggestions(
-				freeText,
-				browseStudios,
-				suggestionGenres,
-				catalogueListingKind,
-				searchTags,
-				browseStreamingProviders,
+			(isPeopleSearch || isMusicSearch
+				? rankPeopleTabSuggestions(freeText, searchTags)
+				: rankTagSuggestions(
+						freeText,
+						browseStudios,
+						suggestionGenres,
+						catalogueListingKind,
+						searchTags,
+						browseStreamingProviders,
+					)
 			).length,
 		[
 			freeText,
+			isMusicSearch,
+			isPeopleSearch,
 			browseStudios,
 			suggestionGenres,
 			catalogueListingKind,
@@ -1377,6 +1758,11 @@ export function CatalogSearchDialogRoot({
 			if (arrow) {
 				event.preventDefault();
 				const sections = emptyBrowseKeyboard.sections;
+				const { moveFocus } = searchDialogResultKeyboard;
+				if (moveFocus) {
+					setKeyboardResultIndex((prev) => moveFocus(prev, arrow));
+					return;
+				}
 				setKeyboardResultIndex((prev) =>
 					isEmptyDraft && sections.length > 0
 						? moveSearchDialogEmptyBrowseFocus(prev, sections, arrow)
@@ -1404,6 +1790,7 @@ export function CatalogSearchDialogRoot({
 		searchDialogResultKeyboardEnabled,
 		tagSuggestionCount,
 		searchDialogKeyboardResultCount,
+		searchDialogResultKeyboard,
 		posterGridColumns,
 		searchDialogResultKeyboardLayout,
 		keyboardResultIndex,
@@ -1411,6 +1798,24 @@ export function CatalogSearchDialogRoot({
 		isEmptyDraft,
 		emptyBrowseKeyboard.sections,
 	]);
+
+	const emptyState = searchFoundNothing ? (
+		<SearchDialogEmptyState
+			key={resultMode}
+			mode={resultMode}
+			title={emptyStateCopy.title}
+			description={setupHint ?? emptyStateCopy.description}
+			action={
+				listsNeedSignIn
+					? { label: "Sign in", onPress: runEmptyStateAction }
+					: emptyStateAction
+						? { label: emptyStateAction.label, onPress: runEmptyStateAction }
+						: null
+			}
+			actionPending={emptyStateActionPending}
+			keyboardFocused={keyboardResultIndex === 0}
+		/>
+	) : null;
 
 	const catalogSearchDialog = (
 		<dialog
@@ -1473,12 +1878,20 @@ export function CatalogSearchDialogRoot({
 					{showSheet && panelLayout ? (
 						<motion.div
 							key="home-sticky-search-panel"
+							ref={panelRef}
 							className={cn(
 								// Clip horizontal overflow while width animates; body scrolls vertically inside.
 								// Panel is absolute inside a viewport-fixed dialog (portaled to body).
 								"absolute z-10 flex min-w-0 origin-top flex-col gap-2.5 overflow-hidden rounded-4xl bg-card text-foreground",
+								"transition-[height] duration-[260ms] ease-[cubic-bezier(0.165,0.84,0.44,1)] motion-reduce:transition-none",
 							)}
-							style={{ maxHeight: panelLayout.maxHeight }}
+							style={{
+								maxHeight: panelLayout.maxHeight,
+								height:
+									fittedPanelHeight === null
+										? undefined
+										: Math.min(fittedPanelHeight, panelLayout.maxHeight),
+							}}
 							initial={
 								reduceMotion
 									? {
@@ -1524,7 +1937,7 @@ export function CatalogSearchDialogRoot({
 							}
 						>
 							<h2 id={titleId} className="sr-only">
-								Search films, TV, and people
+								Search films, TV, people, games, and music
 							</h2>
 							<div className="relative shrink-0 px-2.5 pt-2.5">
 								<form
@@ -1548,13 +1961,14 @@ export function CatalogSearchDialogRoot({
 												key={searchTagKey(tag)}
 												tag={tag}
 												density="dialog"
-												onRemove={() =>
+												onRemove={() => {
+													returnFocusToField();
 													setSearchTags((prev) =>
 														prev.filter(
 															(row) => searchTagKey(row) !== searchTagKey(tag),
 														),
-													)
-												}
+													);
+												}}
 											/>
 										))}
 										{/* Query + “in Movies” chip read as one phrase (Figma search bar). */}
@@ -1565,10 +1979,15 @@ export function CatalogSearchDialogRoot({
 												onTagsChange={setSearchTags}
 												inputValue={freeText}
 												onInputValueChange={setFreeText}
-												studios={browseStudios}
-												streamingProviders={browseStreamingProviders}
-												genres={suggestionGenres}
+												studios={isGameSearch ? gameStudios : browseStudios}
+												streamingProviders={
+													isGameSearch ? [] : browseStreamingProviders
+												}
+												genres={isGameSearch ? [] : suggestionGenres}
 												listingKind={catalogueListingKind}
+												peopleTab={isPeopleSearch || isMusicSearch}
+												completionNames={completionNames}
+												onCompletionChange={setTabFinishesName}
 												onSubmit={commitOrSubmitDraft}
 												onTabCycleListingKind={handleListingKindCycle}
 												hideTags
@@ -1588,6 +2007,7 @@ export function CatalogSearchDialogRoot({
 													<SearchDialogMediaChip
 														listingKind={effectiveListingKind}
 														onToggle={handleListingKindCycle}
+														tabIsTaken={tabFinishesName}
 													/>
 												</>
 											) : null}
@@ -1630,7 +2050,10 @@ export function CatalogSearchDialogRoot({
 							) : null}
 
 							{/* Nested canvas well under the search bar — on the raised `bg-card` shell. */}
-							<div className="relative mx-2.5 mb-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[1.75rem] bg-background">
+							<div
+								ref={wellRef}
+								className="relative mx-2.5 mb-0 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[1.75rem] bg-background"
+							>
 								<SearchDialogBodyScrims
 									showHeaderFade={showHeaderFade}
 									showFooterFade={showFooterFade}
@@ -1638,9 +2061,18 @@ export function CatalogSearchDialogRoot({
 								<div
 									ref={searchBodyScrollRef}
 									data-lenis-prevent-wheel
-									className="scrollbar-none min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain [-webkit-overflow-scrolling:touch]"
+									className="scrollbar-none flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-y-contain [-webkit-overflow-scrolling:touch]"
 								>
-									<div className="flex min-w-0 max-w-full flex-col gap-2.5 px-2.5 py-2.5">
+									<div
+										ref={contentRef}
+										className="flex min-w-0 max-w-full shrink-0 flex-col gap-2.5 px-2.5 py-2.5"
+									>
+										{isEmptyDraft ? (
+											<LogPlayingRow
+												className="bg-card"
+												onOpen={() => beginClose()}
+											/>
+										) : null}
 										{tagState.resultMode === "lists" ? (
 											<div
 												className="flex flex-col"
@@ -1652,19 +2084,8 @@ export function CatalogSearchDialogRoot({
 														{searchResultsStatusMessage}
 													</span>
 												) : null}
-												{structuredSearch.needsSignIn ? (
-													<p className="text-muted-foreground text-xs leading-relaxed">
-														<button
-															type="button"
-															className="font-medium text-foreground underline-offset-2 [@media(hover:hover)]:hover:underline"
-															onClick={() => openGuestAccountDialog()}
-														>
-															Sign in
-														</button>{" "}
-														to search your lists.
-													</p>
-												) : searchLoading &&
-													structuredSearch.listResults.length === 0 ? (
+												{searchLoading &&
+												structuredSearch.listResults.length === 0 ? (
 													<SearchDialogListSkeleton />
 												) : structuredSearch.listResults.length > 0 ? (
 													<div className={cn(searchLoading && "opacity-55")}>
@@ -1674,13 +2095,22 @@ export function CatalogSearchDialogRoot({
 														/>
 													</div>
 												) : (
-													<p className="text-muted-foreground text-xs leading-relaxed">
-														{trimmedDraft
-															? `No lists match “${trimmedDraft}”.`
-															: "You have no lists yet."}
-													</p>
+													emptyState
 												)}
 											</div>
+										) : isMusicSearch ? (
+											<SearchDialogMusic
+												search={musicSearch}
+												focusedIndex={keyboardResultIndex}
+												indexBase={
+													isEmptyDraft
+														? (emptyBrowseKeyboard.indexBase.preview ?? 0)
+														: 0
+												}
+												onPick={handleMusicPick}
+												statusMessage={searchResultsStatusMessage}
+												emptyState={emptyState}
+											/>
 										) : isEmptyDraft ? (
 											<motion.div
 												key={effectiveListingKind}
@@ -1689,7 +2119,27 @@ export function CatalogSearchDialogRoot({
 												animate={SEARCH_DIALOG_TAB_PANE_ANIMATE}
 												transition={SEARCH_DIALOG_TAB_PANE_TRANSITION}
 											>
-												{effectiveListingKind !== "people" ? (
+												{emptyBrowseIsGames ? (
+													<SearchDialogStudioRail
+														studios={gameStudios}
+														selectedStudioId={tagState.studioId}
+														onSelectStudio={(id) =>
+															handleStudioRailSelect(id, gameStudios)
+														}
+														loading={gameStudiosLoading}
+														listingKind="game"
+														keyboardFocusedIndex={
+															searchDialogResultKeyboardEnabled
+																? keyboardResultIndex
+																: null
+														}
+														resultIndexBase={
+															emptyBrowseKeyboard.indexBase.studios ?? 0
+														}
+													/>
+												) : null}
+
+												{showFilmBrowseRails ? (
 													<SearchDialogStudioRail
 														studios={browseStudios}
 														selectedStudioId={tagState.studioId}
@@ -1707,12 +2157,12 @@ export function CatalogSearchDialogRoot({
 													/>
 												) : null}
 
-												{effectiveListingKind !== "people" ? (
+												{showFilmBrowseRails ? (
 													browseStreamingNeedsRegion ? (
 														<p className="px-0.5 text-muted-foreground text-xs leading-relaxed">
 															Set your watch region in{" "}
 															<Link
-																href="/me/settings"
+																href="/me/settings/catalogue"
 																className="font-medium text-foreground underline-offset-2 [@media(hover:hover)]:hover:underline"
 																onClick={() => beginClose()}
 															>
@@ -1739,7 +2189,7 @@ export function CatalogSearchDialogRoot({
 													)
 												) : null}
 
-												{effectiveListingKind !== "people" ? (
+												{showFilmBrowseRails ? (
 													<SearchDialogGenreRail
 														genres={suggestionGenres}
 														listingKind={catalogueListingKind}
@@ -1757,7 +2207,28 @@ export function CatalogSearchDialogRoot({
 													/>
 												) : null}
 
-												{effectiveListingKind !== "people" ? (
+												{effectiveListingKind === "tv" ? (
+													<SearchDialogShowRail
+														shows={browsePreviewItems.map((item) => ({
+															id: item.id,
+															title: item.title,
+															posterUrl: item.posterUrl,
+															backdropUrl: item.backdropUrl ?? null,
+															firstAirYear: item.firstAirYear ?? null,
+														}))}
+														loading={browsePreviewLoading}
+														label="Popular shows"
+														focusedIndex={
+															searchDialogResultKeyboardEnabled
+																? keyboardResultIndex
+																: null
+														}
+														indexBase={
+															emptyBrowseKeyboard.indexBase.preview ?? 0
+														}
+														onPick={handleCatalogSearchPick}
+													/>
+												) : effectiveListingKind !== "people" ? (
 													browsePreviewLoading &&
 													browsePreviewItems.length === 0 ? (
 														<>
@@ -1788,48 +2259,58 @@ export function CatalogSearchDialogRoot({
 													)
 												) : null}
 												{emptyBrowseIsPeople ? (
-													popularPeopleLoading ? (
-														<SearchDialogCastCrewResults
-															results={[]}
-															loading
-															heading="Popular people"
-															onSelect={() => undefined}
-														/>
-													) : popularPeopleResults.length > 0 ? (
-														<SearchDialogCastCrewResults
-															results={popularPeopleResults}
-															loading={false}
-															heading="Popular people"
-															keyboardFocusedIndex={
-																searchDialogResultKeyboardEnabled
-																	? keyboardResultIndex
-																	: null
-															}
-															resultIndexBase={
+													<SearchDialogArtists
+														title="Popular artists"
+														artists={popularArtists.artists}
+														isLoading={popularArtists.isLoading}
+														focusedIndex={keyboardResultIndex}
+														indexBase={
+															emptyBrowseKeyboard.indexBase.popularArtists ?? 0
+														}
+														onSelect={(artist) =>
+															handleMusicPick(`/music/artists/${artist.id}`)
+														}
+													/>
+												) : null}
+												{emptyBrowseIsPeople &&
+												(popularArtists.isLoading ||
+													popularArtists.artists.length > 0) ? (
+													<h3 className="px-1 pt-2 font-medium text-muted-foreground text-xs">
+														Popular people
+													</h3>
+												) : null}
+												{emptyBrowseIsPeople ? (
+													popularPeopleResults.length > 0 ? (
+														<PeopleBrowseWall
+															people={popularPeopleResults}
+															label="Popular people"
+															focusedIndex={keyboardResultIndex}
+															indexBase={
 																emptyBrowseKeyboard.indexBase.popularPeople ?? 0
 															}
-															onSelect={(id) => {
-																const hit = popularPeopleResults.find(
-																	(row) => row.id === id,
-																);
-																handlePersonSelect(id, {
-																	name: hit?.name,
-																	imageUrl: hit?.profileUrl ?? null,
-																});
-															}}
+															onSelect={(person) =>
+																handlePersonSelect(person.id, {
+																	name: person.name,
+																	imageUrl: person.profileUrl,
+																})
+															}
 														/>
+													) : popularPeopleLoading ? (
+														<PeopleWallSkeleton isBrowse />
 													) : (
 														<p className="px-0.5 text-muted-foreground text-xs leading-relaxed">
-															Popular people could not load right now.
+															Couldn't load popular people. Search for a name
+															instead.
 														</p>
 													)
-												) : (
+												) : emptyBrowseIsGames ? null : (
 													<>
 														{popularPeopleRail}
 														{!popularPeopleLoading &&
 														popularPeopleRailItems.length === 0 ? (
 															<p className="px-0.5 text-muted-foreground text-xs leading-relaxed">
-																Trending cast could not load right now.
+																Couldn't load trending cast. Search for a name
+																instead.
 															</p>
 														) : null}
 													</>
@@ -1846,44 +2327,33 @@ export function CatalogSearchDialogRoot({
 														{searchResultsStatusMessage}
 													</span>
 												) : null}
-												{searchLoading && dialogPeopleResults.length === 0 ? (
-													<SearchDialogCastCrewResults
-														results={[]}
-														loading
-														onSelect={() => undefined}
+												{searchFoundNothing ? (
+													emptyState
+												) : (
+													<SearchDialogPeopleTab
+														query={freeText}
+														members={memberResults}
+														artists={artistResults}
+														artistsLoading={artistSearch.isLoading}
+														onSelectArtist={(artist) =>
+															handleMusicPick(`/music/artists/${artist.id}`)
+														}
+														castCrew={dialogPeopleResults}
+														loading={searchLoading}
+														keyboardFocusedIndex={
+															searchDialogResultKeyboardEnabled
+																? keyboardResultIndex
+																: null
+														}
+														onSelectMember={handleMemberSelect}
+														onSelectPerson={(hit) =>
+															handlePersonSelect(hit.id, {
+																name: hit.name,
+																imageUrl: hit.profileUrl,
+															})
+														}
 													/>
-												) : null}
-												{dialogPeopleResults.length > 0 ? (
-													<div className={cn(searchLoading && "opacity-55")}>
-														<SearchDialogCastCrewResults
-															results={dialogPeopleResults}
-															loading={false}
-															keyboardFocusedIndex={
-																searchDialogResultKeyboardEnabled
-																	? keyboardResultIndex
-																	: null
-															}
-															onSelect={(id) => {
-																const hit = dialogPeopleResults.find(
-																	(row) => row.id === id,
-																);
-																handlePersonSelect(id, {
-																	name: hit?.name,
-																	imageUrl: hit?.profileUrl ?? null,
-																});
-															}}
-														/>
-													</div>
-												) : !searchLoading ? (
-													<p className="text-muted-foreground text-xs leading-relaxed">
-														{setupHint ?? (
-															<>
-																No people found
-																{trimmedDraft ? ` for “${trimmedDraft}”` : ""}.
-															</>
-														)}
-													</p>
-												) : null}
+												)}
 											</div>
 										) : (
 											<div
@@ -1901,26 +2371,52 @@ export function CatalogSearchDialogRoot({
 														studioId={selectedStudioTag.id}
 														name={selectedStudioTag.name}
 														logoUrl={selectedStudioTag.logoUrl}
+														isGameStudio={studioUsesOwnLogo(selectedStudioTag)}
 													/>
 												) : null}
-												{searchLoading && dialogSearchResults.length === 0 ? (
+												{isShowSearch &&
+												(searchLoading || dialogSearchResults.length > 0) ? (
+													<div className={cn(searchLoading && "opacity-55")}>
+														<SearchDialogShowGrid
+															shows={dialogSearchResults.map((hit) => ({
+																id: hit.id,
+																title: hit.title,
+																posterUrl: hit.poster_url,
+																backdropUrl: hit.backdrop_url ?? null,
+																firstAirYear:
+																	hit.first_air_date?.slice(0, 4) || null,
+															}))}
+															loading={searchLoading}
+															label={catalogueResultLabel}
+															focusedIndex={
+																searchDialogResultKeyboardEnabled
+																	? keyboardResultIndex
+																	: null
+															}
+															onPick={handleCatalogSearchPick}
+														/>
+													</div>
+												) : null}
+												{!isShowSearch &&
+												searchLoading &&
+												dialogSearchResults.length === 0 ? (
 													<SearchDialogPosterGrid
 														items={[]}
 														loading
 														onPick={() => undefined}
-														label={
-															catalogueListingKind === "tv" ? "Shows" : "Movies"
-														}
+														label={catalogueResultLabel}
 													/>
 												) : null}
-												{dialogSearchResults.length > 0 ? (
+												{!isShowSearch && dialogSearchResults.length > 0 ? (
 													<div className={cn(searchLoading && "opacity-55")}>
 														<SearchDialogPosterGrid
 															items={dialogSearchResults.map((hit) => ({
 																id: hit.id,
 																title: hit.title,
 																posterUrl: hit.poster_url,
-																listingKind: catalogueListingKind,
+																listingKind: isGameSearch
+																	? "game"
+																	: catalogueListingKind,
 															}))}
 															keyboardFocusedIndex={
 																searchDialogResultKeyboardEnabled
@@ -1930,30 +2426,12 @@ export function CatalogSearchDialogRoot({
 															onPick={(item) =>
 																handleCatalogSearchPick(item.id)
 															}
-															label={
-																catalogueListingKind === "tv"
-																	? "Shows"
-																	: "Movies"
-															}
+															label={catalogueResultLabel}
 														/>
 													</div>
-												) : !searchLoading ? (
-													<p className="text-muted-foreground text-xs leading-relaxed">
-														{setupHint ??
-															(catalogueTagsActive && !trimmedDraft ? (
-																"Nothing matched all filters — try removing a tag."
-															) : (
-																<>
-																	No{" "}
-																	{catalogueListingKind === "tv"
-																		? "TV shows"
-																		: "films"}{" "}
-																	found
-																	{trimmedDraft ? ` for “${trimmedDraft}”` : ""}
-																	.
-																</>
-															))}
-													</p>
+												) : !searchLoading &&
+													dialogSearchResults.length === 0 ? (
+													emptyState
 												) : null}
 											</div>
 										)}
@@ -1963,14 +2441,9 @@ export function CatalogSearchDialogRoot({
 							<SearchDialogFooter
 								resultCount={footerResultCount}
 								listingKind={effectiveListingKind}
-								resultMode={
-									tagState.resultMode === "lists"
-										? "lists"
-										: isPeopleSearch
-											? "people"
-											: catalogueListingKind
-								}
+								resultMode={resultMode}
 								isEmptyDraft={isEmptyDraft}
+								tabFinishesName={tabFinishesName}
 								studioFound={Boolean(selectedStudioTag) && !isEmptyDraft}
 							/>
 						</motion.div>
@@ -2375,17 +2848,7 @@ export function HomeStickySearch() {
 								<>
 									{committedSearchDisplay.tags.map((tag) => (
 										<SearchTagPill
-											key={
-												tag.kind === "studio"
-													? `studio-${tag.id}`
-													: tag.kind === "genre"
-														? `genre-${tag.listingKind}-${tag.id}`
-														: tag.kind === "curated"
-															? `curated-${tag.slug}`
-															: tag.kind === "media"
-																? `media-${tag.listingKind}`
-																: "lists"
-											}
+											key={searchTagKey(tag)}
 											tag={tag}
 											variant="display"
 											density="compact"

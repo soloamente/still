@@ -124,6 +124,7 @@ function MovieCastCrewArcCard({
 						name: person.name,
 						profilePath: person.profilePath,
 						roleHint: person.subtitle ?? undefined,
+						roleKind: person.kind,
 					})
 				}
 			>

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { CinemaSoundProvider } from "@/components/cinema/sound-provider";
 import { BadgeWatcher } from "@/components/gamification/badge-watcher";
+import { CinemaCardUpgradeWatcher } from "@/components/gamification/cinema-card/cinema-card-upgrade-watcher";
 import { StreakAudioWatcher } from "@/components/gamification/streak-audio-watcher";
 
 /**
@@ -24,6 +25,7 @@ export function AppPatronAudioScope({
 			{gamificationWatchers ? (
 				<>
 					<BadgeWatcher />
+					<CinemaCardUpgradeWatcher />
 					<StreakAudioWatcher />
 				</>
 			) : null}

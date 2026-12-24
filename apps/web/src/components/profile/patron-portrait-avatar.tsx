@@ -5,6 +5,7 @@ import Image from "next/image";
 import type { CSSProperties } from "react";
 import { profilePatronAvatarImageUrl } from "@/lib/profile-avatar";
 import { profileMediaCacheKey } from "@/lib/profile-media-cache-key";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
 export type PatronPortraitAvatarProps = {
@@ -73,7 +74,8 @@ export function PatronPortraitAvatar({
 				// eslint-disable-next-line @next/next/no-img-element -- animated patron portraits must use native img
 				// biome-ignore lint/performance/noImgElement: animated GIF/WebP avatars require native img
 				<img
-					src={portraitSrc}
+					src={tmdbCorsSrc(portraitSrc)}
+					crossOrigin={tmdbCrossOrigin(portraitSrc)}
 					alt=""
 					{...(fillsContainer ? {} : { width, height })}
 					style={fillsContainer ? undefined : style}
@@ -86,7 +88,8 @@ export function PatronPortraitAvatar({
 		if (fillsContainer) {
 			return (
 				<Image
-					src={portraitSrc}
+					src={tmdbCorsSrc(portraitSrc)}
+					crossOrigin={tmdbCrossOrigin(portraitSrc)}
 					alt=""
 					fill
 					unoptimized
@@ -98,7 +101,8 @@ export function PatronPortraitAvatar({
 
 		return (
 			<Image
-				src={portraitSrc}
+				src={tmdbCorsSrc(portraitSrc)}
+				crossOrigin={tmdbCrossOrigin(portraitSrc)}
 				alt=""
 				width={width}
 				height={height}

@@ -1,15 +1,11 @@
 "use client";
 
 import { Button } from "@still/ui/components/button";
-import { MailCheck } from "lucide-react";
 import { useState } from "react";
 
 import { MeClearLibraryDialog } from "@/components/profile/me-clear-library-dialog";
 import { MeDeleteAccountDialog } from "@/components/profile/me-delete-account-dialog";
-import {
-	MeSettingsPanel,
-	MeSettingsSection,
-} from "@/components/profile/me-settings-layout";
+import { SettingsGroup, SettingsRow } from "@/components/profile/settings-rows";
 
 type OpenDialog = "clear" | "delete" | null;
 
@@ -20,63 +16,53 @@ export function MeDangerZone() {
 	const [deletionEmailSent, setDeletionEmailSent] = useState(false);
 
 	return (
-		<MeSettingsSection
-			className="flex-none"
-			title="Danger zone"
-			description="Destructive actions — both ask you to confirm, and account deletion is verified by email."
-		>
-			<MeSettingsPanel className="flex-none space-y-6">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<div className="max-w-prose">
-						<p className="font-medium text-foreground text-sm">
-							Clear library data
-						</p>
-						<p className="mt-1 text-muted-foreground text-sm leading-relaxed">
-							Remove your diary, ratings, watchlist, TV progress, streaks, and
-							badges. Reviews, lists, and followers stay.
-						</p>
-						{clearedAt ? (
-							<p className="mt-1 text-emerald-500 text-sm">Library cleared.</p>
-						) : null}
-					</div>
-					<Button
-						type="button"
-						variant="destructive"
-						size="pill"
-						className="border-transparent"
-						onClick={() => setOpenDialog("clear")}
-					>
-						Clear library…
-					</Button>
-				</div>
-
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<div className="max-w-prose">
-						<p className="font-medium text-foreground text-sm">
-							Delete account
-						</p>
-						<p className="mt-1 text-muted-foreground text-sm leading-relaxed">
-							Permanently delete your account and everything in it. Confirmed by
-							a link sent to your email.
-						</p>
-						{deletionEmailSent ? (
-							<p className="mt-1 flex items-center gap-1.5 text-foreground text-sm">
-								<MailCheck className="size-4" aria-hidden />
-								Check your inbox — the deletion link expires in 24 hours.
-							</p>
-						) : null}
-					</div>
-					<Button
-						type="button"
-						variant="destructive"
-						size="pill"
-						className="border-transparent"
-						onClick={() => setOpenDialog("delete")}
-					>
-						Delete account…
-					</Button>
-				</div>
-			</MeSettingsPanel>
+		<SettingsGroup title="Danger zone">
+			<SettingsRow
+				title="Clear library data"
+				description={
+					clearedAt ? (
+						<span className="text-foreground" role="status">
+							Library cleared.
+						</span>
+					) : (
+						"Removes your diary, ratings, watchlist, TV progress, streaks and badges. Reviews, lists and followers stay."
+					)
+				}
+				stacked
+			>
+				<Button
+					type="button"
+					variant="destructive"
+					size="pill"
+					className="border-transparent"
+					onClick={() => setOpenDialog("clear")}
+				>
+					Clear library
+				</Button>
+			</SettingsRow>
+			<SettingsRow
+				title="Delete account"
+				description={
+					deletionEmailSent ? (
+						<span className="text-foreground" role="status">
+							Check your inbox. The deletion link expires in 24 hours.
+						</span>
+					) : (
+						"Deletes your account and everything in it, once you open the link we email you."
+					)
+				}
+				stacked
+			>
+				<Button
+					type="button"
+					variant="destructive"
+					size="pill"
+					className="border-transparent"
+					onClick={() => setOpenDialog("delete")}
+				>
+					Delete account
+				</Button>
+			</SettingsRow>
 
 			<MeClearLibraryDialog
 				open={openDialog === "clear"}
@@ -94,6 +80,6 @@ export function MeDangerZone() {
 				onClose={() => setOpenDialog(null)}
 				onEmailSent={() => setDeletionEmailSent(true)}
 			/>
-		</MeSettingsSection>
+		</SettingsGroup>
 	);
 }

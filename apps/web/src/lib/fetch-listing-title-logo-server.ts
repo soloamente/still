@@ -18,7 +18,8 @@ export const fetchListingTitleLogoUrlServer = cache(
 					: await api.api.movies({ id })["title-logo"].get();
 			const logoPath = (res.data as { logoPath?: string | null } | null)
 				?.logoPath;
-			return tmdbLogoUrlFromPath(logoPath, "w500");
+			// Original: the lockup is ~34rem wide (2x on HiDPI), w500 upscaled soft.
+			return tmdbLogoUrlFromPath(logoPath, "original");
 		} catch {
 			return null;
 		}

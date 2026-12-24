@@ -10,7 +10,7 @@ export type MeCompanionCode = {
 	expiresAt: string;
 };
 
-/** Signed-in companion devices for Settings → Profile. */
+/** Signed-in companion devices for Settings → Connections. */
 export async function fetchMeCompanionStatus(): Promise<MeCompanionStatus | null> {
 	const res = await fetch(`${stillApiOrigin()}/api/me/companion`, {
 		credentials: "include",

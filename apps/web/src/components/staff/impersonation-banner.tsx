@@ -2,9 +2,9 @@
 
 import { Button } from "@still/ui/components/button";
 import { useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/staff-error-message";
+import { toast } from "@/lib/toast";
 
 /**
  * Sticky banner shown across the app while a staff member is impersonating
@@ -21,14 +21,14 @@ export function ImpersonationBanner({ name }: { name: string }) {
 			const res = await api.api.staff["stop-impersonating"].post();
 			if (res.error) {
 				toast.error(
-					errorMessage(res.error.value, "Could not stop impersonating"),
+					errorMessage(res.error.value, "Couldn't stop impersonating"),
 				);
 				return;
 			}
 			toast.success("Stopped impersonating");
 			window.location.href = "/staff";
 		} catch (err) {
-			toast.error(errorMessage(err, "Could not stop impersonating"));
+			toast.error(errorMessage(err, "Couldn't stop impersonating"));
 		} finally {
 			setStopping(false);
 		}

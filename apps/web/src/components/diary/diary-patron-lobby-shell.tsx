@@ -14,6 +14,7 @@ import {
 	LobbyNavigationProvider,
 	useLobbyNavigation,
 } from "@/components/lobby/lobby-navigation-provider";
+import { MusicDiary } from "@/components/music/music-diary";
 import {
 	buildDiaryLobbyHref,
 	formatDiaryDecadeLabel,
@@ -104,9 +105,9 @@ function DiaryPatronLobbyBody(props: DiaryPatronLobbyShellProps) {
 				"overflow-visible",
 			)}
 		>
-			<DiaryLobbyChrome />
+			{ledgerTab === "music" ? <MusicDiary /> : <DiaryLobbyChrome />}
 
-			{!hasRows ? (
+			{ledgerTab === "music" ? null : !hasRows ? (
 				<div className="flex min-h-0 flex-1 flex-col items-center justify-center px-1 py-6 sm:px-4 sm:py-10">
 					<div
 						className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-border border-dashed bg-card/40 px-6 py-12 text-center sm:px-10 sm:py-14"

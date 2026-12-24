@@ -40,9 +40,10 @@ export type GameResource<T> =
 	| { status: "ready"; data: T }
 	| { status: "error" };
 
-function useGameResource<T>(
+/** One game endpoint, loaded after the page paints. */
+export function useGameResource<T>(
 	gameId: number,
-	path: "media" | "credits",
+	path: "media" | "credits" | "extras" | "awards",
 ): GameResource<T> {
 	const [state, setState] = useState<GameResource<T>>({ status: "loading" });
 	useEffect(() => {

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { contentPrivatePayload } from "./content-private";
 
 import type { DiscordActivityDisplay } from "./discord-activity";
 import { computePatronEntitlements } from "./patron-entitlements";
@@ -62,6 +63,16 @@ mock.module("./discord-activity-metadata-cache", () => ({
 	fetchProfileAccessByHandle: fetchProfileAccessByHandleMock,
 	fetchDiscordActivityProfileMetadata: fetchDiscordActivityProfileMetadataMock,
 	invalidateDiscordActivityMetadata: mock(async () => {}),
+}));
+
+const readChosenStatusMock = mock(async (): Promise<string | null> => null);
+
+mock.module("./presence-redis", () => ({
+	getPresenceRedis: () => ({
+		hmget: async (_key: string, userId: string) => ({
+			[userId]: await readChosenStatusMock(),
+		}),
+	}),
 }));
 
 mock.module("./mutual-follow-cache", () => ({
@@ -158,7 +169,7 @@ describe("fetchProfileDiscordActivity", () => {
 		});
 	});
 
-	test("404 for private profile when viewer is not owner", async () => {
+	test("403 for private profile when viewer is not owner", async () => {
 		const result = await fetchProfileDiscordActivity({
 			handle: "private",
 			viewerId: VIEWER_ID,
@@ -166,9 +177,32 @@ describe("fetchProfileDiscordActivity", () => {
 
 		expect(result).toEqual({
 			ok: false,
-			status: 404,
-			error: "Not found",
+			status: 403,
+			error: contentPrivatePayload("profile"),
 		});
+	});
+
+	test("appearing offline hides activity from a mutual follow, not the owner", async () => {
+		fetchMutualFollowingIdsMock.mockImplementation(async () => [OWNER_ID]);
+		const visibleTo = async (viewerId: string) => {
+			const result = await fetchProfileDiscordActivity({
+				handle: "owner",
+				viewerId,
+			});
+			return result.ok && result.body.visible;
+		};
+
+		expect(await visibleTo(VIEWER_ID)).toBe(true);
+
+		readChosenStatusMock.mockImplementation(async () => "offline");
+		expect(await visibleTo(VIEWER_ID)).toBe(false);
+		expect(await visibleTo(OWNER_ID)).toBe(true);
+
+		readChosenStatusMock.mockImplementation(async () => {
+			throw new Error("Redis is down");
+		});
+		expect(await visibleTo(VIEWER_ID)).toBe(false);
+		readChosenStatusMock.mockImplementation(async () => null);
 	});
 
 	test("unsigned viewer always receives visible false", async () => {

@@ -4,8 +4,8 @@ import { cn } from "@still/ui/lib/utils";
 import { animate, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-
 import { useWatchlistProviderFlyMotion } from "@/components/watchlist/watchlist-provider-fly-context";
+import { tmdbCorsSrc, tmdbCrossOrigin } from "@/lib/tmdb-poster-url";
 import {
 	type WatchlistFlyPathEasing,
 	watchlistFlyPathProgress,
@@ -99,7 +99,8 @@ export function WatchlistProviderFlyLayer() {
 			{src ? (
 				// biome-ignore lint/performance/noImgElement: ephemeral fly ghost
 				<img
-					src={src}
+					src={tmdbCorsSrc(src)}
+					crossOrigin={tmdbCrossOrigin(src)}
 					alt=""
 					className="size-full object-cover"
 					decoding="async"

@@ -4,10 +4,13 @@ import { cacheLife, cacheTag } from "next/cache";
 import { JournalCatalogueGrid } from "@/components/journal/journal-catalogue-grid";
 import { APP_NAME } from "@/lib/app-brand";
 import { fetchJournalPosts, JOURNAL_CACHE_TAG } from "@/lib/fetch-journal";
-import {
-	OG_DEFAULT_PATH,
-	ogImageMetadataFields,
-} from "@/lib/og/og-image-metadata";
+import { shareImageMetadataFields } from "@/lib/link-previews/share-image";
+import { OG_DEFAULT_PATH } from "@/lib/og/og-image-metadata";
+
+const share = shareImageMetadataFields("/journal", {
+	url: OG_DEFAULT_PATH,
+	alt: `${APP_NAME} Journal`,
+});
 
 export const metadata: Metadata = {
 	title: "Journal",
@@ -19,11 +22,11 @@ export const metadata: Metadata = {
 		description: `Essays and editorial from ${APP_NAME} on film, TV, and taste.`,
 		url: "/journal",
 		type: "website",
-		...ogImageMetadataFields(OG_DEFAULT_PATH, `${APP_NAME} Journal`).openGraph,
+		...share.openGraph,
 	},
 	twitter: {
 		title: `Journal — ${APP_NAME}`,
-		...ogImageMetadataFields(OG_DEFAULT_PATH, `${APP_NAME} Journal`).twitter,
+		...share.twitter,
 	},
 };
 

@@ -1,51 +1,40 @@
-"use client";
-
 import { ShimmerBone } from "@still/ui/components/skeleton-shimmer";
 
-import { HOME_COMMUNITY_RANKS_PODIUM_TRAY_CLASSNAME } from "@/lib/home-community-ranks-layout";
-
-const COMMUNITY_RANKS_ROW_SKELETON_KEYS = [
-	"row-a",
-	"row-b",
-	"row-c",
-	"row-d",
-	"row-e",
+const PANEL_CLASSNAMES = [
+	"order-2 h-72 sm:order-1",
+	"order-1 col-span-2 h-88 sm:order-2 sm:col-span-1 sm:h-100",
+	"order-3 h-72",
 ] as const;
+const ROW_KEYS = ["a", "b", "c", "d", "e"] as const;
 
-/** Placeholder podium + rows while deferred leaderboard maps load. */
+/** The rank board's shape: three panels, the standing line, then rows. */
 export function CommunityRanksSkeleton() {
 	return (
 		<div
-			className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-2"
+			className="mx-auto flex w-full max-w-4xl flex-col gap-6 pt-2"
 			aria-busy
 			aria-live="polite"
 		>
-			<p className="sr-only">Loading rankings…</p>
-			<div className={HOME_COMMUNITY_RANKS_PODIUM_TRAY_CLASSNAME}>
-				<div className="flex items-end justify-center gap-3">
+			<p className="sr-only">Loading ranks…</p>
+			<div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1.2fr_1fr]">
+				{PANEL_CLASSNAMES.map((className) => (
 					<ShimmerBone
-						className="h-44 w-24 rounded-t-2xl bg-background"
-						aria-hidden
-					/>
-					<ShimmerBone
-						className="h-52 w-28 rounded-t-2xl bg-background"
-						aria-hidden
-					/>
-					<ShimmerBone
-						className="h-40 w-24 rounded-t-2xl bg-background"
-						aria-hidden
-					/>
-				</div>
-			</div>
-			<ul className="flex flex-col gap-2">
-				{COMMUNITY_RANKS_ROW_SKELETON_KEYS.map((rowKey) => (
-					<ShimmerBone
-						key={`community-ranks-row-skel-${rowKey}`}
-						className="h-12 w-full rounded-xl bg-background"
+						key={className}
+						className={`rounded-[1.75rem] bg-background ${className}`}
 						aria-hidden
 					/>
 				))}
-			</ul>
+			</div>
+			<div className="h-6" />
+			<div className="flex flex-col gap-2">
+				{ROW_KEYS.map((key) => (
+					<ShimmerBone
+						key={key}
+						className="h-16 w-full rounded-2xl bg-background"
+						aria-hidden
+					/>
+				))}
+			</div>
 		</div>
 	);
 }

@@ -11,6 +11,7 @@ import { ProfileTabIcon } from "@/components/profile/profile-tab-icon";
 import type { ProfileSocialTabId } from "@/components/profile/profile-tab-toolbar";
 import { authServer } from "@/lib/auth-server";
 import { pickProfileShowcaseBadges } from "@/lib/badge-prestige";
+import type { CinemaCardData } from "@/lib/cinema-card/levels";
 import type { DiaryMetalTier } from "@/lib/diary-metal-tier";
 import { fetchProfileDetailServer } from "@/lib/fetch-profile-detail-server";
 import type { ProfileDiscordActivity } from "@/lib/fetch-profile-discord-activity-client";
@@ -92,7 +93,6 @@ export async function generateMetadata({
 type ProfileData = {
 	user: { id: string; name: string | null; image: string | null };
 	profile: {
-		userId: string;
 		handle: string;
 		displayName: string;
 		bio: string | null;
@@ -103,8 +103,6 @@ type ProfileData = {
 		birthdayDisplay?: string;
 		accentColor: string | null;
 		preferences?: Record<string, unknown> | null;
-		favoriteMovieIds: number[];
-		sectionOrder: string[] | null;
 		isPrivate: boolean;
 		tasteSignature?: unknown;
 		diaryMetalTier?: DiaryMetalTier | null;
@@ -137,9 +135,13 @@ type ProfileData = {
 		isPublic: boolean;
 		description: string | null;
 	}[];
+	/** Public game lists — profile **Games** category. */
+	gameLists?: unknown[];
+	gameCounts?: { games: number; reviews: number };
 	pinnedBadges: { badgeId: string; awardedAt: string }[];
 	earnedBadges: ProfileEarnedBadge[];
 	unlockedAchievements: ProfileUnlockedAchievement[];
+	cinemaCard?: CinemaCardData | null;
 };
 
 const PROFILE_TOOLBAR_SOCIAL_ORDER: ProfileSocialTabId[] = [
@@ -320,9 +322,12 @@ export default async function ProfilePage({
 				savedQuotesPreview={savedQuotesPreview}
 				pinnedQuoteSaveIds={pinnedQuoteSaveIds}
 				lists={data.lists.map((l) => toListBoardRow(l))}
+				gameLists={(data.gameLists ?? []).map((l) => toListBoardRow(l))}
+				gameCounts={data.gameCounts ?? { games: 0, reviews: 0 }}
 				socialTabs={socialTabs}
 				earnedBadges={earnedBadges}
 				unlockedAchievements={unlockedAchievements}
+				cinemaCard={data.cinemaCard ?? null}
 				monochromePeersOnHover={monochromePeersOnHover}
 				tasteSignature={tasteSignature}
 				canCompareTaste={canCompareTaste}
