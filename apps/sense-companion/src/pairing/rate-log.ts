@@ -45,23 +45,21 @@ export async function postCompanionLogRating(input: {
 	const token = await input.store.get();
 	if (!token) return false;
 	const fetchImpl = input.fetchImpl ?? fetch;
+	const origin = input.origin ?? SENSE_COMPANION_API_ORIGIN;
 	const isLoopback = (origin: string) =>
 		/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
 	try {
-		const response = await fetchImpl(
-			`${input.origin ?? SENSE_COMPANION_API_ORIGIN}/api/companion/log-rating`,
-			{
-				method: "POST",
-				headers: {
-					"content-type": "application/json",
-					authorization: `Bearer ${token}`,
-				},
-				body: JSON.stringify({ logId: input.logId, rating: input.rating }),
-				...(isLoopback(origin)
-					? { targetAddressSpace: "loopback" as const }
-					: {}),
+		const response = await fetchImpl(`${origin}/api/companion/log-rating`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				authorization: `Bearer ${token}`,
 			},
-		);
+			body: JSON.stringify({ logId: input.logId, rating: input.rating }),
+			...(isLoopback(origin)
+				? { targetAddressSpace: "loopback" as const }
+				: {}),
+		});
 		if (!response.ok) {
 			console.error("Sense Companion rating failed", response.status);
 			return false;
