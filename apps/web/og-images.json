@@ -138,13 +138,13 @@
 		{
 			"id": "changelog",
 			"path": "/changelog",
-			"title": "Changelog",
+			"title": "Latest update",
 			"group": "Pages",
 			"theme": "light",
 			"image": null,
 			"layout": "type-only",
-			"version": "38ac7aa99c5e",
-			"savedHash": "02b5727a"
+			"version": "88237d9028dd",
+			"savedHash": "37fbb5a0"
 		},
 		{
 			"id": "roadmap",
