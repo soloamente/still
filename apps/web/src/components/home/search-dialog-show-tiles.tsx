@@ -6,6 +6,7 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 
 import { SearchDialogHorizontalRail } from "@/components/home/search-dialog-horizontal-rail";
 import { SearchDialogKeyboardFocusWrap } from "@/components/home/search-dialog-keyboard-focus-wrap";
+import { NsfwArt } from "@/components/media/nsfw-art";
 import { formatTodayYmd } from "@/lib/log-watched-date";
 import { sampleMostUsedDarkRgb } from "@/lib/search-dialog-people-portrait-scrim";
 import { type ShowAirTime, showAirLine } from "@/lib/show-air-line";
@@ -19,6 +20,7 @@ export type SearchDialogShow = {
 	posterUrl: string | null;
 	backdropUrl: string | null;
 	firstAirYear: string | null;
+	nsfw?: boolean;
 };
 
 type ShowTilesProps = {
@@ -77,50 +79,57 @@ function ShowTile({
 			focused={isFocused}
 			className={cn("flex w-full min-w-0 rounded-xl", className)}
 		>
-			<button
-				type="button"
-				data-search-dialog-result-index={index}
-				className="show-tile group relative flex size-full min-w-0 cursor-pointer scroll-mx-14 scroll-my-10 items-end overflow-hidden rounded-xl text-left outline-none"
-				style={
-					color ? ({ "--show-sample": color } as CSSProperties) : undefined
-				}
-				data-sampled={color ? "" : undefined}
-				onClick={() => onPick(show.id)}
+			<NsfwArt
+				isNsfw={show.nsfw === true && art != null}
+				title={show.title}
+				isWide
+				className="size-full min-w-0"
 			>
-				{art ? (
-					// biome-ignore lint/performance/noImgElement: TMDb already serves sized files
-					<img
-						src={tmdbCorsSrc(art)}
-						srcSet={backdropSrcSet(art)}
-						sizes="14rem"
-						crossOrigin={tmdbCrossOrigin(art)}
-						alt=""
-						loading="lazy"
-						decoding="async"
-						data-loaded={isLoaded ? "" : undefined}
-						onLoad={(event) => {
-							// Read from the picture already here, so the color costs no request.
-							setColor(sampleMostUsedDarkRgb(event.currentTarget));
-							setIsLoaded(true);
-						}}
-						className="show-tile-art absolute inset-0 size-full object-cover motion-safe:[@media(hover:hover)]:group-hover:scale-[1.04]"
-					/>
-				) : null}
-				<span aria-hidden className="show-tile-shade absolute inset-0" />
-				<span className="relative min-w-0 flex-1 px-2.5 pb-2 text-white">
-					<span className="line-clamp-2 text-pretty font-semibold text-sm leading-[1.15rem]">
-						{show.title}
+				<button
+					type="button"
+					data-search-dialog-result-index={index}
+					className="show-tile group relative flex size-full min-w-0 cursor-pointer scroll-mx-14 scroll-my-10 items-end overflow-hidden rounded-xl text-left outline-none"
+					style={
+						color ? ({ "--show-sample": color } as CSSProperties) : undefined
+					}
+					data-sampled={color ? "" : undefined}
+					onClick={() => onPick(show.id)}
+				>
+					{art ? (
+						// biome-ignore lint/performance/noImgElement: TMDb already serves sized files
+						<img
+							src={tmdbCorsSrc(art)}
+							srcSet={backdropSrcSet(art)}
+							sizes="14rem"
+							crossOrigin={tmdbCrossOrigin(art)}
+							alt=""
+							loading="lazy"
+							decoding="async"
+							data-loaded={isLoaded ? "" : undefined}
+							onLoad={(event) => {
+								// Read from the picture already here, so the color costs no request.
+								setColor(sampleMostUsedDarkRgb(event.currentTarget));
+								setIsLoaded(true);
+							}}
+							className="show-tile-art absolute inset-0 size-full object-cover motion-safe:[@media(hover:hover)]:group-hover:scale-[1.04]"
+						/>
+					) : null}
+					<span aria-hidden className="show-tile-shade absolute inset-0" />
+					<span className="relative min-w-0 flex-1 px-2.5 pb-2 text-white">
+						<span className="line-clamp-2 text-pretty font-semibold text-sm leading-[1.15rem]">
+							{show.title}
+						</span>
+						<span
+							className={cn(
+								"block h-4 truncate text-white/75 text-xs tabular-nums leading-4 transition-opacity duration-200",
+								line ? "opacity-100" : "opacity-0",
+							)}
+						>
+							{line}
+						</span>
 					</span>
-					<span
-						className={cn(
-							"block h-4 truncate text-white/75 text-xs tabular-nums leading-4 transition-opacity duration-200",
-							line ? "opacity-100" : "opacity-0",
-						)}
-					>
-						{line}
-					</span>
-				</span>
-			</button>
+				</button>
+			</NsfwArt>
 		</SearchDialogKeyboardFocusWrap>
 	);
 }

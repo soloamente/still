@@ -20,6 +20,7 @@ import {
 	shouldBlockAdultDetail,
 } from "../lib/adult-content-policy";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
+import { adultOnlyKeywordFilter } from "../lib/adult-only-discover";
 import { contentVisibilityWhere } from "../lib/content-visibility";
 import {
 	resolveDiscoverStreamingProviderScope,
@@ -617,6 +618,11 @@ export const moviesRoute = new Elysia({
 			if (!env.TMDB_API_KEY) return tmdbUnconfiguredPaged(page);
 			const language = await getTmdbLanguageForUser(user?.id);
 			const showAdultContent = await getShowAdultContentForUser(user?.id);
+			const adultOnly = query.adult === "only";
+			// The Adult tag never overrides "Show adult content".
+			if (adultOnly && !showAdultContent) {
+				return { page, results: [], total_pages: 0, total_results: 0 };
+			}
 			const withGenres = parseCommaIntList(query.genre?.trim());
 			const withKeywords = parseCommaIntList(query.keywords?.trim());
 			const textQuery = (query.q ?? "").trim() || undefined;
@@ -736,7 +742,11 @@ export const moviesRoute = new Elysia({
 
 			const data = await tmdbApi.discoverMovies(page, {
 				withGenres: withGenres.length > 0 ? withGenres : undefined,
-				withKeywords: withKeywords.length > 0 ? withKeywords : undefined,
+				...(adultOnly
+					? adultOnlyKeywordFilter(withKeywords)
+					: {
+							withKeywords: withKeywords.length > 0 ? withKeywords : undefined,
+						}),
 				withCompanies,
 				sortBy,
 				withReleaseTypes: withReleaseTypesResolved,
@@ -771,14 +781,16 @@ export const moviesRoute = new Elysia({
 					return d <= todayUtc;
 				});
 			}
-			discoverRows = await filterMovieCatalogueResults(
+			const visibleRows = await filterMovieCatalogueResults(
 				discoverRows,
 				showAdultContent,
 			);
 			return {
 				...data,
-				results: discoverRows.map((m) => ({
+				results: visibleRows.map((m) => ({
 					...m,
+					// Everything the Adult tag finds is adult, flagged by TMDb or not.
+					nsfw: adultOnly || m.nsfw,
 					poster_url: tmdbImg.poster(m.poster_path),
 					backdrop_url: tmdbImg.backdrop(m.backdrop_path),
 				})),
@@ -808,6 +820,8 @@ export const moviesRoute = new Elysia({
 			query: t.Object({
 				page: t.Optional(t.String()),
 				genre: t.Optional(t.String()),
+				/** `only`: the Adult search tag. Empty unless adult content is on. */
+				adult: t.Optional(t.String()),
 				/** TMDb discover `with_text_query` — strict AND with genre/keyword/company filters. */
 				q: t.Optional(t.String()),
 				/** Comma-separated TMDb keyword ids (AND). */

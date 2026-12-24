@@ -124,7 +124,12 @@ type MovieSheetPayload = {
 	page: number;
 	total_pages?: number;
 	total_results?: number;
-	results?: { id: number; title: string; poster_url: string | null }[];
+	results?: {
+		id: number;
+		title: string;
+		poster_url: string | null;
+		nsfw?: boolean;
+	}[];
 	code?: string;
 	hint?: string;
 };

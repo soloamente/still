@@ -31,6 +31,7 @@ type CatalogueSearchApiRow = {
 	id: number;
 	title?: string;
 	poster_url?: string | null;
+	nsfw?: boolean;
 };
 
 /** Matches `PopularMoviesInfinite` `loadPage` success/error union. */
@@ -84,6 +85,7 @@ export function buildCatalogueSearchPlanFromCommit(
 		streamingProviderId: bundle.streamingProviderId,
 		genreIds: bundle.genreIds,
 		keywordIds: bundle.keywordIds,
+		adultOnly: bundle.adultOnly,
 	});
 	const sortBy = catalogueDiscoverSortByForSearchLobby(sort, listingKind);
 
@@ -263,6 +265,7 @@ export function mapCatalogueSearchRowsToSeeds(
 		title: row.title ?? "Untitled",
 		poster_url: row.poster_url ?? null,
 		listingKind,
+		...(row.nsfw && { nsfw: true }),
 	}));
 }
 

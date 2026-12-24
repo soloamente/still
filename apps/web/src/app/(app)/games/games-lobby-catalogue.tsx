@@ -15,6 +15,7 @@ import { HomeLobbyChipPopover } from "@/components/home/home-lobby-chip-popover"
 import { HomeLobbyFilterRow } from "@/components/home/home-lobby-filter-row";
 import { DevelopingImage } from "@/components/media/developing-image";
 import { MissingArtworkPlaceholder } from "@/components/media/missing-artwork-placeholder";
+import { NsfwArt } from "@/components/media/nsfw-art";
 import { SegmentedPillToolbar } from "@/components/ui/segmented-pill-toolbar";
 import { cataloguePosterHoverShellClassName } from "@/lib/catalogue-poster-hover";
 import {
@@ -39,6 +40,7 @@ type GameGridItem = {
 	title: string;
 	year: number | null;
 	coverUrl: string | null;
+	nsfw?: boolean;
 };
 
 /** Pages already loaded per slice + platform, kept for the browser session. */
@@ -131,51 +133,64 @@ function GamePosterLink({ entry }: { entry: GameGridItem }) {
 		? igdbPosterDisplayUrl(entry.coverUrl)
 		: null;
 	return (
-		<Link
-			ref={anchorRef}
-			href={href}
-			transitionTypes={LISTING_HERO_TRANSITION_TYPES}
-			onClick={(event) => {
-				if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
-				if (event.shiftKey || event.altKey) return;
-				setPendingListingHero({
-					kind: "game",
-					id: entry.igdbId,
-					href,
-					posterUrl,
-					tileId,
-				});
-			}}
-			aria-label={
-				entry.year != null ? `${entry.title} (${entry.year})` : entry.title
-			}
-			className={cataloguePosterHoverShellClassName()}
-		>
-			<ListingHeroTileTransition kind="game" id={entry.igdbId} tileId={tileId}>
-				<div
-					className={cn(
-						"relative aspect-2/3 w-full overflow-hidden",
-						HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
-					)}
+		// The lift is on the shell, so the eye button rises with the cover.
+		<div className={cataloguePosterHoverShellClassName()}>
+			<NsfwArt
+				isNsfw={entry.nsfw === true && posterUrl != null}
+				showTitle
+				title={entry.title}
+			>
+				<Link
+					ref={anchorRef}
+					href={href}
+					transitionTypes={LISTING_HERO_TRANSITION_TYPES}
+					onClick={(event) => {
+						if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+						if (event.shiftKey || event.altKey) return;
+						setPendingListingHero({
+							kind: "game",
+							id: entry.igdbId,
+							href,
+							posterUrl,
+							tileId,
+						});
+					}}
+					aria-label={
+						entry.year != null ? `${entry.title} (${entry.year})` : entry.title
+					}
+					className="block w-full min-w-0"
 				>
-					{posterUrl ? (
-						<DevelopingImage
-							src={tmdbCorsSrc(posterUrl)}
-							crossOrigin={tmdbCrossOrigin(posterUrl)}
-							alt=""
-							className="object-cover"
-							sizes="(max-width: 640px) 50vw, 20vw"
-							unoptimized
-						/>
-					) : (
-						<MissingArtworkPlaceholder
-							label={entry.title}
-							className="size-full"
-						/>
-					)}
-				</div>
-			</ListingHeroTileTransition>
-		</Link>
+					<ListingHeroTileTransition
+						kind="game"
+						id={entry.igdbId}
+						tileId={tileId}
+					>
+						<div
+							className={cn(
+								"relative aspect-2/3 w-full overflow-hidden",
+								HOME_LOBBY_CATALOGUE_POSTER_FRAME_CLASSNAME,
+							)}
+						>
+							{posterUrl ? (
+								<DevelopingImage
+									src={tmdbCorsSrc(posterUrl)}
+									crossOrigin={tmdbCrossOrigin(posterUrl)}
+									alt=""
+									className="object-cover"
+									sizes="(max-width: 640px) 50vw, 20vw"
+									unoptimized
+								/>
+							) : (
+								<MissingArtworkPlaceholder
+									label={entry.title}
+									className="size-full"
+								/>
+							)}
+						</div>
+					</ListingHeroTileTransition>
+				</Link>
+			</NsfwArt>
+		</div>
 	);
 }
 

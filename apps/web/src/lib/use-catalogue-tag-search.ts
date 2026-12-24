@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { planCatalogueTagSearch } from "@/lib/catalogue-tag-search-plan";
+import {
+	type GameSearchHit,
+	gameSearchHitToCatalogHit,
+} from "@/lib/game-search-hit";
 import { type ListBoardRow, toListBoardRow } from "@/lib/list-board-row";
 import {
 	deriveCatalogueFilterBundle,
@@ -26,6 +30,7 @@ type TmdbSheetRow = {
 	id: number;
 	title?: string;
 	poster_url?: string | null;
+	nsfw?: boolean;
 	release_date?: string;
 	first_air_date?: string;
 };
@@ -35,6 +40,7 @@ function mapCatalogueRows(rows: TmdbSheetRow[]): CatalogTextSearchHit[] {
 		id: row.id,
 		title: row.title ?? "Untitled",
 		poster_url: row.poster_url ?? null,
+		nsfw: row.nsfw === true,
 		release_date: row.release_date,
 		first_air_date: row.first_air_date,
 	}));
@@ -43,17 +49,13 @@ function mapCatalogueRows(rows: TmdbSheetRow[]): CatalogTextSearchHit[] {
 const GAME_PAGE_SIZE = 24;
 
 type GameSearchPage = {
-	results?: Array<{ igdbId: number; title: string; coverUrl: string | null }>;
+	results?: GameSearchHit[];
 	hasMore?: boolean;
 	nextOffset?: number;
 };
 
 function mapGameRows(page: GameSearchPage | null): CatalogTextSearchHit[] {
-	return (page?.results ?? []).map((row) => ({
-		id: row.igdbId,
-		title: row.title,
-		poster_url: row.coverUrl,
-	}));
+	return (page?.results ?? []).map(gameSearchHitToCatalogHit);
 }
 
 /**
@@ -90,6 +92,7 @@ export function useCatalogueTagSearch(
 		genreIds,
 		keywordIds,
 		gameFacets,
+		adultOnly,
 	} = bundle;
 	const q = freeText.trim();
 	// Stable primitives for effect deps — bundle arrays are new references each render.
@@ -208,6 +211,7 @@ export function useCatalogueTagSearch(
 					streamingProviderId,
 					genreIds,
 					keywordIds,
+					adultOnly,
 				});
 
 				if (plan.mode === "discover") {
@@ -301,6 +305,7 @@ export function useCatalogueTagSearch(
 		genreIdsKey,
 		keywordIdsKey,
 		gameFacetsKey,
+		adultOnly,
 		debounceMs,
 	]);
 

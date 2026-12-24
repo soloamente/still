@@ -27,7 +27,18 @@ describe("search catalog results — games", () => {
 			title: "Portal",
 			coverUrl: "https://images.igdb.com/cover.jpg",
 			href: "/games/1942",
+			nsfw: false,
 		});
+	});
+
+	test("game hit says when its cover is NSFW", () => {
+		const hit = buildGameSearchHit({
+			igdbId: 9655,
+			title: "HuniePop",
+			coverUrl: null,
+			nsfw: true,
+		});
+		expect(hit.nsfw).toBe(true);
 	});
 
 	test("mixed rows drop films when building game-only results", () => {

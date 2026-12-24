@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AdultContentBlockedState } from "@/components/detail/adult-content-blocked-state";
 import { ListingDetailCircleAsync } from "@/components/detail/listing-detail-circle-async";
 import {
 	fetchGameDetailServer,
@@ -20,7 +21,7 @@ import {
 
 import { getSiteOrigin } from "@/lib/site-origin";
 
-import { type GameDetailPayload, GamesDetailView } from "../games-detail-view";
+import { GamesDetailView } from "../games-detail-view";
 
 export async function generateMetadata({
 	params,
@@ -33,6 +34,9 @@ export async function generateMetadata({
 	try {
 		const game = await fetchGameDetailServer(igdbId);
 		if (!game) return { title: "Game not found" };
+		if ("adultBlocked" in game) {
+			return { title: "Adult content", robots: { index: false } };
+		}
 		const share = ogImageMetadataFields(ogTitleGamePath(igdbId), game.title);
 		const description = gameMetaDescription(game);
 		return {
@@ -68,11 +72,18 @@ export default async function GameDetailPage({
 	const [game, publicLists] = await Promise.all([
 		fetchGameDetailServer(igdbId).catch((error: unknown) => {
 			console.error("[games] detail fetch failed", error);
-			return null as GameDetailPayload | null;
+			return null;
 		}),
 		fetchGamePublicListsServer(igdbId),
 	]);
 	if (!game) notFound();
+	if ("adultBlocked" in game) {
+		return (
+			<div className="flex-1 bg-card">
+				<AdultContentBlockedState />
+			</div>
+		);
+	}
 	const [{ tab }, requestHeaders] = await Promise.all([
 		searchParams,
 		headers(),

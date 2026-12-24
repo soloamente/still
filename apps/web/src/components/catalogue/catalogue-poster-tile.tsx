@@ -33,6 +33,7 @@ import {
 } from "@/components/detail/listing-hero-view-transition";
 import type { DiaryLogRow } from "@/components/diary/diary-entry";
 import { useQuickLog } from "@/components/log/quick-log-sheet";
+import { NsfwArt, useNsfwSafeArtUrl } from "@/components/media/nsfw-art";
 import {
 	MoviePoster,
 	type MoviePosterHoverEffect,
@@ -86,6 +87,8 @@ export type CataloguePosterTileProps = {
 	tmdbId: number;
 	title: string;
 	posterUrl: string | null;
+	/** The poster may be explicit, so it is blurred unless that setting is off. */
+	nsfw?: boolean;
 	priority?: boolean;
 	className?: string;
 	frameClassName?: string;
@@ -138,6 +141,7 @@ export function CataloguePosterTile({
 	tmdbId,
 	title,
 	posterUrl,
+	nsfw = false,
 	priority = false,
 	className,
 	frameClassName,
@@ -165,6 +169,7 @@ export function CataloguePosterTile({
 	const router = useRouter();
 	const { data: session } = authClient.useSession();
 	const signedIn = Boolean(session?.user);
+	const safeArtUrl = useNsfwSafeArtUrl(posterUrl, nsfw);
 	const openQuickLog = useQuickLog((s) => s.open);
 
 	const {
@@ -339,7 +344,7 @@ export function CataloguePosterTile({
 					showWatchlistRemovedToast({
 						media: isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
 						title,
-						posterUrl,
+						posterUrl: safeArtUrl,
 						onRestored: () => {
 							setInWatchlist(true);
 							if (surface !== "home") refreshAfterMutation();
@@ -355,11 +360,11 @@ export function CataloguePosterTile({
 						return;
 					}
 					toast.success("Added to your watchlist", {
-						art: { title, posterUrl },
+						art: { title, posterUrl: safeArtUrl },
 						icon: "bookmark",
 					});
 					setInWatchlist(true);
-					announceSavedFlight({ imageUrl: posterUrl });
+					announceSavedFlight({ imageUrl: safeArtUrl });
 				}
 				onOpenChange(false);
 				if (surface === "taste-rail") {
@@ -378,8 +383,8 @@ export function CataloguePosterTile({
 			isMovie,
 			onActionComplete,
 			onOpenChange,
-			posterUrl,
 			refreshAfterMutation,
+			safeArtUrl,
 			surface,
 			title,
 			tmdbId,
@@ -402,7 +407,7 @@ export function CataloguePosterTile({
 				showWatchlistRemovedToast({
 					media: isMovie ? { movieId: tmdbId } : { tvId: tmdbId },
 					title,
-					posterUrl,
+					posterUrl: safeArtUrl,
 					onRestored: refreshAfterMutation,
 				});
 				onOpenChange(false);
@@ -416,8 +421,8 @@ export function CataloguePosterTile({
 		[
 			isMovie,
 			onOpenChange,
-			posterUrl,
 			refreshAfterMutation,
+			safeArtUrl,
 			title,
 			tmdbId,
 			watchlistBusy,
@@ -699,61 +704,67 @@ export function CataloguePosterTile({
 				onPointerDown={onPointerDown}
 				onKeyDown={onKeyDown}
 			>
-				<ListingHeroTileTransition
-					kind={listingKind}
-					id={tmdbId}
-					tileId={heroTileId}
-					canReceiveReturn={heroCanReceiveReturn}
+				<NsfwArt
+					isNsfw={nsfw && posterUrl != null}
+					showTitle={!showTitle}
+					title={title}
 				>
-					{children ?? (
-						<MoviePoster
-							radialMenuTrigger
-							avatarGroupItem={false}
-							className="min-w-0"
-							frameClassName={frameClassName}
-							hoverEffect={hoverEffect}
-							hoverStacking={hoverStacking}
-							listingKind={listingKind}
-							movieId={tmdbId}
-							posterCaption={resolvedPosterCaption}
-							posterCaptionFavorite={diaryFavorite}
-							foil={Boolean(
-								diaryFilm && isTopStoredLogRating(diaryRow.log.rating),
-							)}
-							posterCaptionLogoUrl={watchlistStreamingLogoUrl}
-							posterCaptionSubline={posterCaptionSubline}
-							posterScrim={
-								surface === "watchlist" || diaryRatingCaption || diaryFavorite
-									? "sampled"
-									: "black"
-							}
-							posterBadge={
-								showAlertMark ? (
-									<span
-										aria-hidden
-										className="grid size-7 place-items-center rounded-full bg-background/80 text-foreground"
-									>
-										<IconBellFilled className="size-3.5" aria-hidden />
-									</span>
-								) : null
-							}
-							accessibleLabelSuffix={
-								showAlertMark
-									? ", streaming alert on"
-									: diaryCaptionSuffix
-										? `, ${diaryCaptionSuffix}`
-										: undefined
-							}
-							posterUrl={posterUrl}
-							linkTransitionTypes={LISTING_HERO_TRANSITION_TYPES}
-							priority={priority}
-							showTitle={showTitle}
-							titleLines={titleLines}
-							titleClassName={titleClassName}
-							title={title}
-						/>
-					)}
-				</ListingHeroTileTransition>
+					<ListingHeroTileTransition
+						kind={listingKind}
+						id={tmdbId}
+						tileId={heroTileId}
+						canReceiveReturn={heroCanReceiveReturn}
+					>
+						{children ?? (
+							<MoviePoster
+								radialMenuTrigger
+								avatarGroupItem={false}
+								className="min-w-0"
+								frameClassName={frameClassName}
+								hoverEffect={hoverEffect}
+								hoverStacking={hoverStacking}
+								listingKind={listingKind}
+								movieId={tmdbId}
+								posterCaption={resolvedPosterCaption}
+								posterCaptionFavorite={diaryFavorite}
+								foil={Boolean(
+									diaryFilm && isTopStoredLogRating(diaryRow.log.rating),
+								)}
+								posterCaptionLogoUrl={watchlistStreamingLogoUrl}
+								posterCaptionSubline={posterCaptionSubline}
+								posterScrim={
+									surface === "watchlist" || diaryRatingCaption || diaryFavorite
+										? "sampled"
+										: "black"
+								}
+								posterBadge={
+									showAlertMark ? (
+										<span
+											aria-hidden
+											className="grid size-7 place-items-center rounded-full bg-background/80 text-foreground"
+										>
+											<IconBellFilled className="size-3.5" aria-hidden />
+										</span>
+									) : null
+								}
+								accessibleLabelSuffix={
+									showAlertMark
+										? ", streaming alert on"
+										: diaryCaptionSuffix
+											? `, ${diaryCaptionSuffix}`
+											: undefined
+								}
+								posterUrl={posterUrl}
+								linkTransitionTypes={LISTING_HERO_TRANSITION_TYPES}
+								priority={priority}
+								showTitle={showTitle}
+								titleLines={titleLines}
+								titleClassName={titleClassName}
+								title={title}
+							/>
+						)}
+					</ListingHeroTileTransition>
+				</NsfwArt>
 			</fieldset>
 
 			<SenseRadialToolkit

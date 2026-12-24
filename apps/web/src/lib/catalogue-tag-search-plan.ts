@@ -7,6 +7,8 @@ export type CatalogueTagDiscoverOpts = {
 	providerIds?: number[];
 	genreIds?: number[];
 	keywordIds?: number[];
+	/** Server `?adult=only`: the Adult tag. */
+	adultOnly?: boolean;
 	sortBy: string;
 	q?: string;
 };
@@ -37,6 +39,7 @@ export function planCatalogueTagSearch(input: {
 	streamingProviderId: number | null;
 	genreIds: number[];
 	keywordIds: number[];
+	adultOnly?: boolean;
 }): CatalogueTagSearchPlan {
 	const q = input.q.trim();
 	const hasDiscoverFilters =
@@ -44,7 +47,8 @@ export function planCatalogueTagSearch(input: {
 		input.networkId != null ||
 		input.streamingProviderId != null ||
 		input.genreIds.length > 0 ||
-		input.keywordIds.length > 0;
+		input.keywordIds.length > 0 ||
+		input.adultOnly === true;
 
 	if (hasDiscoverFilters) {
 		return {
@@ -59,6 +63,7 @@ export function planCatalogueTagSearch(input: {
 						: undefined,
 				genreIds: input.genreIds.length > 0 ? input.genreIds : undefined,
 				keywordIds: input.keywordIds.length > 0 ? input.keywordIds : undefined,
+				adultOnly: input.adultOnly || undefined,
 				sortBy: "popularity.desc",
 				q: q || undefined,
 			},

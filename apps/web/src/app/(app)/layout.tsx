@@ -10,6 +10,7 @@ import { GuestAccountProvider } from "@/components/auth/guest-account-dialog";
 import { VerifyEmailBanner } from "@/components/auth/verify-email-banner";
 import { SteamDiaryPrompt } from "@/components/games/steam-diary-prompt";
 import { LobbyChromeHost } from "@/components/home/lobby-chrome-host";
+import { NsfwSettingsProvider } from "@/components/media/nsfw-art";
 import { InboxRealtimeSubscriber } from "@/components/notifications/inbox-realtime-subscriber";
 import { NotificationsInboxProvider } from "@/components/notifications/notifications-inbox-provider";
 import { PatronEntitlementsProviderFromProfile } from "@/components/plans/patron-entitlements-provider";
@@ -18,6 +19,7 @@ import { PatronOnlineProvider } from "@/components/realtime/patron-online-provid
 import { RealtimeRootProvider } from "@/components/realtime/realtime-root-provider";
 import { ImpersonationBanner } from "@/components/staff/impersonation-banner";
 import { PatronActivityProvider } from "@/hooks/use-patron-activity-tracker";
+import { patronMeetsAdultAgeGate } from "@/lib/adult-content-age-gate";
 import { authServer } from "@/lib/auth-server";
 import {
 	fetchMeProfile,
@@ -30,6 +32,10 @@ import {
 	buildPatronNavUser,
 	buildPatronNavUserOrNull,
 } from "@/lib/patron-nav-user";
+import {
+	readBlurNsfwPostersPref,
+	readShowAdultContentPref,
+} from "@/lib/profile-preferences";
 import { isShareableAppPath } from "@/lib/shareable-app-paths";
 import { AppLayoutFallback } from "./app-layout-fallback";
 
@@ -130,25 +136,33 @@ async function AppLayoutGate({
 				<VerifyEmailBanner session={session} />
 				<AppPatronAudioScope gamificationWatchers>
 					<NotificationsInboxProvider>
-						<AppShell user={buildPatronNavUser(session, profile)}>
-							<RealtimeRootProvider userId={session.user.id}>
-								<InboxRealtimeSubscriber userId={session.user.id} />
-								{/* Staff impersonating must not write their own zone onto the patron. */}
-								{impersonatedBy ? null : <TimeZoneSync />}
-								<SteamDiaryPrompt />
-								<PatronActivityProvider>
-									<PatronOnlineProvider viewerHandle={profile?.handle}>
-										<SettingsLayer settings={settings}>
-											<LobbyChromeHost
-												user={buildPatronNavUserOrNull(session, profile)}
-											>
-												{children}
-											</LobbyChromeHost>
-										</SettingsLayer>
-									</PatronOnlineProvider>
-								</PatronActivityProvider>
-							</RealtimeRootProvider>
-						</AppShell>
+						<NsfwSettingsProvider
+							isBlurOn={readBlurNsfwPostersPref(profile?.preferences)}
+							showsAdultContent={
+								readShowAdultContentPref(profile?.preferences) &&
+								patronMeetsAdultAgeGate(profile?.birthDate ?? "")
+							}
+						>
+							<AppShell user={buildPatronNavUser(session, profile)}>
+								<RealtimeRootProvider userId={session.user.id}>
+									<InboxRealtimeSubscriber userId={session.user.id} />
+									{/* Staff impersonating must not write their own zone onto the patron. */}
+									{impersonatedBy ? null : <TimeZoneSync />}
+									<SteamDiaryPrompt />
+									<PatronActivityProvider>
+										<PatronOnlineProvider viewerHandle={profile?.handle}>
+											<SettingsLayer settings={settings}>
+												<LobbyChromeHost
+													user={buildPatronNavUserOrNull(session, profile)}
+												>
+													{children}
+												</LobbyChromeHost>
+											</SettingsLayer>
+										</PatronOnlineProvider>
+									</PatronActivityProvider>
+								</RealtimeRootProvider>
+							</AppShell>
+						</NsfwSettingsProvider>
 					</NotificationsInboxProvider>
 				</AppPatronAudioScope>
 			</AppThemeShell>

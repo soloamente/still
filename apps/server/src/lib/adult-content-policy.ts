@@ -1,3 +1,5 @@
+import { patronMeetsAdultAgeGate } from "./adult-content-age-gate";
+
 /** Must match `PROFILE_PREF_SHOW_ADULT_CONTENT` in apps/web. */
 export const PROFILE_PREF_SHOW_ADULT_CONTENT = "showAdultContent" as const;
 
@@ -14,6 +16,22 @@ export function readShowAdultContentPref(
 	preferences: Record<string, unknown> | null | undefined,
 ): boolean {
 	return preferences?.[PROFILE_PREF_SHOW_ADULT_CONTENT] === true;
+}
+
+/**
+ * Adult titles need both the setting and a saved date of birth of 18 or more.
+ * Guests have neither, so they never see them.
+ */
+export function canSeeAdultContent(
+	preferences: Record<string, unknown> | null | undefined,
+	birthDateIso: string | null | undefined,
+	now = new Date(),
+): boolean {
+	return (
+		readShowAdultContentPref(preferences) &&
+		birthDateIso != null &&
+		patronMeetsAdultAgeGate(birthDateIso, now)
+	);
 }
 
 export function readStillAdultCache(
@@ -67,6 +85,18 @@ export function buildAdultBlockedMoviePayload(
 		adultBlocked: true as const,
 		kind: "movie" as const,
 		tmdbId: id,
+		title: title ?? null,
+	};
+}
+
+export function buildAdultBlockedGamePayload(
+	igdbId: number,
+	title?: string | null,
+) {
+	return {
+		adultBlocked: true as const,
+		kind: "game" as const,
+		igdbId,
 		title: title ?? null,
 	};
 }

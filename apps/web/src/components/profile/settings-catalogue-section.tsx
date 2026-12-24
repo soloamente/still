@@ -156,7 +156,7 @@ export function SettingsCatalogueSection() {
 					description={
 						isUnderage
 							? "You must be 18 or older. Your date of birth is in Profile."
-							: "Includes 18+ films and anime in search, the catalogue and your diary."
+							: "Includes 18+ films, anime and games in search, the catalogue and your diary."
 					}
 					checked={values.showAdultContent}
 					disabled={isUnderage}
@@ -167,6 +167,12 @@ export function SettingsCatalogueSection() {
 						}
 						setValue("showAdultContent", next);
 					}}
+				/>
+				<SettingsSwitchRow
+					title="Blur NSFW posters"
+					description="In search and the film, show and game catalogues. Press the eye on a poster to see it."
+					checked={values.blurNsfwPosters}
+					onChange={(next) => setValue("blurNsfwPosters", next)}
 				/>
 			</SettingsGroup>
 		</SettingsPage>

@@ -27,6 +27,8 @@ export type TmdbMovieSummary = {
 	genre_ids?: number[];
 	original_language?: string;
 	adult?: boolean;
+	/** Erotic, not pornographic. TMDb lists these only when adult titles are asked for. */
+	softcore?: boolean;
 };
 
 /** TMDb TV list rows — `name` is the human-facing title (we map to `title` in API responses for the web grid). */
@@ -44,6 +46,8 @@ export type TmdbTvSummary = {
 	genre_ids?: number[];
 	original_language?: string;
 	adult?: boolean;
+	/** Erotic, not pornographic. TMDb lists these only when adult titles are asked for. */
+	softcore?: boolean;
 };
 
 /** TMDb `/search/person` row — `known_for` mixes movie (`title`) and TV (`name`) entries. */
@@ -592,6 +596,8 @@ export const tmdbApi = {
 			withGenres?: number | number[];
 			/** TMDb `with_keywords` — comma-joined AND when array. */
 			withKeywords?: number | number[];
+			/** TMDb `with_keywords`, matching any of them. Wins over `withKeywords`. */
+			withAnyKeywords?: number[];
 			/** TMDb `with_companies` — production company id (e.g. A24 = 41077). */
 			withCompanies?: number;
 			sortBy?: string;
@@ -642,6 +648,9 @@ export const tmdbApi = {
 			Number.isFinite(opts.withKeywords)
 		) {
 			params.with_keywords = String(Math.floor(opts.withKeywords));
+		}
+		if (opts.withAnyKeywords && opts.withAnyKeywords.length > 0) {
+			params.with_keywords = opts.withAnyKeywords.join("|");
 		}
 		if (
 			opts.withCompanies !== undefined &&
@@ -743,6 +752,8 @@ export const tmdbApi = {
 		opts: {
 			withGenres?: number | number[];
 			withKeywords?: number | number[];
+			/** Any of these keywords. Wins over `withKeywords`. */
+			withAnyKeywords?: number[];
 			withCompanies?: number;
 			/** TMDb `with_networks`: the channel or service a show first aired on. */
 			withNetworks?: number;
@@ -789,6 +800,9 @@ export const tmdbApi = {
 			Number.isFinite(opts.withKeywords)
 		) {
 			params.with_keywords = String(Math.floor(opts.withKeywords));
+		}
+		if (opts.withAnyKeywords && opts.withAnyKeywords.length > 0) {
+			params.with_keywords = opts.withAnyKeywords.join("|");
 		}
 		if (
 			opts.withCompanies !== undefined &&

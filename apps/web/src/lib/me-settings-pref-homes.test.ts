@@ -24,6 +24,12 @@ describe("meSettingsHomeForPref", () => {
 		);
 	});
 
+	test("the NSFW poster blur sits beside adult content", () => {
+		expect(meSettingsHomeForPref("blurNsfwPosters")).toBe(
+			"/me/settings/catalogue",
+		);
+	});
+
 	test("IA map matches helpers", () => {
 		expect(ME_SETTINGS_PREF_HOME.catalogMonochromePeersOnHover).toBe(
 			"/me/settings/appearance",

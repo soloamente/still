@@ -1,0 +1,29 @@
+/*
+ * NSFW posters: the picture is blurred, the title stays readable and pressable.
+ * The blur sits on the picture itself, never on an animated ancestor, so a long
+ * grid scrolls and lifts without repainting it.
+ */
+.nsfw-art :is(img, canvas) {
+	transition:
+		filter 220ms ease-out,
+		opacity 220ms ease-out,
+		transform 220ms ease-out;
+}
+
+.nsfw-art[data-hidden] :is(img, canvas) {
+	/* biome-ignore lint/complexity/noImportantStyles: must outrank the grayscale tiles put on their picture on hover */
+	filter: blur(22px) brightness(0.45) saturate(0.8) !important;
+	/* Past the frame, so the soft edge of the blur is clipped away. */
+	transform: scale(1.6);
+}
+
+/* `poster-develop` animates `filter`, which would show the picture while it loads. */
+.nsfw-art[data-hidden] img[data-develop="developing"] {
+	animation: poster-tint-in 160ms linear both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.nsfw-art :is(img, canvas) {
+		transition: none;
+	}
+}

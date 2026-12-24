@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import type { GameSearchHit } from "@/lib/game-search-hit";
 import {
 	fetchGamesSearch,
 	fetchMoviesDiscover,
@@ -18,6 +19,7 @@ export type SearchDialogBrowsePreviewItem = {
 	id: number;
 	title: string;
 	posterUrl: string | null;
+	nsfw?: boolean;
 	listingKind: "movie" | "tv" | "game";
 	/** Shows use these on their wide tiles. */
 	backdropUrl?: string | null;
@@ -34,6 +36,7 @@ type TmdbSheetRow = {
 	id: number;
 	title?: string;
 	poster_url?: string | null;
+	nsfw?: boolean;
 	backdrop_url?: string | null;
 	first_air_date?: string | null;
 };
@@ -69,6 +72,7 @@ function mapTmdbSheetRows(
 			id: row.id,
 			title: row.title ?? "Untitled",
 			posterUrl: row.poster_url ?? null,
+			nsfw: row.nsfw === true,
 			listingKind,
 			backdropUrl: row.backdrop_url ?? null,
 			firstAirYear: row.first_air_date?.slice(0, 4) || null,
@@ -87,12 +91,13 @@ async function fetchGamesBrowsePreview(
 	});
 	if (res.error || signal.aborted) return [];
 	const payload = res.data as {
-		results?: Array<{ igdbId: number; title: string; coverUrl: string | null }>;
+		results?: GameSearchHit[];
 	} | null;
 	return (payload?.results ?? []).map((row) => ({
 		id: row.igdbId,
 		title: row.title,
 		posterUrl: row.coverUrl,
+		nsfw: row.nsfw === true,
 		listingKind: "game" as const,
 	}));
 }

@@ -41,6 +41,7 @@ function isGenreSelected(
 export function SearchDialogGenreRail({
 	genres,
 	listingKind,
+	showsAdultContent,
 	selectedTags,
 	onSelect,
 	loading,
@@ -49,6 +50,7 @@ export function SearchDialogGenreRail({
 }: {
 	genres: SearchDialogGenre[];
 	listingKind: "movie" | "tv";
+	showsAdultContent: boolean;
 	selectedTags: SearchTag[];
 	onSelect: (item: SearchDialogGenreRailItem) => void;
 	loading?: boolean;
@@ -56,7 +58,11 @@ export function SearchDialogGenreRail({
 	resultIndexBase?: number;
 }) {
 	const reduceMotion = useReducedMotion();
-	const items = buildSearchDialogGenreRailItems(genres, listingKind);
+	const items = buildSearchDialogGenreRailItems(
+		genres,
+		listingKind,
+		showsAdultContent,
+	);
 	if (!loading && items.length === 0) return null;
 
 	const contentKey = [

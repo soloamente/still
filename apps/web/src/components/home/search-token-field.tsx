@@ -21,6 +21,7 @@ import {
 import { SearchDialogGenreIcon } from "@/components/home/search-dialog-genre-icon";
 import { SearchDialogStudioLogo } from "@/components/home/search-dialog-studio-logo";
 import { SearchTagPill } from "@/components/home/search-tag-pill";
+import { useShowsAdultContent } from "@/components/media/nsfw-art";
 import { WatchlistProviderCircleLogo } from "@/components/watchlist/watchlist-provider-circle-logo";
 import {
 	acceptsSearchCompletion,
@@ -192,6 +193,7 @@ export function SearchTokenField({
 	resultKeyboard,
 }: SearchTokenFieldProps) {
 	const reduceMotion = useReducedMotion();
+	const showsAdultContent = useShowsAdultContent();
 	const listboxId = useId();
 	const tabHintId = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -221,6 +223,7 @@ export function SearchTokenField({
 						listingKind,
 						tags,
 						streamingProviders,
+						showsAdultContent,
 					),
 		[
 			inputValue,
@@ -230,6 +233,7 @@ export function SearchTokenField({
 			peopleTab,
 			tags,
 			streamingProviders,
+			showsAdultContent,
 		],
 	);
 

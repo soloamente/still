@@ -1,12 +1,12 @@
 "use client";
 
 import { Tooltip, TooltipTrigger } from "@still/ui/components/tooltip";
-import { cn } from "@still/ui/lib/utils";
 import { motion, useReducedMotion } from "motion/react";
 import { useRef } from "react";
 import { SearchDialogHorizontalRail } from "@/components/home/search-dialog-horizontal-rail";
 import { SearchDialogKeyboardFocusWrap } from "@/components/home/search-dialog-keyboard-focus-wrap";
 import { SearchDialogPosterRailSkeleton } from "@/components/home/search-dialog-result-skeletons";
+import { NsfwArt } from "@/components/media/nsfw-art";
 import { MoviePoster } from "@/components/movie/movie-poster";
 import {
 	CatalogSearchTooltipContent,
@@ -27,6 +27,7 @@ export type SearchDialogPosterRailItem = {
 	title: string;
 	posterUrl: string | null;
 	listingKind: "movie" | "tv" | "game";
+	nsfw?: boolean;
 };
 
 /**
@@ -87,24 +88,30 @@ export function SearchDialogPosterRail({
 												focused={keyboardFocused}
 												className="rounded-2xl"
 											>
-												<button
-													type="button"
-													data-search-dialog-result-index={resultIndex}
-													aria-label={item.title}
-													className={`${POSTER_TILE_CLASS} cursor-pointer rounded-2xl text-left outline-none`}
-													onClick={() => onPick(item)}
+												<NsfwArt
+													isNsfw={item.nsfw === true && item.posterUrl != null}
+													showTitle
+													title={item.title}
 												>
-													<MoviePoster
-														movieId={item.id}
-														title={item.title}
-														posterUrl={item.posterUrl}
-														size="md"
-														showTitle={false}
-														linkable={false}
-														listingKind={item.listingKind}
-														frameClassName="rounded-2xl"
-													/>
-												</button>
+													<button
+														type="button"
+														data-search-dialog-result-index={resultIndex}
+														aria-label={item.title}
+														className={`${POSTER_TILE_CLASS} cursor-pointer rounded-2xl text-left outline-none`}
+														onClick={() => onPick(item)}
+													>
+														<MoviePoster
+															movieId={item.id}
+															title={item.title}
+															posterUrl={item.posterUrl}
+															size="md"
+															showTitle={false}
+															linkable={false}
+															listingKind={item.listingKind}
+															frameClassName="rounded-2xl"
+														/>
+													</button>
+												</NsfwArt>
 											</SearchDialogKeyboardFocusWrap>
 										}
 									/>

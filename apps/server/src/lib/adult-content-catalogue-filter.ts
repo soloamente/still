@@ -1,5 +1,5 @@
 import { db, movie, tv } from "@still/db";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import {
 	discoverQueryIncludesAnimeKeyword,
@@ -8,18 +8,57 @@ import {
 import {
 	filterOutAdultRows,
 	isMovieAdult,
-	isTmdbSummaryAdult,
 	isTvAdultFromRow,
 } from "./adult-content-policy";
+import { readAdultKeywordTitleIds } from "./adult-keyword-titles";
+import { isNsfwTmdbSummary, markNsfwRows } from "./nsfw-artwork";
 import { traceTiming } from "./trace-timing";
 
-/** Post-filter movie catalogue rows using TMDb summary + cached DB adult flags. */
-export async function filterMovieCatalogueResults<
-	T extends { id: number; adult?: boolean | null },
->(rows: T[], showAdultContent: boolean): Promise<T[]> {
-	if (showAdultContent) return rows;
-	const withoutTmdbAdult = filterOutAdultRows(rows, false, (row) =>
-		isTmdbSummaryAdult(row),
+type TmdbCatalogueRow = {
+	id: number;
+	adult?: boolean | null;
+	softcore?: boolean | null;
+};
+
+/** Ids on this page that our own tables or TMDb's keywords mark adult. */
+async function readKnownAdultIds(
+	kind: "movie" | "tv",
+	ids: number[],
+): Promise<Set<number>> {
+	if (ids.length === 0) return new Set();
+	const table = kind === "movie" ? movie : tv;
+	const [rows, keywordIds] = await Promise.all([
+		traceTiming("db", "readKnownAdultIds", () =>
+			db
+				.select({ tmdbId: table.tmdbId })
+				.from(table)
+				.where(and(inArray(table.tmdbId, ids), eq(table.adult, true))),
+		),
+		readAdultKeywordTitleIds(kind),
+	]);
+	return new Set([
+		...rows.map((row) => row.tmdbId),
+		...ids.filter((id) => keywordIds.has(id)),
+	]);
+}
+
+/**
+ * Post-filter movie catalogue rows using TMDb summary + cached DB adult flags.
+ * Rows that stay carry `nsfw`, so the web app can blur their artwork.
+ */
+export async function filterMovieCatalogueResults<T extends TmdbCatalogueRow>(
+	rows: T[],
+	showAdultContent: boolean,
+): Promise<(T & { nsfw: boolean })[]> {
+	if (showAdultContent) {
+		const ids = rows.map((row) => row.id);
+		return markNsfwRows(rows, await readKnownAdultIds("movie", ids));
+	}
+	const keywordIds = await readAdultKeywordTitleIds("movie");
+	const withoutTmdbAdult = filterOutAdultRows(
+		rows,
+		false,
+		(row) => isNsfwTmdbSummary(row) || keywordIds.has(row.id),
 	);
 	if (withoutTmdbAdult.length === 0) return [];
 
@@ -33,20 +72,24 @@ export async function filterMovieCatalogueResults<
 	const adultIds = new Set(
 		cached.filter((row) => isMovieAdult(row)).map((row) => row.tmdbId),
 	);
-	return withoutTmdbAdult.filter((row) => !adultIds.has(row.id));
+	return markNsfwRows(withoutTmdbAdult.filter((row) => !adultIds.has(row.id)));
 }
 
-/** Post-filter TV catalogue rows; optionally warm MAL adult cache for anime discover. */
-export async function filterTvCatalogueResults<
-	T extends { id: number; adult?: boolean | null },
->(
+/** Post-filter and `nsfw`-mark TV catalogue rows; optionally warm MAL adult cache for anime discover. */
+export async function filterTvCatalogueResults<T extends TmdbCatalogueRow>(
 	rows: T[],
 	showAdultContent: boolean,
 	opts?: { keywordIds?: number[] },
-): Promise<T[]> {
-	if (showAdultContent) return rows;
-	const working = filterOutAdultRows(rows, false, (row) =>
-		isTmdbSummaryAdult(row),
+): Promise<(T & { nsfw: boolean })[]> {
+	if (showAdultContent) {
+		const ids = rows.map((row) => row.id);
+		return markNsfwRows(rows, await readKnownAdultIds("tv", ids));
+	}
+	const keywordIds = await readAdultKeywordTitleIds("tv");
+	const working = filterOutAdultRows(
+		rows,
+		false,
+		(row) => isNsfwTmdbSummary(row) || keywordIds.has(row.id),
 	);
 	if (working.length === 0) return [];
 
@@ -60,5 +103,5 @@ export async function filterTvCatalogueResults<
 	const adultIds = new Set(
 		cached.filter((row) => isTvAdultFromRow(row)).map((row) => row.tmdbId),
 	);
-	return working.filter((row) => !adultIds.has(row.id));
+	return markNsfwRows(working.filter((row) => !adultIds.has(row.id)));
 }

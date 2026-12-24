@@ -69,6 +69,14 @@ describe("mapCatalogueSearchRowsToSeeds", () => {
 			},
 		]);
 	});
+
+	test("keeps the NSFW flag so the grid can blur the poster", () => {
+		const [seed] = mapCatalogueSearchRowsToSeeds(
+			[{ id: 1, title: "Young Mother", poster_url: null, nsfw: true }],
+			"movie",
+		);
+		expect(seed?.nsfw).toBe(true);
+	});
 });
 
 describe("parseCatalogueSearchPagePayload", () => {

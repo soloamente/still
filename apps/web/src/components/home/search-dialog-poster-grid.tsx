@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { SearchDialogKeyboardFocusWrap } from "@/components/home/search-dialog-keyboard-focus-wrap";
 import type { SearchDialogPosterRailItem } from "@/components/home/search-dialog-poster-rail";
 import { SearchDialogPosterGridSkeleton } from "@/components/home/search-dialog-result-skeletons";
+import { NsfwArt } from "@/components/media/nsfw-art";
 import { MoviePoster } from "@/components/movie/movie-poster";
 import {
 	CatalogSearchTooltipContent,
@@ -69,24 +70,31 @@ export function SearchDialogPosterGrid({
 										focused={keyboardFocusedIndex === index}
 										className="flex w-full min-w-0 rounded-[10px]"
 									>
-										<button
-											type="button"
-											data-search-dialog-result-index={index}
-											aria-label={item.title}
-											className="w-full min-w-0 cursor-pointer rounded-[10px] text-left outline-none"
-											onClick={() => onPick(item)}
+										<NsfwArt
+											isNsfw={item.nsfw === true && item.posterUrl != null}
+											showTitle
+											title={item.title}
+											className="w-full min-w-0"
 										>
-											<MoviePoster
-												movieId={item.id}
-												title={item.title}
-												posterUrl={item.posterUrl}
-												size="md"
-												showTitle={false}
-												linkable={false}
-												listingKind={item.listingKind}
-												frameClassName="rounded-[10px]"
-											/>
-										</button>
+											<button
+												type="button"
+												data-search-dialog-result-index={index}
+												aria-label={item.title}
+												className="w-full min-w-0 cursor-pointer rounded-[10px] text-left outline-none"
+												onClick={() => onPick(item)}
+											>
+												<MoviePoster
+													movieId={item.id}
+													title={item.title}
+													posterUrl={item.posterUrl}
+													size="md"
+													showTitle={false}
+													linkable={false}
+													listingKind={item.listingKind}
+													frameClassName="rounded-[10px]"
+												/>
+											</button>
+										</NsfwArt>
 									</SearchDialogKeyboardFocusWrap>
 								}
 							/>

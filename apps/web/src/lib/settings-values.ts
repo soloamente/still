@@ -1,3 +1,4 @@
+import { patronMeetsAdultAgeGate } from "@/lib/adult-content-age-gate";
 import { type AppThemeClass, resolveAppThemeForPatron } from "@/lib/app-themes";
 import { readCompanionWatchingEnabledPref } from "@/lib/companion-watching-pref";
 import { normalizeProfileBirthDateYmd } from "@/lib/normalize-profile-birth-date";
@@ -19,6 +20,7 @@ import {
 } from "@/lib/profile-audio-preferences";
 import {
 	PROFILE_PREF_APP_THEME,
+	PROFILE_PREF_BLUR_NSFW_POSTERS,
 	PROFILE_PREF_CAST_CREW_MONOCHROME_ON_HOVER,
 	PROFILE_PREF_CATALOG_MONOCHROME_PEERS_ON_HOVER,
 	PROFILE_PREF_CATALOG_TMDB_LANGUAGE,
@@ -37,6 +39,7 @@ import {
 	PROFILE_PREF_WATCHLIST_STREAMING_ALERTS,
 	type ProfilePresenceVisibilityPref,
 	readAppThemePref,
+	readBlurNsfwPostersPref,
 	readCastCrewMonochromeOnHoverPref,
 	readCatalogMonochromePeersOnHoverPref,
 	readCatalogTmdbLanguagePref,
@@ -79,6 +82,7 @@ export type SettingsValues = {
 	reviewTranslationLanguage: string;
 	watchlistStreamingAlerts: boolean;
 	showAdultContent: boolean;
+	blurNsfwPosters: boolean;
 	appTheme: AppThemeClass;
 	profileAccent: ProfileAccent | null;
 	notificationPrefs: Record<NotificationKind, boolean>;
@@ -100,9 +104,10 @@ export function readSettingsValues(
 ): SettingsValues {
 	const preferences = profile.preferences ?? null;
 	const audio = readProfileAudioPreferences(preferences);
+	const birthDate = normalizeProfileBirthDateYmd(profile.birthDate) ?? "";
 	return {
 		isPrivate: Boolean(profile.isPrivate),
-		birthDate: normalizeProfileBirthDateYmd(profile.birthDate) ?? "",
+		birthDate,
 		showBirthDateOnProfile: readShowBirthDateOnProfilePref(preferences),
 		presenceVisibility: readProfilePresenceVisibilityPref(preferences),
 		discordActivityEnabled: readDiscordActivityEnabledPref(preferences),
@@ -123,7 +128,11 @@ export function readSettingsValues(
 		reviewTranslationLanguage:
 			readReviewTranslationLanguagePref(preferences) ?? "",
 		watchlistStreamingAlerts: readWatchlistStreamingAlertsPref(preferences),
-		showAdultContent: readShowAdultContentPref(preferences),
+		// The server ignores the setting without a date of birth of 18 or more.
+		showAdultContent:
+			readShowAdultContentPref(preferences) &&
+			patronMeetsAdultAgeGate(birthDate),
+		blurNsfwPosters: readBlurNsfwPostersPref(preferences),
 		appTheme: resolveAppThemeForPatron(readAppThemePref(preferences), isPro),
 		profileAccent:
 			readProfileAccentPref(preferences) ??
@@ -152,6 +161,7 @@ const FLAT_PREFERENCE_KEYS = {
 	reviewTranslationLanguage: PROFILE_PREF_REVIEW_TRANSLATION_LANGUAGE,
 	watchlistStreamingAlerts: PROFILE_PREF_WATCHLIST_STREAMING_ALERTS,
 	showAdultContent: PROFILE_PREF_SHOW_ADULT_CONTENT,
+	blurNsfwPosters: PROFILE_PREF_BLUR_NSFW_POSTERS,
 	appTheme: PROFILE_PREF_APP_THEME,
 	profileAccent: PROFILE_PREF_PROFILE_ACCENT,
 } as const satisfies Partial<Record<SettingsValueKey, string>>;
@@ -268,6 +278,7 @@ const SETTINGS_VALUE_NAMES: Record<SettingsValueKey, string> = {
 	reviewTranslationLanguage: "your review language",
 	watchlistStreamingAlerts: "your streaming alerts",
 	showAdultContent: "your adult content setting",
+	blurNsfwPosters: "your poster blur setting",
 	appTheme: "your theme",
 	profileAccent: "your profile accent",
 	notificationPrefs: "your notification settings",

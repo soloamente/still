@@ -16,6 +16,7 @@ import {
 import { CatalogueLoadingTiles } from "@/components/catalogue/catalogue-loading-tiles";
 import { CataloguePosterGroup } from "@/components/catalogue/catalogue-poster-group";
 import { CataloguePosterTile } from "@/components/catalogue/catalogue-poster-tile";
+import { NsfwArt } from "@/components/media/nsfw-art";
 import {
 	MoviePoster,
 	type MoviePosterHoverEffect,
@@ -40,6 +41,8 @@ export type PopularMovieSeed = {
 	id: number;
 	title: string;
 	poster_url: string | null;
+	/** The poster may be explicit, so it is blurred unless that setting is off. */
+	nsfw?: boolean;
 	/**
 	 * When set, overrides `catalogMedia` for this cell’s detail link — used by `/diary` and
 	 * `/watchlist` mixed grids so TV posters open `/tv/[id]` while films stay on `/movies/[id]`.
@@ -637,6 +640,7 @@ export function PopularMoviesInfinite({
 						frameClassName={posterFrameClassName}
 						hoverEffect={posterHoverEffect}
 						listingKind={listingKind}
+						nsfw={m.nsfw}
 						posterCaption={m.scopeLabel ?? m.watchlistStreamingLabel}
 						posterCaptionSubline={m.watchlistCaptionSubline}
 						watchlistStreamingLogoUrl={m.watchlistStreamingLogoUrl}
@@ -654,21 +658,27 @@ export function PopularMoviesInfinite({
 				);
 			}
 			return (
-				<MoviePoster
-					className={posterLinkClassName}
-					frameClassName={posterFrameClassName}
-					hoverEffect={posterHoverEffect}
-					listingKind={listingKind}
-					movieId={m.id}
-					posterUrl={m.poster_url}
-					priority={index < 6}
-					posterCaption={m.scopeLabel ?? m.watchlistStreamingLabel}
-					posterCaptionLogoUrl={m.watchlistStreamingLogoUrl}
-					posterCaptionSubline={m.watchlistCaptionSubline}
-					posterScrim={m.watchlistStreamingLabel ? "sampled" : "black"}
-					showTitle={showTitle}
+				<NsfwArt
+					isNsfw={m.nsfw === true && m.poster_url != null}
+					showTitle={!showTitle}
 					title={m.title}
-				/>
+				>
+					<MoviePoster
+						className={posterLinkClassName}
+						frameClassName={posterFrameClassName}
+						hoverEffect={posterHoverEffect}
+						listingKind={listingKind}
+						movieId={m.id}
+						posterUrl={m.poster_url}
+						priority={index < 6}
+						posterCaption={m.scopeLabel ?? m.watchlistStreamingLabel}
+						posterCaptionLogoUrl={m.watchlistStreamingLogoUrl}
+						posterCaptionSubline={m.watchlistCaptionSubline}
+						posterScrim={m.watchlistStreamingLabel ? "sampled" : "black"}
+						showTitle={showTitle}
+						title={m.title}
+					/>
+				</NsfwArt>
 			);
 		},
 		[

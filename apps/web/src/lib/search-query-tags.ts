@@ -154,7 +154,16 @@ export type CatalogueFilterBundle = ReturnType<typeof deriveSearchState> & {
 	keywordIds: number[];
 	/** `genre:Adventure` filters for the games search; empty on films and shows. */
 	gameFacets: string[];
+	/** The Adult tag: adult films and shows only. */
+	adultOnly: boolean;
 };
+
+/** The curated Adult tag, the one catalogue filter that games share. */
+export function isAdultTag(tag: SearchTag): boolean {
+	return (
+		tag.kind === "curated" && curatedTagBySlug(tag.slug)?.adultOnly === true
+	);
+}
 
 /** Merge explicit genre pills + curated rules into TMDb discover AND params. */
 export function deriveCatalogueFilterBundle(
@@ -190,6 +199,10 @@ export function deriveCatalogueFilterBundle(
 		(tag): tag is Extract<SearchTag, { kind: "studio" }> =>
 			tag.kind === "studio",
 	);
+	const hasAdultTag = tags.some(isAdultTag);
+	const gameFacets = tags.flatMap((tag) =>
+		tag.kind === "gameFacet" ? [`${tag.facet}:${tag.name}`] : [],
+	);
 	return {
 		...base,
 		studioId: studioIdForListing(studio, listingKind),
@@ -202,10 +215,9 @@ export function deriveCatalogueFilterBundle(
 		keywordIds,
 		gameFacets:
 			listingKind === "game"
-				? tags.flatMap((tag) =>
-						tag.kind === "gameFacet" ? [`${tag.facet}:${tag.name}`] : [],
-					)
+				? [...gameFacets, ...(hasAdultTag ? ["theme:Erotic"] : [])]
 				: [],
+		adultOnly: hasAdultTag && listingKind !== "game",
 	};
 }
 
@@ -240,6 +252,7 @@ export function rankTagSuggestions(
 	listingKind: "movie" | "tv",
 	existingTags: SearchTag[],
 	streamingProviders: SearchDialogStreamingProvider[] = [],
+	showsAdultContent = false,
 ): TagSuggestion[] {
 	const q = token.trim().toLowerCase();
 	if (!q) return [];
@@ -327,7 +340,7 @@ export function rankTagSuggestions(
 		}
 	}
 
-	for (const c of findCuratedSuggestions(token)) {
+	for (const c of findCuratedSuggestions(token, showsAdultContent)) {
 		const committed = existingTags.some(
 			(t) => t.kind === "curated" && t.slug === c.slug,
 		);
@@ -451,6 +464,8 @@ export function upsertTag(tags: SearchTag[], next: SearchTag): SearchTag[] {
 /** Middle-dot separator for recent-search round-trip (tags then trailing free text). */
 export const STRUCTURED_QUERY_SEP = " · ";
 
+const ADULT_TAG_TOKEN = "tag:adult";
+
 /** Stable `?search=` token — studio id survives without the curated studio list. */
 function tagSegmentLabel(tag: SearchTag): string {
 	if (tag.kind === "studio") {
@@ -463,6 +478,8 @@ function tagSegmentLabel(tag: SearchTag): string {
 		return "TV shows";
 	}
 	if (tag.kind === "genre") return tag.name;
+	// "adult" is also a word people search for, so this tag needs its own token.
+	if (isAdultTag(tag)) return ADULT_TAG_TOKEN;
 	if (tag.kind === "curated") return tag.label;
 	if (tag.kind === "gameFacet" || tag.kind === "musicFacet") return tag.name;
 	return "Lists";
@@ -651,8 +668,8 @@ function parseStructuredQuerySegments(
 			continue;
 		}
 
-		const curated = SEARCH_CURATED_TAGS.find(
-			(c) => c.label.toLowerCase() === lower,
+		const curated = SEARCH_CURATED_TAGS.find((c) =>
+			c.adultOnly ? lower === ADULT_TAG_TOKEN : c.label.toLowerCase() === lower,
 		);
 		if (
 			curated &&

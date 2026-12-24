@@ -125,7 +125,11 @@ export function isPopScoreCatalogueGame(input: {
 }): boolean {
 	if (!input.gameType || !POP_SCORE_GAME_TYPES.has(input.gameType))
 		return false;
-	return !input.themes.some((theme) => theme.toLowerCase() === "erotic");
+	return !hasEroticTheme(input.themes);
+}
+
+export function hasEroticTheme(themes: readonly string[]): boolean {
+	return themes.some((theme) => theme.toLowerCase() === "erotic");
 }
 
 /**

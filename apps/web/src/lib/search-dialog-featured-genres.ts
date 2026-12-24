@@ -1,6 +1,10 @@
+import {
+	type CuratedTagSlug,
+	curatedTagBySlug,
+} from "@/lib/search-curated-tags";
 import type { SearchDialogGenre } from "@/lib/search-query-tags";
 
-/** One chip in the empty-state genre rail (TMDb genre or curated Anime). */
+/** One chip in the empty-state genre rail: a TMDb genre or one of our own tags. */
 export type SearchDialogGenreRailItem =
 	| {
 			kind: "genre";
@@ -8,7 +12,7 @@ export type SearchDialogGenreRailItem =
 			name: string;
 			listingKind: "movie" | "tv";
 	  }
-	| { kind: "curated"; slug: "anime"; label: "Anime" };
+	| { kind: "curated"; slug: CuratedTagSlug; label: string };
 
 /**
  * Figma rail order — match by lowercase name, then append leftover genres.
@@ -16,7 +20,7 @@ export type SearchDialogGenreRailItem =
  */
 const FEATURED_SLOTS: ReadonlyArray<
 	| { kind: "genre"; names: readonly string[] }
-	| { kind: "curated"; slug: "anime" }
+	| { kind: "curated"; slug: CuratedTagSlug }
 > = [
 	{ kind: "genre", names: ["fantasy"] },
 	{ kind: "genre", names: ["action"] },
@@ -31,6 +35,7 @@ const FEATURED_SLOTS: ReadonlyArray<
 		names: ["science fiction", "sci-fi", "sci-fi & fantasy"],
 	},
 	{ kind: "genre", names: ["documentary"] },
+	{ kind: "curated", slug: "adult" },
 ];
 
 function normalizeGenreName(name: string): string {
@@ -58,13 +63,17 @@ function findGenreByNames(
 export function buildSearchDialogGenreRailItems(
 	genres: SearchDialogGenre[],
 	listingKind: "movie" | "tv",
+	showsAdultContent = false,
 ): SearchDialogGenreRailItem[] {
 	const usedIds = new Set<number>();
 	const items: SearchDialogGenreRailItem[] = [];
 
 	for (const slot of FEATURED_SLOTS) {
 		if (slot.kind === "curated") {
-			items.push({ kind: "curated", slug: "anime", label: "Anime" });
+			const tag = curatedTagBySlug(slot.slug);
+			if (tag && (showsAdultContent || !tag.adultOnly)) {
+				items.push({ kind: "curated", slug: tag.slug, label: tag.label });
+			}
 			continue;
 		}
 		const match = findGenreByNames(genres, slot.names, usedIds);

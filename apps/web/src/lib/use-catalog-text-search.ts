@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+	type GameSearchHit,
+	gameSearchHitToCatalogHit,
+} from "@/lib/game-search-hit";
+import {
 	fetchGamesSearch,
 	fetchMoviesSearch,
 	fetchTvSearch,
@@ -17,6 +21,8 @@ export type CatalogTextSearchHit = {
 	id: number;
 	title: string;
 	poster_url: string | null;
+	/** The picture may be explicit, so it is blurred unless that setting is off. */
+	nsfw?: boolean;
 	backdrop_url?: string | null;
 	release_date?: string;
 	first_air_date?: string;
@@ -44,21 +50,13 @@ export function useCatalogTextSearch(
 	const applyGamePage = useCallback(
 		(
 			payload: {
-				results?: Array<{
-					igdbId: number;
-					title: string;
-					coverUrl: string | null;
-				}>;
+				results?: GameSearchHit[];
 				hasMore?: boolean;
 				nextOffset?: number;
 			} | null,
 			append: boolean,
 		) => {
-			const rows = (payload?.results ?? []).map((row) => ({
-				id: row.igdbId,
-				title: row.title,
-				poster_url: row.coverUrl,
-			}));
+			const rows = (payload?.results ?? []).map(gameSearchHitToCatalogHit);
 			const more = payload?.hasMore === true;
 			nextOffsetRef.current =
 				typeof payload?.nextOffset === "number"
@@ -88,11 +86,7 @@ export function useCatalogTextSearch(
 				if (generation !== requestGenRef.current || res.error) return;
 				applyGamePage(
 					res.data as {
-						results?: Array<{
-							igdbId: number;
-							title: string;
-							coverUrl: string | null;
-						}>;
+						results?: GameSearchHit[];
 						hasMore?: boolean;
 						nextOffset?: number;
 					} | null,
@@ -136,11 +130,7 @@ export function useCatalogTextSearch(
 						return;
 					}
 					const payload = res.data as {
-						results?: Array<{
-							igdbId: number;
-							title: string;
-							coverUrl: string | null;
-						}>;
+						results?: GameSearchHit[];
 						hasMore?: boolean;
 						nextOffset?: number;
 					} | null;

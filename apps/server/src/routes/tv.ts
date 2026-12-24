@@ -12,6 +12,7 @@ import {
 	shouldBlockAdultDetail,
 } from "../lib/adult-content-policy";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
+import { adultOnlyKeywordFilter } from "../lib/adult-only-discover";
 import { BoundedTtlCache } from "../lib/bounded-ttl-cache";
 import { resolveDiscoverStreamingProviderScope } from "../lib/discover-streaming-provider-scope";
 import { fetchFamiliarFaces } from "../lib/familiar-faces";
@@ -336,6 +337,11 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 			if (!env.TMDB_API_KEY) return tmdbUnconfiguredPaged(page);
 			const language = await getTmdbLanguageForUser(user?.id);
 			const showAdultContent = await getShowAdultContentForUser(user?.id);
+			const adultOnly = query.adult === "only";
+			// The Adult tag never overrides "Show adult content".
+			if (adultOnly && !showAdultContent) {
+				return { page, results: [], total_pages: 0, total_results: 0 };
+			}
 			const withGenres = parseCommaIntList(query.genre?.trim());
 			const withKeywords = parseCommaIntList(query.keywords?.trim());
 			const textQuery = (query.q ?? "").trim() || undefined;
@@ -426,7 +432,11 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 
 			const data = await tmdbApi.discoverTv(page, {
 				withGenres: withGenres.length > 0 ? withGenres : undefined,
-				withKeywords: withKeywords.length > 0 ? withKeywords : undefined,
+				...(adultOnly
+					? adultOnlyKeywordFilter(withKeywords)
+					: {
+							withKeywords: withKeywords.length > 0 ? withKeywords : undefined,
+						}),
 				withCompanies,
 				withNetworks,
 				sortBy,
@@ -451,14 +461,18 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 					return d <= todayUtc;
 				});
 			}
-			rows = await filterTvCatalogueResults(rows, showAdultContent, {
-				keywordIds: withKeywords,
-			});
+			const visibleRows = await filterTvCatalogueResults(
+				rows,
+				showAdultContent,
+				{ keywordIds: withKeywords },
+			);
 			return {
 				...data,
-				results: rows.map((show) => ({
+				results: visibleRows.map((show) => ({
 					...show,
 					title: show.name,
+					// Everything the Adult tag finds is adult, flagged by TMDb or not.
+					nsfw: adultOnly || show.nsfw,
 					poster_url: tmdbImg.poster(show.poster_path),
 					backdrop_url: tmdbImg.backdrop(show.backdrop_path),
 				})),
@@ -485,6 +499,8 @@ export const tvRoute = new Elysia({ prefix: "/api/tv", tags: ["tv"] })
 			query: t.Object({
 				page: t.Optional(t.String()),
 				genre: t.Optional(t.String()),
+				/** `only`: the Adult search tag. Empty unless adult content is on. */
+				adult: t.Optional(t.String()),
 				/** TMDb discover `with_text_query` — strict AND with genre/keyword/company filters. */
 				q: t.Optional(t.String()),
 				keywords: t.Optional(t.String()),

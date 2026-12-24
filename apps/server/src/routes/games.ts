@@ -27,6 +27,7 @@ import {
 } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { context } from "../context";
+import { buildAdultBlockedGamePayload } from "../lib/adult-content-policy";
 import { getShowAdultContentForUser } from "../lib/adult-content-user-pref";
 import {
 	contentVisibilityWhere,
@@ -41,6 +42,7 @@ import {
 	buildIgdbGamesByIdsQuery,
 	buildIgdbPopScoreQuery,
 	type GameCatalogueSlice,
+	hasEroticTheme,
 	isPopScoreCatalogueGame,
 	recentPopScore,
 } from "../lib/game-catalogue";
@@ -145,6 +147,7 @@ import {
 import { readGameStoreRegionPref } from "../lib/game-store-region";
 import { withCoverPosterPaths } from "../lib/list-cover-posters";
 import { fetchFollowingRatingsForGame } from "../lib/movie-following-ratings";
+import { isNsfwGame } from "../lib/nsfw-artwork";
 import {
 	fetchPatronAvatarBadgeMaps,
 	patronAvatarBadgeFields,
@@ -203,10 +206,9 @@ const IGDB_GAME_FIELDS = [
 	"version_parent",
 	"total_rating_count",
 	"game_type.type",
+	/* Marks erotic games that are not ESRB AO: blurred covers, and off the popular rail. */
+	"themes.name",
 ].join(",");
-
-/** Themes let the popular rail drop erotic pages that are not ESRB AO. */
-const IGDB_POPSCORE_GAME_FIELDS = `${IGDB_GAME_FIELDS},themes.name`;
 
 type GameGridRow = {
 	igdbId: number;
@@ -216,10 +218,14 @@ type GameGridRow = {
 	releaseDate: Date | null;
 	popularity: number | null;
 	platforms: string[];
+	/** The cover may be explicit; the web app blurs it unless that is turned off. */
+	nsfw: boolean;
 	adultsOnly: boolean;
 };
 
 type GameDetailPayload = {
+	/** IGDB's Erotic theme. Missing means the row was stored before themes were requested. */
+	isErotic?: boolean;
 	timeToBeat?: {
 		mainStory?: number;
 		mainAndExtras?: number;
@@ -569,6 +575,7 @@ function buildDetailPayloadFromIgdb(
 		platformLogos: platformLogosFromIgdb(payload.platforms),
 		genres: mapped.detailPayload.genres ?? [],
 		studios: mapped.detailPayload.studios ?? [],
+		isErotic: hasEroticTheme(themeNames(payload)),
 	};
 }
 
@@ -632,6 +639,10 @@ async function upsertGameFromIgdb(
 		popularity: score,
 		platforms: mapped.columns.platforms,
 		adultsOnly: mapped.columns.adultsOnly,
+		nsfw: isNsfwGame({
+			adultsOnly: mapped.columns.adultsOnly,
+			themes: themeNames(payload),
+		}),
 	};
 }
 
@@ -697,8 +708,12 @@ function serializeGridRow(row: GameGridRow) {
 		coverUrl: row.coverUrl,
 		releaseDate: row.releaseDate?.toISOString() ?? null,
 		popularity: row.popularity,
+		nsfw: row.nsfw,
 	};
 }
+
+/** Rows saved before themes were kept have no `isErotic` until they sync again. */
+const gameIsNsfwSql = sql<boolean>`(${game.adultsOnly} or coalesce((${game.detailPayload}->>'isErotic')::boolean, false))`;
 
 function buildCatalogueWhere(input: {
 	showAdultContent: boolean;
@@ -708,7 +723,7 @@ function buildCatalogueWhere(input: {
 }): SQL | undefined {
 	const parts: SQL[] = [];
 	if (!input.showAdultContent) {
-		parts.push(eq(game.adultsOnly, false));
+		parts.push(sql`not ${gameIsNsfwSql}`);
 	}
 	if (input.platform !== "all") {
 		parts.push(
@@ -751,7 +766,7 @@ function acceptCatalogueRow(
 	row: GameGridRow,
 	input: { showAdultContent: boolean; platform: GamePlatformPill },
 ): boolean {
-	if (!input.showAdultContent && row.adultsOnly) return false;
+	if (!input.showAdultContent && row.nsfw) return false;
 	return matchesPlatformPill(
 		platformGroupsFromStored(row.platforms),
 		input.platform,
@@ -813,7 +828,7 @@ async function postIgdbCatalogueWindow(input: {
 	return (await postIgdb("games", fallback)) as IgdbGameFetchPayload[] | null;
 }
 
-function popScoreThemes(payload: IgdbGameFetchPayload): string[] {
+function themeNames(payload: IgdbGameFetchPayload): string[] {
 	return (payload.themes ?? [])
 		.map((theme) => theme.name?.trim() ?? "")
 		.filter((name) => name.length > 0);
@@ -842,7 +857,7 @@ async function readIgdbPopScorePage(input: {
 		? ((await postIgdb(
 				"games",
 				buildIgdbGamesByIdsQuery({
-					fields: IGDB_POPSCORE_GAME_FIELDS,
+					fields: IGDB_GAME_FIELDS,
 					ids,
 				}),
 			)) as IgdbGameFetchPayload[] | null)
@@ -862,7 +877,7 @@ async function readIgdbPopScorePage(input: {
 			!payload ||
 			!isPopScoreCatalogueGame({
 				gameType: payload.game_type?.type ?? null,
-				themes: popScoreThemes(payload),
+				themes: themeNames(payload),
 			})
 		) {
 			continue;
@@ -961,6 +976,13 @@ async function readIgdbStudioPage(input: {
 	offset: number;
 	search?: string;
 }): Promise<CataloguePage | null> {
+	// Every match would be dropped, so do not page through them.
+	if (
+		!input.showAdultContent &&
+		input.facets?.some((facet) => hasEroticTheme([facet.value]))
+	) {
+		return { games: [], hasMore: false, nextOffset: input.offset };
+	}
 	const raw = (await postIgdb(
 		"games",
 		buildIgdbGameStudioQuery({
@@ -1027,6 +1049,7 @@ async function readLocalCataloguePage(input: {
 			coverUrl: game.coverUrl,
 			releaseDate: game.releaseDate,
 			popularity: game.popularity,
+			nsfw: gameIsNsfwSql,
 		})
 		.from(game)
 		.orderBy(...orderBy)
@@ -1192,6 +1215,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 						igdbId: row.igdbId,
 						title: row.title,
 						coverUrl: row.coverUrl,
+						nsfw: row.nsfw,
 					}),
 				),
 				hasMore: page.hasMore,
@@ -1491,6 +1515,7 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 			if (
 				(detailPayload.platformLogos == null ||
 					detailPayload.genres == null ||
+					detailPayload.isErotic == null ||
 					// Studios stored before company ids could not open their sheet.
 					(detailPayload.studios ?? []).some((studio) => studio.id == null)) &&
 				igdbClientConfigured()
@@ -1504,12 +1529,19 @@ export const gamesRoute = new Elysia({ prefix: "/api/games", tags: ["games"] })
 							built.platformLogos ?? detailPayload.platformLogos ?? [],
 						genres: built.genres ?? [],
 						studios: built.studios ?? [],
+						isErotic: built.isErotic ?? false,
 					};
 					await db
 						.update(game)
 						.set({ detailPayload })
 						.where(eq(game.igdbId, row.igdbId));
 				}
+			}
+			if (
+				(row.adultsOnly || detailPayload.isErotic === true) &&
+				!(await getShowAdultContentForUser(user?.id))
+			) {
+				return buildAdultBlockedGamePayload(row.igdbId, row.title);
 			}
 			if (
 				row.steamAppId == null &&

@@ -59,6 +59,9 @@ export const PROFILE_PREF_CAST_CREW_MONOCHROME_ON_HOVER =
 /** 18+ films and anime in catalogue surfaces — opt-in from Settings → Catalogue → Content (default off). */
 export const PROFILE_PREF_SHOW_ADULT_CONTENT = "showAdultContent" as const;
 
+/** Blur the artwork of NSFW titles in search and the catalogues. Default on. */
+export const PROFILE_PREF_BLUR_NSFW_POSTERS = "blurNsfwPosters" as const;
+
 /** Optional month/day birthday line on public profile — default off. */
 export const PROFILE_PREF_SHOW_BIRTH_DATE_ON_PROFILE =
 	"showBirthDateOnProfile" as const;
@@ -202,6 +205,13 @@ export function readShowAdultContentPref(
 ): boolean {
 	if (preferences == null) return false;
 	return preferences[PROFILE_PREF_SHOW_ADULT_CONTENT] === true;
+}
+
+/** NSFW poster blur: on for guests and until someone turns it off. */
+export function readBlurNsfwPostersPref(
+	preferences: Record<string, unknown> | null | undefined,
+): boolean {
+	return preferences?.[PROFILE_PREF_BLUR_NSFW_POSTERS] !== false;
 }
 
 /** Public profile birthday line — default off when unset. */

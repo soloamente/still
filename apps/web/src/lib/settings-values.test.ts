@@ -82,6 +82,7 @@ describe("buildSettingsPatch", () => {
 			reviewTranslationLanguage: "it",
 			watchlistStreamingAlerts: false,
 			showAdultContent: true,
+			blurNsfwPosters: false,
 			appTheme: "theme-noir" as const,
 			profileAccent: "#4a72d8" as const,
 			notificationPrefs: { ...base.notificationPrefs, "chat.message": false },
@@ -113,4 +114,20 @@ test("a failed save names the setting, or all of them", () => {
 	expect(settingsSaveFailedMessage(["appTheme", "isPrivate"])).toBe(
 		"Couldn't save your settings. Try again.",
 	);
+});
+
+describe("adult content needs an age of 18 or more", () => {
+	const preferences = { showAdultContent: true };
+	test("is on with the setting and an adult date of birth", () => {
+		const values = readSettingsValues(
+			{ birthDate: "1990-01-02", preferences },
+			false,
+		);
+		expect(values.showAdultContent).toBe(true);
+	});
+	test("reads as off without a date of birth, as the server treats it", () => {
+		expect(readSettingsValues({ preferences }, false).showAdultContent).toBe(
+			false,
+		);
+	});
 });

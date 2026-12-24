@@ -7,6 +7,7 @@ export const ME_SETTINGS_PREF_HOME = {
 	catalogMonochromePeersOnHover: "/me/settings/appearance",
 	castCrewMonochromeOnHover: "/me/settings/appearance",
 	showAdultContent: "/me/settings/catalogue",
+	blurNsfwPosters: "/me/settings/catalogue",
 } as const;
 
 export type MeSettingsPrefHomeKey = keyof typeof ME_SETTINGS_PREF_HOME;

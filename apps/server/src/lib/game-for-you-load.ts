@@ -2,6 +2,7 @@ import { db, game, gameWishlist, log } from "@still/db";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { BoundedTtlCache } from "./bounded-ttl-cache";
+import { hasEroticTheme } from "./game-catalogue";
 import type { IgdbPost } from "./game-detail-extras";
 import {
 	dailyPickIndex,
@@ -82,6 +83,7 @@ type IgdbCandidateRow = {
 	first_release_date?: number;
 	total_rating_count?: number;
 	genres?: { id: number; name?: string }[];
+	themes?: { name?: string }[];
 	cover?: { image_id?: string };
 	artworks?: { image_id?: string }[];
 	screenshots?: { image_id?: string }[];
@@ -203,11 +205,15 @@ export async function loadGamesForYou(
 		.slice(0, MAX_CANDIDATES);
 	if (!candidateIds.length) return [];
 
-	const candidateRows = (await igdb(
+	const allCandidateRows = (await igdb(
 		"games",
-		`fields name,summary,first_release_date,total_rating_count,genres.name,cover.image_id,artworks.image_id,screenshots.image_id,external_games.external_game_source,external_games.uid; where id = (${candidateIds.join(",")}); limit ${MAX_CANDIDATES};`,
+		`fields name,summary,first_release_date,total_rating_count,genres.name,themes.name,cover.image_id,artworks.image_id,screenshots.image_id,external_games.external_game_source,external_games.uid; where id = (${candidateIds.join(",")}); limit ${MAX_CANDIDATES};`,
 	)) as IgdbCandidateRow[] | null;
-	if (!candidateRows) throw new Error("IGDB candidates unavailable");
+	if (!allCandidateRows) throw new Error("IGDB candidates unavailable");
+	const candidateRows = allCandidateRows.filter(
+		(row) =>
+			!hasEroticTheme((row.themes ?? []).map((theme) => theme.name ?? "")),
+	);
 
 	const rowById = new Map(candidateRows.map((row) => [row.id, row]));
 	const candidates: ForYouCandidate[] = candidateRows.map((row) => ({

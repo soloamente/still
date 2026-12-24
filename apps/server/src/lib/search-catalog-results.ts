@@ -6,6 +6,8 @@ export type SearchGameHit = {
 	title: string;
 	coverUrl: string | null;
 	href: string;
+	/** The cover may be explicit; the web app blurs it unless that is turned off. */
+	nsfw: boolean;
 };
 
 export type SearchListHit = {
@@ -20,6 +22,7 @@ export function buildGameSearchHit(row: {
 	igdbId: number;
 	title: string;
 	coverUrl: string | null;
+	nsfw?: boolean;
 }): SearchGameHit {
 	return {
 		listingKind: "game",
@@ -27,6 +30,7 @@ export function buildGameSearchHit(row: {
 		title: row.title,
 		coverUrl: row.coverUrl,
 		href: `/games/${row.igdbId}`,
+		nsfw: row.nsfw === true,
 	};
 }
 

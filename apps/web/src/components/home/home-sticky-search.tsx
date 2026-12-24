@@ -51,6 +51,7 @@ import { SearchDialogStreamingRail } from "@/components/home/search-dialog-strea
 import { SearchDialogStudioRail } from "@/components/home/search-dialog-studio-rail";
 import { SearchTagPill } from "@/components/home/search-tag-pill";
 import { SearchTokenField } from "@/components/home/search-token-field";
+import { useShowsAdultContent } from "@/components/media/nsfw-art";
 import { LogPlayingRow } from "@/components/music/log-playing";
 import {
 	appThemeSearchBorderBeamColor,
@@ -130,6 +131,7 @@ import {
 } from "@/lib/search-dialog-tab-pane-motion";
 import {
 	deriveSearchState,
+	isAdultTag,
 	rankPeopleTabSuggestions,
 	rankTagSuggestions,
 	type SearchTag,
@@ -635,10 +637,15 @@ export function CatalogSearchDialogRoot() {
 		tvGenres,
 		catalogTmdbLanguage,
 	);
+	const showsAdultContent = useShowsAdultContent();
 	const genreRailItems = useMemo(
 		() =>
-			buildSearchDialogGenreRailItems(suggestionGenres, catalogueListingKind),
-		[suggestionGenres, catalogueListingKind],
+			buildSearchDialogGenreRailItems(
+				suggestionGenres,
+				catalogueListingKind,
+				showsAdultContent,
+			),
+		[suggestionGenres, catalogueListingKind, showsAdultContent],
 	);
 	const genreCuratedTagCount = searchTags.filter(
 		(t) => t.kind === "genre" || t.kind === "curated",
@@ -737,7 +744,7 @@ export function CatalogSearchDialogRoot() {
 						tag.kind !== "studio" &&
 						tag.kind !== "streaming" &&
 						tag.kind !== "genre" &&
-						tag.kind !== "curated",
+						(tag.kind !== "curated" || (next === "game" && isAdultTag(tag))),
 				);
 			}
 			// Films have no network, so that filter would silently do nothing.
@@ -1726,6 +1733,7 @@ export function CatalogSearchDialogRoot() {
 						catalogueListingKind,
 						searchTags,
 						browseStreamingProviders,
+						showsAdultContent,
 					)
 			).length,
 		[
@@ -1737,6 +1745,7 @@ export function CatalogSearchDialogRoot() {
 			catalogueListingKind,
 			searchTags,
 			browseStreamingProviders,
+			showsAdultContent,
 		],
 	);
 
@@ -2193,6 +2202,7 @@ export function CatalogSearchDialogRoot() {
 													<SearchDialogGenreRail
 														genres={suggestionGenres}
 														listingKind={catalogueListingKind}
+														showsAdultContent={showsAdultContent}
 														selectedTags={searchTags}
 														onSelect={handleGenreRailSelect}
 														loading={genresLoading}
@@ -2215,6 +2225,7 @@ export function CatalogSearchDialogRoot() {
 															posterUrl: item.posterUrl,
 															backdropUrl: item.backdropUrl ?? null,
 															firstAirYear: item.firstAirYear ?? null,
+															nsfw: item.nsfw,
 														}))}
 														loading={browsePreviewLoading}
 														label="Popular shows"
@@ -2385,6 +2396,7 @@ export function CatalogSearchDialogRoot() {
 																backdropUrl: hit.backdrop_url ?? null,
 																firstAirYear:
 																	hit.first_air_date?.slice(0, 4) || null,
+																nsfw: hit.nsfw,
 															}))}
 															loading={searchLoading}
 															label={catalogueResultLabel}
@@ -2417,6 +2429,7 @@ export function CatalogSearchDialogRoot() {
 																listingKind: isGameSearch
 																	? "game"
 																	: catalogueListingKind,
+																nsfw: hit.nsfw,
 															}))}
 															keyboardFocusedIndex={
 																searchDialogResultKeyboardEnabled

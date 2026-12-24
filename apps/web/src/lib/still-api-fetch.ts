@@ -147,6 +147,7 @@ export type GamesCataloguePage = {
 		title: string;
 		year: number | null;
 		coverUrl: string | null;
+		nsfw?: boolean;
 	}>;
 	hasMore: boolean;
 	nextOffset: number;
@@ -493,6 +494,8 @@ export async function fetchMoviesDiscover(
 		genreIds?: number[];
 		/** Comma-joined TMDb keyword ids (AND) — server `?keywords=`. */
 		keywordIds?: number[];
+		/** The Adult search tag — server `?adult=only`. */
+		adultOnly?: boolean;
 		/** TMDb production company id — server `?company=`. */
 		companyId?: number;
 		/** TMDb watch provider ids — server `?providers=` (flatrate in watch region). */
@@ -537,6 +540,7 @@ export async function fetchMoviesDiscover(
 			keywordIds.map((id) => String(Math.floor(id))).join(","),
 		);
 	}
+	if (init?.adultOnly) url.searchParams.set("adult", "only");
 	const cid = init?.companyId;
 	if (cid !== undefined && Number.isFinite(cid) && cid > 0) {
 		url.searchParams.set("company", String(Math.floor(cid)));
@@ -641,6 +645,7 @@ export async function fetchTvDiscover(
 		genreId?: number;
 		genreIds?: number[];
 		keywordIds?: number[];
+		adultOnly?: boolean;
 		companyId?: number;
 		/** TMDb network id — server `?network=`. */
 		networkId?: number;
@@ -681,6 +686,7 @@ export async function fetchTvDiscover(
 			tvKeywordIds.map((id) => String(Math.floor(id))).join(","),
 		);
 	}
+	if (init?.adultOnly) url.searchParams.set("adult", "only");
 	const tvCompanyId = init?.companyId;
 	if (
 		tvCompanyId !== undefined &&

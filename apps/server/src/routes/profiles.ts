@@ -367,8 +367,7 @@ export const profilesRoute = new Elysia({
 			if (
 				adultPrefOn &&
 				birthDateForUpdate === undefined &&
-				existingBirthIso &&
-				!patronMeetsAdultAgeGate(existingBirthIso)
+				!(existingBirthIso && patronMeetsAdultAgeGate(existingBirthIso))
 			) {
 				preferencesForUpdate = {
 					...effectivePreferences,
