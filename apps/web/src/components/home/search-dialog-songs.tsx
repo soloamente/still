@@ -4,6 +4,7 @@ import { cn } from "@still/ui/lib/utils";
 
 import { SearchDialogKeyboardFocusWrap } from "@/components/home/search-dialog-keyboard-focus-wrap";
 import { CoverImage, PlayingBars } from "@/components/music/album-sleeve";
+import { ExplicitMark } from "@/components/music/explicit-mark";
 import {
 	PreviewButton,
 	usePreviewView,
@@ -33,7 +34,7 @@ function OpenButton({
 		<button
 			type="button"
 			data-search-dialog-result-index={index}
-			aria-label={`${song.title} by ${song.artistName}`}
+			aria-label={`${song.title} by ${song.artistName}${song.isExplicit ? ", explicit" : ""}`}
 			onClick={onOpen}
 			className={cn(
 				"absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-inset",
@@ -91,7 +92,10 @@ function TopSong({ song, index, isFocused, onOpen }: RowProps) {
 					<p className="line-clamp-2 text-balance font-semibold text-xl leading-tight tracking-tight sm:text-2xl">
 						{song.title}
 					</p>
-					<p className="mt-1 truncate text-sm">{song.artistName}</p>
+					<p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm">
+						{song.isExplicit ? <ExplicitMark /> : null}
+						<span className="truncate">{song.artistName}</span>
+					</p>
 					<p className="mt-0.5 truncate text-sm tabular-nums opacity-75">
 						{[song.albumTitle, length].filter(Boolean).join(" · ")}
 					</p>
@@ -143,8 +147,9 @@ function SongRow({ song, index, isFocused, onOpen }: RowProps) {
 					<span className="block truncate font-medium text-foreground text-sm">
 						{song.title}
 					</span>
-					<span className="block truncate text-muted-foreground text-sm">
-						{song.artistName}
+					<span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-sm">
+						{song.isExplicit ? <ExplicitMark /> : null}
+						<span className="truncate">{song.artistName}</span>
 					</span>
 				</span>
 				<span className="pointer-events-none relative truncate text-muted-foreground text-sm max-sm:hidden">

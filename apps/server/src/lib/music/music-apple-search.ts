@@ -1,6 +1,7 @@
 import { BoundedTtlCache } from "../bounded-ttl-cache";
 import { hit } from "../rate-limit";
 import { readAppleRelease, readAppleTracks } from "./music-apple-releases";
+import { isExplicitRow } from "./music-explicit";
 import type { AlbumCard, SongCard } from "./music-map";
 import {
 	holdsWords,
@@ -37,7 +38,7 @@ async function ask(
 	return rows;
 }
 
-const songsOf = (artistId: number) =>
+export const appleSongsOf = (artistId: number) =>
 	ask("lookup", {
 		id: String(artistId),
 		entity: "song",
@@ -86,7 +87,7 @@ export async function readAppleSearch(query: string): Promise<ItunesRow[]> {
 		artistName ? findArtist(artistName) : null,
 	]);
 	const artistId = typedId ?? namedArtist(found, query);
-	const own = artistId ? await songsOf(artistId) : [];
+	const own = artistId ? await appleSongsOf(artistId) : [];
 	return keepMatching([...found, ...own], query, textOf);
 }
 
@@ -107,6 +108,7 @@ export function appleSongs(rows: readonly ItunesRow[]): AppleSong[] {
 						albumTitle: release?.title ?? null,
 						coverUrl: release?.coverUrl ?? null,
 						lengthMs: track.lengthMs,
+						isExplicit: isExplicitRow(row),
 						albumArtist: release?.artistName ?? track.artistName,
 					},
 				]
@@ -158,7 +160,7 @@ export async function findAppleSong(playing: {
 		appleSongs(rows).find((song) => isSameSong(playing, song)) ?? null;
 	const main = playing.artistName.split(/\s*[,&]\s*/)[0] ?? "";
 	const artistId = await findArtist(main);
-	const own = artistId ? pick(await songsOf(artistId)) : null;
+	const own = artistId ? pick(await appleSongsOf(artistId)) : null;
 	if (own) return own;
 	return pick(
 		await ask("search", {

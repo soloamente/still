@@ -199,6 +199,7 @@ type Card = {
 	artistName: string;
 	artistId: string | null;
 	coverUrl: string | null;
+	isExplicit?: boolean;
 };
 
 const cardKey = ({ title, artistName }: Card) =>
@@ -229,6 +230,7 @@ export function mergeCards<T extends Card>(cards: readonly T[]): T[] {
 			...main,
 			artistId: known.artistId ?? card.artistId,
 			coverUrl: known.coverUrl ?? card.coverUrl,
+			...(known.isExplicit || card.isExplicit ? { isExplicit: true } : {}),
 		});
 	}
 	return [...merged.values()];
@@ -752,7 +754,7 @@ export async function searchMusic(
 	try {
 		const results = await cachedRead(
 			await cacheRedis(),
-			`sense:music:search:v9:${key}`,
+			`sense:music:search:v10:${key}`,
 			SEARCH_TTL_SEC,
 			() =>
 				stage === "first"

@@ -25,6 +25,11 @@ import {
 	readMusicCatalogue,
 } from "../lib/music/music-catalogue";
 import { loadArtistEvents } from "../lib/music/music-events";
+import {
+	gateClips,
+	gateVideos,
+	readExplicitAccess,
+} from "../lib/music/music-explicit";
 import { parseMusicFacet, readMusicFacet } from "../lib/music/music-facets";
 import { readMusicForYou } from "../lib/music/music-for-you";
 import { parseGenreFamily } from "../lib/music/music-genres";
@@ -243,17 +248,18 @@ export const musicRoute = new Elysia({ prefix: "/api/music", tags: ["music"] })
 			},
 		};
 	})
-	.get("/albums/:id/previews", async ({ params, status }) => {
+	.get("/albums/:id/previews", async ({ params, user, status }) => {
 		if (!isMusicId(params.id)) return status(404, "Album not found");
 		// Loads the tracks too: a preview can be played before the album is opened.
 		const detail = await loadAlbumDetail(params.id);
 		if (!detail) return status(404, "Album not found");
 		if (detail.tracksFailed) return status(503, "Tracks not available");
 		const { mbid, title, artistName, links } = detail.album;
-		return loadAlbumPreviews(
-			{ id: mbid, title, artistName, links },
-			detail.tracks,
-		);
+		const [previews, access] = await Promise.all([
+			loadAlbumPreviews({ id: mbid, title, artistName, links }, detail.tracks),
+			readExplicitAccess(user?.id),
+		]);
+		return gateClips(previews, access);
 	})
 	.get("/songs/:id", async ({ params, user, status }) => {
 		if (!isMusicId(params.id)) return status(404, "Song not found");
@@ -302,15 +308,19 @@ export const musicRoute = new Elysia({ prefix: "/api/music", tags: ["music"] })
 		await clearSyncedFavorite(user.id, song);
 		return { ok: true };
 	})
-	.get("/songs/:id/previews", async ({ params, status }) => {
+	.get("/songs/:id/previews", async ({ params, user, status }) => {
 		if (!isMusicId(params.id)) return status(404, "Song not found");
 		const song = await ensureSong(params.id);
 		if (!song) return status(404, "Song not found");
-		return loadSongPreview({
-			id: song.mbid,
-			title: song.title,
-			artistName: song.artistName,
-		});
+		const [previews, access] = await Promise.all([
+			loadSongPreview({
+				id: song.mbid,
+				title: song.title,
+				artistName: song.artistName,
+			}),
+			readExplicitAccess(user?.id),
+		]);
+		return gateClips(previews, access);
 	})
 	.get("/artists/popular", () => readPopularArtists())
 	.get("/artists/:id", async ({ params, status }) => {
@@ -340,8 +350,13 @@ export const musicRoute = new Elysia({ prefix: "/api/music", tags: ["music"] })
 			},
 		).ok;
 		if (!isAllowed) return status(429, "Slow down");
-		const catalogue = await loadArtistCatalogue(params.id);
-		return catalogue ?? status(404, "Artist not found");
+		const [catalogue, access] = await Promise.all([
+			loadArtistCatalogue(params.id),
+			readExplicitAccess(user?.id),
+		]);
+		return catalogue
+			? gateVideos(catalogue, access)
+			: status(404, "Artist not found");
 	})
 	.get("/artists/:id/top-songs", async ({ params, user, request, status }) => {
 		if (!isMbid(params.id)) return status(404, "Artist not found");

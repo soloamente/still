@@ -7,6 +7,7 @@ import {
 	loadArtistDetail,
 	type MbArtistGroup,
 } from "./music-artist";
+import { isExplicitRow } from "./music-explicit";
 import {
 	type AlbumCard,
 	artistCreditName,
@@ -35,6 +36,7 @@ export type ArtistVideo = {
 	year: number | null;
 	imageUrl: string | null;
 	clipUrl: string;
+	isExplicit: boolean;
 	/** The whole video on Apple Music. */
 	url: string;
 };
@@ -179,6 +181,7 @@ export function readAppleRows(
 				year: Number(row.releaseDate?.slice(0, 4)) || null,
 				imageUrl: sized(row.artworkUrl100, "640x640"),
 				clipUrl: row.previewUrl,
+				isExplicit: isExplicitRow(row),
 				url: row.trackViewUrl,
 			});
 			continue;
@@ -418,7 +421,7 @@ const reading = new Map<string, Promise<ArtistCatalogue | null>>();
 async function readKept(id: string): Promise<ArtistCatalogue | null> {
 	const catalogue = await cachedRead(
 		await cacheRedis(),
-		`sense:music:artist-catalogue:v2:${id}`,
+		`sense:music:artist-catalogue:v3:${id}`,
 		TTL_SEC,
 		() => readCatalogue(id),
 	);

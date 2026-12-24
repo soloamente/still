@@ -79,7 +79,10 @@ export function ArtistView({
 					releases={catalogue?.singles ?? artist.eps}
 					withType
 				/>
-				<ArtistVideos videos={catalogue?.videos ?? []} />
+				<ArtistVideos
+					videos={catalogue?.videos ?? []}
+					access={catalogue?.explicitAccess ?? "sign-in"}
+				/>
 				<ArtistShelf title="Live albums" releases={catalogue?.live ?? []} />
 				<ArtistShelf
 					title={catalogue ? "Compilations and more" : "Live and more"}

@@ -1,6 +1,7 @@
 import { BoundedTtlCache } from "../bounded-ttl-cache";
 import { hit } from "../rate-limit";
 import { cachedRead, cacheRedis } from "../redis-cache";
+import { isExplicitRow } from "./music-explicit";
 import { isSameAlbum, normalizeTitle } from "./music-map";
 import { MusicSourceError, requestJson } from "./music-sources";
 
@@ -10,7 +11,12 @@ import { MusicSourceError, requestJson } from "./music-sources";
  */
 export type AlbumPreviews = {
 	appleMusicUrl: string | null;
-	songs: { songId: string; previewUrl: string; url: string | null }[];
+	songs: {
+		songId: string;
+		previewUrl: string;
+		url: string | null;
+		isExplicit: boolean;
+	}[];
 };
 
 export type ItunesRow = {
@@ -31,6 +37,8 @@ export type ItunesRow = {
 	discNumber?: number;
 	previewUrl?: string;
 	trackViewUrl?: string;
+	/** "explicit", "notExplicit", or "cleaned" for the clean copy of one. */
+	trackExplicitness?: string;
 };
 
 /** A day: a new album can reach Apple Music at any time. */
@@ -78,6 +86,7 @@ export function matchPreviews(
 						songId: track.songId,
 						previewUrl: found.previewUrl,
 						url: found.trackViewUrl ?? null,
+						isExplicit: isExplicitRow(found),
 					},
 				]
 			: [];
@@ -138,7 +147,7 @@ export async function loadAlbumPreviews(
 	if (cached) return cached;
 	const previews = await cachedRead(
 		await cacheRedis(),
-		`sense:music:previews:v2:${target.id}`,
+		`sense:music:previews:v3:${target.id}`,
 		PREVIEW_TTL_SEC,
 		async (): Promise<AlbumPreviews> => {
 			const match =
@@ -171,7 +180,7 @@ export async function loadSongPreview(target: {
 	if (cached) return cached;
 	const previews = await cachedRead(
 		await cacheRedis(),
-		`sense:music:previews:v1:${key}`,
+		`sense:music:previews:v2:${key}`,
 		PREVIEW_TTL_SEC,
 		async (): Promise<AlbumPreviews> => {
 			const number = target.id.match(/^apple-(\d+)$/)?.[1];
@@ -199,6 +208,7 @@ export async function loadSongPreview(target: {
 								songId: target.id,
 								previewUrl: match.previewUrl,
 								url: match.trackViewUrl ?? null,
+								isExplicit: isExplicitRow(match),
 							},
 						]
 					: [],

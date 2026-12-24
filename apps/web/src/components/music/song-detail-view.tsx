@@ -24,8 +24,9 @@ import {
 import { MusicDetailTopBar } from "@/components/music/music-detail-top-bar";
 import { MusicNotes } from "@/components/music/music-notes";
 import { useMusicQuickLog } from "@/components/music/music-quick-log-sheet";
+import { useMusicResource } from "@/lib/music/music-client";
 import { formatTrackLength, releaseYear } from "@/lib/music/music-format";
-import type { SongDetail } from "@/lib/music/music-types";
+import type { AlbumPreviews, SongDetail } from "@/lib/music/music-types";
 import { playSongPreview } from "@/lib/music/preview-player";
 import { useListingDetailScrollReset } from "@/lib/use-listing-detail-scroll-reset";
 
@@ -35,6 +36,7 @@ const LINK_CLASS =
 export function SongDetailView({ detail }: { detail: SongDetail }) {
 	const { song, album, community, viewer } = detail;
 	const [log, setLog] = useState(viewer.log);
+	const previews = useMusicResource<AlbumPreviews>(`songs/${song.id}/previews`);
 	const whenSignedIn = useSignedInAction();
 	const openQuickLog = useMusicQuickLog((state) => state.open);
 	useListingDetailScrollReset({ listingId: song.id, view: "song" });
@@ -91,6 +93,7 @@ export function SongDetailView({ detail }: { detail: SongDetail }) {
 						"Song",
 						formatTrackLength(song.lengthMs),
 						releaseYear(album?.releaseDate),
+						previews.data?.songs[0]?.isExplicit ? "Explicit" : null,
 					]}
 					actions={<MusicActions quickLog={quickLog} onLogChange={setLog} />}
 					rating={
@@ -107,7 +110,7 @@ export function SongDetailView({ detail }: { detail: SongDetail }) {
 				aside={
 					<>
 						<ListenSection
-							path={`songs/${song.id}/previews`}
+							previews={previews.data}
 							title={song.title}
 							artistName={song.artistName}
 							what="song"

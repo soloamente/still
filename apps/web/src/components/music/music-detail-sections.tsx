@@ -66,27 +66,26 @@ export function DetailColumns({
 }
 
 export function ListenSection({
-	path,
+	previews,
 	links = [],
 	title,
 	artistName,
 	what,
 }: {
-	/** Where the Apple Music link is found. */
-	path: string;
+	/** They bring the Apple Music link. */
+	previews: AlbumPreviews | null;
 	links?: string[];
 	title: string;
 	artistName: string;
 	what: "album" | "song";
 }) {
-	const { data } = useMusicResource<AlbumPreviews>(path);
 	return (
 		<section aria-label="Listen">
 			<SectionTitle>Listen</SectionTitle>
 			<ListenLinks
 				what={what}
 				className="lg:grid-cols-1"
-				links={listenLinks(links, title, artistName, data?.appleMusicUrl)}
+				links={listenLinks(links, title, artistName, previews?.appleMusicUrl)}
 			/>
 		</section>
 	);
@@ -165,6 +164,9 @@ export function SongAlbumSection({
 	const { data, status, reload } = useMusicResource<AlbumDetail>(
 		`albums/${album.id}`,
 	);
+	const previews = useMusicResource<AlbumPreviews>(
+		`albums/${album.id}/previews`,
+	);
 	const [changed, setChanged] = useState<Record<string, MusicLog | null>>({});
 	const logs: Record<string, MusicLog | null> = {
 		...changed,
@@ -204,6 +206,7 @@ export function SongAlbumSection({
 				<TrackList
 					album={album}
 					tracks={data.tracks}
+					previews={previews.data}
 					trackLogs={trackLogs}
 					syncedFavorites={data.viewer.syncedFavorites}
 					librarySongs={data.viewer.librarySongs}

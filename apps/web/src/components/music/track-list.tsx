@@ -4,6 +4,7 @@ import { cn } from "@still/ui/lib/utils";
 import Link from "next/link";
 
 import { CoverImage, PlayingBars } from "@/components/music/album-sleeve";
+import { ExplicitMark } from "@/components/music/explicit-mark";
 import { KeptIcon } from "@/components/music/library-mark";
 import {
 	useFavorite,
@@ -20,6 +21,7 @@ import { musicRequest } from "@/lib/music/music-client";
 import { formatTrackLength, groupByDisc } from "@/lib/music/music-format";
 import type {
 	AlbumCard,
+	AlbumPreviews,
 	AlbumTrack,
 	LibrarySongMark,
 	MusicLog,
@@ -56,6 +58,7 @@ export function TrackRow({
 		title: string;
 		artistName: string;
 		coverUrl: string | null;
+		isExplicit?: boolean;
 	};
 	position: number;
 	/** The middle column: who it is by, or the album it is on. */
@@ -141,6 +144,9 @@ export function TrackRow({
 						>
 							{title}
 						</Link>
+						{song.isExplicit ? (
+							<ExplicitMark className="text-muted-foreground" />
+						) : null}
 					</div>
 					<p className="truncate text-muted-foreground text-sm sm:hidden">
 						{detail}
@@ -224,6 +230,7 @@ export function TrackRow({
 export function TrackList({
 	album,
 	tracks,
+	previews,
 	trackLogs,
 	syncedFavorites,
 	librarySongs,
@@ -232,6 +239,8 @@ export function TrackList({
 }: {
 	album: AlbumCard;
 	tracks: AlbumTrack[];
+	/** They say which songs are explicit. */
+	previews: AlbumPreviews | null;
 	trackLogs: TrackLog[];
 	/** Songs favorited on a connected service. */
 	syncedFavorites: string[];
@@ -263,6 +272,10 @@ export function TrackList({
 									title: track.title,
 									artistName: track.artistName ?? album.artistName,
 									coverUrl: album.coverUrl,
+									isExplicit: previews?.songs.some(
+										({ songId, isExplicit }) =>
+											isExplicit && songId === track.songId,
+									),
 								}}
 								position={track.position}
 								detail={track.artistName ?? album.artistName}

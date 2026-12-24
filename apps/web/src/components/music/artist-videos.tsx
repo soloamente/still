@@ -15,17 +15,21 @@ import {
 } from "@/components/tv/episode-picture";
 import { HoverHint } from "@/components/ui/hover-hint";
 import { cataloguePosterHoverShellClassName } from "@/lib/catalogue-poster-hover";
-import type { ArtistVideo } from "@/lib/music/music-types";
+import type { ArtistVideo, ExplicitAccess } from "@/lib/music/music-types";
+import { showExplicitNotice } from "@/lib/music/show-explicit-notice";
 
 function VideoTile({
 	video,
+	access,
 	onOpen,
 }: {
 	video: ArtistVideo;
+	access: ExplicitAccess;
 	onOpen: (request: TheaterRequest) => void;
 }) {
 	const frameRef = useRef<HTMLDivElement>(null);
 	const open = () => {
+		if (!video.clipUrl) return showExplicitNotice("video", access);
 		if (!frameRef.current) return;
 		onOpen({
 			item: { kind: "file", url: video.clipUrl, title: video.title },
@@ -50,7 +54,9 @@ function VideoTile({
 					<EpisodePicture
 						src={video.imageUrl}
 						title={video.title}
-						meta={[video.year, "30-second clip"].filter(Boolean).join(" · ")}
+						meta={[video.year, "30-second clip", video.isExplicit && "Explicit"]
+							.filter(Boolean)
+							.join(" · ")}
 					/>
 				</div>
 			</button>
@@ -73,7 +79,13 @@ function VideoTile({
 }
 
 /** Music videos in a row like Continue watching: Apple's clips, the rest on Apple Music. */
-export function ArtistVideos({ videos }: { videos: ArtistVideo[] }) {
+export function ArtistVideos({
+	videos,
+	access,
+}: {
+	videos: ArtistVideo[];
+	access: ExplicitAccess;
+}) {
 	const [playing, setPlaying] = useState<TheaterRequest | null>(null);
 	const close = useCallback(() => setPlaying(null), []);
 	if (videos.length === 0) return null;
@@ -87,7 +99,12 @@ export function ArtistVideos({ videos }: { videos: ArtistVideo[] }) {
 				headingClassName="pl-0 text-2xl sm:text-2xl"
 			>
 				{videos.map((video) => (
-					<VideoTile key={video.id} video={video} onOpen={setPlaying} />
+					<VideoTile
+						key={video.id}
+						video={video}
+						access={access}
+						onOpen={setPlaying}
+					/>
 				))}
 			</PictureRail>
 			<TheaterPlayer request={playing} onClose={close} lockScroll />

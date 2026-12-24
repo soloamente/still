@@ -28,6 +28,8 @@ export type SongCard = {
 	albumTitle: string | null;
 	coverUrl: string | null;
 	lengthMs: number | null;
+	/** Missing when no source says so. */
+	isExplicit?: boolean;
 };
 
 export type ArtistCard = {
@@ -209,8 +211,9 @@ export type ArtistVideo = {
 	artistName: string;
 	year: number | null;
 	imageUrl: string | null;
-	/** About 30 seconds. */
-	clipUrl: string;
+	/** About 30 seconds. Null when it is explicit and the person may not play it. */
+	clipUrl: string | null;
+	isExplicit: boolean;
 	url: string;
 };
 
@@ -222,12 +225,23 @@ export type ArtistCatalogue = {
 	other: AlbumCard[];
 	appearsOn: AlbumCard[];
 	videos: ArtistVideo[];
+	explicitAccess: ExplicitAccess;
 };
 
 export type AlbumPreviews = {
 	appleMusicUrl: string | null;
-	songs: { songId: string; previewUrl: string; url: string | null }[];
+	songs: {
+		songId: string;
+		/** Null when the song is explicit and the person may not play it. */
+		previewUrl: string | null;
+		url: string | null;
+		isExplicit: boolean;
+	}[];
+	explicitAccess: ExplicitAccess | null;
 };
+
+/** Whether the person may play explicit songs, or what is missing. */
+export type ExplicitAccess = "allowed" | "sign-in" | "birth-date" | "under-18";
 
 export type MusicNote = MusicLog & {
 	handle: string;

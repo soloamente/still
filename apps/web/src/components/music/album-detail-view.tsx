@@ -26,8 +26,13 @@ import { MusicDetailTopBar } from "@/components/music/music-detail-top-bar";
 import { MusicNotes } from "@/components/music/music-notes";
 import { useMusicQuickLog } from "@/components/music/music-quick-log-sheet";
 import { TrackList } from "@/components/music/track-list";
+import { useMusicResource } from "@/lib/music/music-client";
 import { formatAlbumLength, formatReleaseDate } from "@/lib/music/music-format";
-import type { AlbumDetail, MusicLog } from "@/lib/music/music-types";
+import type {
+	AlbumDetail,
+	AlbumPreviews,
+	MusicLog,
+} from "@/lib/music/music-types";
 import { playAlbumPreview } from "@/lib/music/preview-player";
 import { useListingDetailScrollReset } from "@/lib/use-listing-detail-scroll-reset";
 
@@ -62,6 +67,9 @@ export function AlbumDetailView({ detail }: { detail: AlbumDetail }) {
 	const [log, setLog] = useState(viewer.log);
 	const [isSaved, setIsSaved] = useState(viewer.isSaved);
 	const [trackLogs, setTrackLogs] = useState(viewer.trackLogs);
+	const previews = useMusicResource<AlbumPreviews>(
+		`albums/${album.id}/previews`,
+	);
 	const whenSignedIn = useSignedInAction();
 	const openQuickLog = useMusicQuickLog((state) => state.open);
 	useListingDetailScrollReset({ listingId: album.id, view: tab });
@@ -151,7 +159,7 @@ export function AlbumDetailView({ detail }: { detail: AlbumDetail }) {
 						aside={
 							<>
 								<ListenSection
-									path={`albums/${album.id}/previews`}
+									previews={previews.data}
 									links={album.links}
 									title={album.title}
 									artistName={album.artistName}
@@ -177,6 +185,7 @@ export function AlbumDetailView({ detail }: { detail: AlbumDetail }) {
 								<TrackList
 									album={album}
 									tracks={tracks}
+									previews={previews.data}
 									trackLogs={trackLogs}
 									syncedFavorites={viewer.syncedFavorites}
 									librarySongs={viewer.librarySongs}

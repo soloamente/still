@@ -16,6 +16,7 @@ import {
 	stepCider,
 	toggleCider,
 } from "./cider-player";
+import { isSongBlocked } from "./explicit";
 import { musicRequest } from "./music-client";
 import { musicCoverUrl } from "./music-cover";
 import type { AlbumPreviews } from "./music-types";
@@ -25,6 +26,7 @@ import {
 	usePreviewPlayer,
 } from "./player-store";
 import { canRemoveAt, returnPlace, withAt, withoutAt } from "./queue-edit";
+import { showExplicitNotice } from "./show-explicit-notice";
 
 export { usePreviewPlayer };
 
@@ -224,11 +226,25 @@ type Playable = {
 
 type QueueSong = { songId: string; title: string; lengthMs?: number | null };
 
+/** For Cider, which can do without the clips. Nobody's age is known then. */
+const NO_PREVIEWS: AlbumPreviews = {
+	appleMusicUrl: null,
+	songs: [],
+	explicitAccess: null,
+};
+
+function refuse(what: "song" | "album", previews: AlbumPreviews): void {
+	stopPreview();
+	showExplicitNotice(what, previews.explicitAccess);
+}
+
 let latestRequest = 0;
 
 /**
  * Plays an album from `startSongId` on: whole songs in Cider when it is
- * connected, else the clips. Returns false when there is neither. The first call must come from a click, as browsers ask.
+ * connected, else the clips. Explicit songs are left out for people who may not
+ * play them. Returns false when there is nothing to play and no reason was
+ * shown. The first call must come from a click, as browsers ask.
  */
 export async function playAlbumPreview(
 	album: Playable,
@@ -243,7 +259,7 @@ export async function playAlbumPreview(
 			musicRequest<AlbumPreviews>(`albums/${album.id}/previews`).catch(
 				(error: unknown) => {
 					// Cider can do without the clips.
-					if (hasCiderToken()) return { appleMusicUrl: null, songs: [] };
+					if (hasCiderToken()) return NO_PREVIEWS;
 					throw error;
 				},
 			),
@@ -253,17 +269,29 @@ export async function playAlbumPreview(
 				),
 		]);
 		if (request !== latestRequest) return true;
+		if (startSongId && isSongBlocked(previews, startSongId)) {
+			refuse("song", previews);
+			return true;
+		}
+		const playable = titles.filter(
+			({ songId }) => !isSongBlocked(previews, songId),
+		);
+		if (titles.length > 0 && playable.length === 0) {
+			refuse("album", previews);
+			return true;
+		}
 		const isWhole = await inCider(() =>
 			playAlbumInCider(
 				album,
-				titles,
+				playable,
 				startSongId,
 				previews.appleMusicUrl,
+				previews.explicitAccess,
 				() => request === latestRequest,
 			),
 		);
 		if (isWhole || request !== latestRequest) return true;
-		const queue = titles.flatMap(({ songId, title, lengthMs }) => {
+		const queue = playable.flatMap(({ songId, title, lengthMs }) => {
 			const found = previews.songs.find((entry) => entry.songId === songId);
 			return found
 				? [
@@ -305,14 +333,19 @@ export async function playSongPreview(
 		const previews = await musicRequest<AlbumPreviews>(
 			`songs/${song.id}/previews`,
 		).catch((error: unknown): AlbumPreviews => {
-			if (hasCiderToken()) return { appleMusicUrl: null, songs: [] };
+			if (hasCiderToken()) return NO_PREVIEWS;
 			throw error;
 		});
 		if (request !== latestRequest) return true;
+		if (isSongBlocked(previews, song.id)) {
+			refuse("song", previews);
+			return true;
+		}
 		const isWhole = await inCider(() =>
 			playSongInCider(
 				song,
 				previews.songs[0]?.url ?? previews.appleMusicUrl,
+				previews.explicitAccess,
 				() => request === latestRequest,
 			),
 		);

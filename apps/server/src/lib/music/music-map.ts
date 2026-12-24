@@ -22,6 +22,8 @@ export type SongCard = {
 	albumTitle: string | null;
 	coverUrl: string | null;
 	lengthMs: number | null;
+	/** Only set by sources that say so. */
+	isExplicit?: boolean;
 };
 
 export type ArtistCard = {

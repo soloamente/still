@@ -2,7 +2,10 @@ import { env } from "@still/env/server";
 
 import { BoundedTtlCache } from "../bounded-ttl-cache";
 import { cachedRead, cacheRedis } from "../redis-cache";
+import { appleSongsOf } from "./music-apple-search";
 import { loadArtistDetail } from "./music-artist";
+import { appleArtistFromLinks } from "./music-artist-catalogue";
+import { markExplicit } from "./music-explicit";
 import {
 	coverUrlFromArchive,
 	isMbid,
@@ -139,6 +142,23 @@ async function songsOfTopAlbums(artistId: string): Promise<TopSong[]> {
 	);
 }
 
+/** Apple's list says which are explicit. Without it the songs just go unmarked. */
+async function withExplicitMarks(
+	artistId: string,
+	songs: TopSong[],
+): Promise<TopSong[]> {
+	if (songs.length === 0) return songs;
+	try {
+		const artist = await loadArtistDetail(artistId);
+		const appleId = appleArtistFromLinks(artist?.links ?? []);
+		if (!appleId) return songs;
+		return markExplicit(songs, await appleSongsOf(appleId));
+	} catch (error) {
+		console.warn("[music] explicit marks of the top songs unavailable", error);
+		return songs;
+	}
+}
+
 async function readTopSongs(artistId: string): Promise<TopSong[]> {
 	const token = env.LISTENBRAINZ_TOKEN;
 	if (token) {
@@ -156,9 +176,9 @@ export async function loadTopSongs(artistId: string): Promise<TopSong[]> {
 	if (known) return known;
 	const songs = await cachedRead(
 		await cacheRedis(),
-		`sense:music:top-songs:v3:${artistId}`,
+		`sense:music:top-songs:v4:${artistId}`,
 		TTL_SEC,
-		() => readTopSongs(artistId),
+		async () => withExplicitMarks(artistId, await readTopSongs(artistId)),
 	);
 	memory.set(artistId, songs);
 	return songs;

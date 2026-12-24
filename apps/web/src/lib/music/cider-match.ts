@@ -1,7 +1,12 @@
 import { appleRows, field, text } from "./cider-parse";
 
 /** One song or album in the person's own Apple Music store. */
-export type AppleItem = { id: string; title: string; artistName: string };
+export type AppleItem = {
+	id: string;
+	title: string;
+	artistName: string;
+	isExplicit?: boolean;
+};
 
 /** "Song (feat. X)" and "Song" are the same song. */
 export function matchKey(title: string): string {
@@ -28,7 +33,16 @@ function toItems(rows: unknown[]): AppleItem[] {
 		const attributes = field(row, "attributes");
 		const title = text(field(attributes, "name"));
 		return id && title
-			? [{ id, title, artistName: text(field(attributes, "artistName")) ?? "" }]
+			? [
+					{
+						id,
+						title,
+						artistName: text(field(attributes, "artistName")) ?? "",
+						...(field(attributes, "contentRating") === "explicit"
+							? { isExplicit: true }
+							: {}),
+					},
+				]
 			: [];
 	});
 }

@@ -24,7 +24,8 @@ import {
 	placeInQueue,
 	planCiderMoves,
 } from "./cider-match";
-import type { NowListening } from "./music-types";
+import { playableInCider } from "./explicit";
+import type { ExplicitAccess, NowListening } from "./music-types";
 import {
 	clearPlayer,
 	type PreviewTrack,
@@ -322,15 +323,17 @@ export async function playAlbumInCider(
 	}[],
 	startSongId: string | null,
 	appleUrl: string | null,
+	access: ExplicitAccess | null,
 	isLatest: () => boolean,
 ): Promise<boolean> {
 	const found = await findInCider("albums", album, appleIds(appleUrl).albumId);
 	if (!found || !isLatest()) return false;
-	const titles = found.tracks.map(({ title }) => title);
+	const playable = playableInCider(found.tracks, access);
+	const titles = playable.map(({ title }) => title);
 	let after = -1;
 	const pairs = tracks.flatMap((track) => {
 		const place = placeInQueue(titles, track.title, after + 1);
-		const song = found.tracks[place];
+		const song = playable[place];
 		if (!song) return [];
 		after = place;
 		return [{ song, track: toTrack(album, track, album.id) }];
@@ -341,7 +344,10 @@ export async function playAlbumInCider(
 	const first = pairs[index];
 	if (!first) return false;
 
-	const isWholeAlbum = first.song.id === found.tracks[0]?.id;
+	// Cider would play the explicit songs too.
+	const isWholeAlbum =
+		playable.length === found.tracks.length &&
+		first.song.id === found.tracks[0]?.id;
 	if (isWholeAlbum) await playInCider("albums", found.id);
 	else await playInCider("songs", first.song.id);
 	if (!isLatest()) return true;
@@ -358,10 +364,12 @@ export async function playAlbumInCider(
 export async function playSongInCider(
 	song: Playable & { albumId: string | null },
 	appleUrl: string | null,
+	access: ExplicitAccess | null,
 	isLatest: () => boolean,
 ): Promise<boolean> {
 	const found = await findInCider("songs", song, appleIds(appleUrl).songId);
 	if (!found || !isLatest()) return false;
+	if (playableInCider([found], access).length === 0) return false;
 	await playInCider("songs", found.id);
 	if (!isLatest()) return true;
 	appleSongs = [found];
