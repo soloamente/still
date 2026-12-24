@@ -136,6 +136,17 @@
 			"savedHash": "1c07a251"
 		},
 		{
+			"id": "changelog",
+			"path": "/changelog",
+			"title": "Changelog",
+			"group": "Pages",
+			"theme": "light",
+			"image": null,
+			"layout": "type-only",
+			"version": "38ac7aa99c5e",
+			"savedHash": "02b5727a"
+		},
+		{
 			"id": "roadmap",
 			"path": "/roadmap",
 			"title": "What we're making next",

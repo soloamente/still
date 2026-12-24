@@ -2,12 +2,31 @@ import type { Metadata } from "next";
 
 import { ChangelogView } from "@/components/changelog/changelog-view";
 import { APP_NAME } from "@/lib/app-brand";
+import { shareImageMetadataFields } from "@/lib/link-previews/share-image";
+import { OG_DEFAULT_PATH } from "@/lib/og/og-image-metadata";
 import { PRODUCT_CHANGELOG_RELEASES } from "@/lib/product-changelog";
 import { serverApi } from "@/lib/server-api";
 
+const DESCRIPTION = `Release notes and product updates for ${APP_NAME}.`;
+
+const SHARE_TITLE = `Changelog · ${APP_NAME}`;
+
+const share = shareImageMetadataFields("/changelog", {
+	url: OG_DEFAULT_PATH,
+	alt: APP_NAME,
+});
+
 export const metadata: Metadata = {
 	title: "Changelog",
-	description: `Release notes and product updates for ${APP_NAME}.`,
+	description: DESCRIPTION,
+	openGraph: {
+		...share.openGraph,
+		title: SHARE_TITLE,
+		description: DESCRIPTION,
+		url: "/changelog",
+		type: "website",
+	},
+	twitter: { ...share.twitter, title: SHARE_TITLE, description: DESCRIPTION },
 };
 
 /** Every patron credited in the changelog. */
