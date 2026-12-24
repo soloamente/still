@@ -208,12 +208,18 @@ html.theme-lobby-light[data-music-tint] {
 }
 
 html[data-music-tint] body {
-	--background: color-mix(
+	--music-page-canvas: color-mix(
 		in oklab,
 		var(--music-tint) 58%,
 		var(--music-base-background)
 	);
-	--card: color-mix(in oklab, var(--music-tint) 46%, var(--music-base-card));
+	--music-page-raised: color-mix(
+		in oklab,
+		var(--music-tint) 46%,
+		var(--music-base-card)
+	);
+	--background: var(--music-page-canvas);
+	--card: var(--music-page-raised);
 	--popover: color-mix(
 		in oklab,
 		var(--music-tint) 46%,
@@ -262,6 +268,34 @@ html.music-tint-fading
 /* `use-disc-header-tone.ts` fades the header's surfaces instead. */
 html[data-disc-row][data-suggestion-tint] [data-app-sticky-chrome] {
 	transition: none;
+}
+
+/*
+ * Adaptive leaves the header's buttons to the page's own colour, but here only
+ * the header has one, so they lift from it instead of staying grey.
+ */
+html.theme-adaptive[data-disc-row][data-suggestion-tint]
+[data-app-sticky-chrome] {
+	--chrome-raised: color-mix(
+		in oklab,
+		var(--foreground) 11%,
+		var(--chrome-canvas)
+	);
+}
+
+/* Past the discs the header takes the colour of the page that is playing. */
+html[data-disc-row][data-suggestion-tint][data-music-tint]
+[data-app-sticky-chrome] {
+	--background: color-mix(
+		in oklab,
+		var(--chrome-canvas) var(--chrome-amount),
+		var(--music-page-canvas)
+	);
+	--card: color-mix(
+		in oklab,
+		var(--chrome-raised) var(--chrome-amount),
+		var(--music-page-raised)
+	);
 }
 
 .disc-row > * {
