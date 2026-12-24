@@ -7,6 +7,10 @@
  * origin check. Chrome starts it for `com.sense.companion` and stops it when
  * the port closes; closing the pipe clears the status in Discord. Patrons
  * install it from sense.fans/companion.
+ *
+ * Discord answers the first connections at once, then makes new ones wait (15
+ * to 35 seconds measured). So one port is kept and shared: only the background
+ * opens it, and status checks go over it too.
  */
 
 import {
@@ -18,20 +22,26 @@ export const NATIVE_DISCORD_HOST_NAME = "com.sense.companion";
 
 /** After Chrome says the helper is missing, wait this long before trying again. */
 const MISSING_RETRY_MS = 5 * 60_000;
-/** After a clear, keep the helper this long in case the next episode starts. */
-const IDLE_DISCONNECT_MS = 60_000;
+/** A helper that ran and stopped is there, so try it again soon. */
+const STOPPED_RETRY_MS = 10_000;
+/** With nothing playing, keep the helper this long: a new one may have to wait. */
+const IDLE_DISCONNECT_MS = 5 * 60_000;
+/** Longer than the slowest answer measured from Discord. */
+const STATUS_TIMEOUT_MS = 45_000;
+/** Chrome's words when it could not start the helper at all. */
+const MISSING_REASON = /not found|forbidden|failed to start/i;
 
 export type NativePort = {
 	name: string;
 	postMessage(message: unknown): void;
 	disconnect(): void;
 	onDisconnect: { addListener(listener: () => void): void };
+	onMessage: { addListener(listener: (message: unknown) => void): void };
 };
 
 /** The slice of `chrome.runtime` this module uses. */
 export type NativeRuntime = {
 	connectNative(host: string): NativePort;
-	sendNativeMessage(host: string, message: unknown): Promise<unknown>;
 	readonly lastError?: { message?: string } | undefined;
 };
 
@@ -39,6 +49,7 @@ export type NativeDiscordStatus =
 	| "connected"
 	| "closed"
 	| "missing"
+	| "slow"
 	| "no-helper";
 
 type PlaybackMessage = Parameters<DiscordPresenceWriter["next"]>[0];
@@ -60,6 +71,17 @@ export type NativeDiscordMessage =
 			activity: Record<string, unknown> | null;
 	  }
 	| { type: "sense-companion:discord-status"; clientId: string };
+
+function readStatusReply(message: unknown): NativeDiscordStatus | null {
+	const reply = message as {
+		type?: unknown;
+		connected?: unknown;
+		reason?: unknown;
+	} | null;
+	if (reply?.type !== "sense-companion:discord-status") return null;
+	if (reply.connected === true) return "connected";
+	return reply.reason === "missing-client" ? "missing" : "closed";
+}
 
 function activityMessage(
 	clientId: string,
@@ -91,41 +113,62 @@ export function createNativeDiscordHost(input: {
 	// The helper sets its own pid; this one is never sent.
 	const writer = new DiscordPresenceWriter(0);
 	let port: NativePort | null = null;
-	let missingUntil: number | null = null;
+	let retryAt: number | null = null;
 	let idleTimer: unknown = null;
+	let showing = false;
+	let check: {
+		answer: Promise<NativeDiscordStatus>;
+		settle: (status: NativeDiscordStatus) => void;
+	} | null = null;
 
 	const cancelIdle = () => {
 		if (idleTimer != null) clearTimer(idleTimer);
 		idleTimer = null;
 	};
 
-	const connect = (): NativePort | null => {
+	const releaseWhenIdle = () => {
+		cancelIdle();
+		idleTimer = setTimer(() => {
+			idleTimer = null;
+			const idle = port;
+			port = null;
+			idle?.disconnect();
+		}, IDLE_DISCONNECT_MS);
+	};
+
+	const connect = (askedByPerson = false): NativePort | null => {
 		if (port) return port;
 		if (!runtime) return null;
-		if (missingUntil != null && now() < missingUntil) return null;
+		if (!askedByPerson && retryAt != null && now() < retryAt) return null;
 		let opened: NativePort;
 		try {
 			opened = runtime.connectNative(NATIVE_DISCORD_HOST_NAME);
 		} catch (error) {
-			missingUntil = now() + MISSING_RETRY_MS;
+			retryAt = now() + MISSING_RETRY_MS;
 			console.info("Sense Companion: Discord helper unavailable", error);
 			return null;
 		}
 		opened.onDisconnect.addListener(() => {
 			const reason = runtime.lastError?.message;
-			if (port === opened) port = null;
+			// A port we let go must not touch the one that replaced it.
+			if (port !== opened) return;
+			port = null;
 			cancelIdle();
-			// A missing or broken helper disconnects with an error. A helper we
-			// let go after a clear disconnects without one.
+			const isMissing = reason != null && MISSING_REASON.test(reason);
 			if (reason) {
-				missingUntil = now() + MISSING_RETRY_MS;
+				retryAt = now() + (isMissing ? MISSING_RETRY_MS : STOPPED_RETRY_MS);
 				console.info("Sense Companion: Discord helper disconnected", reason);
 			}
+			check?.settle(isMissing ? "no-helper" : "slow");
+		});
+		opened.onMessage.addListener((message) => {
+			const status = readStatusReply(message);
+			if (status) check?.settle(status);
 		});
 		// A fresh helper has a fresh Discord session that shows nothing yet.
 		writer.reset();
 		port = opened;
-		missingUntil = null;
+		retryAt = null;
 		return opened;
 	};
 
@@ -137,18 +180,15 @@ export function createNativeDiscordHost(input: {
 				if (!port) return runtime != null;
 				const command = writer.next(message, now());
 				if (command) port.postMessage(activityMessage(clientId, command));
-				cancelIdle();
-				idleTimer = setTimer(() => {
-					idleTimer = null;
-					const idle = port;
-					port = null;
-					idle?.disconnect();
-				}, IDLE_DISCONNECT_MS);
+				// Repeated clears must not keep pushing the release back.
+				if (showing || idleTimer == null) releaseWhenIdle();
+				showing = false;
 				return true;
 			}
 			const active = connect();
 			if (!active) return false;
 			cancelIdle();
+			showing = true;
 			const command = writer.next(message, now());
 			if (command) active.postMessage(activityMessage(clientId, command));
 			return true;
@@ -156,22 +196,28 @@ export function createNativeDiscordHost(input: {
 		async status() {
 			if (!runtime) return "no-helper";
 			if (!clientId) return "missing";
-			try {
-				const request: NativeDiscordMessage = {
-					type: "sense-companion:discord-status",
-					clientId,
-				};
-				const reply = (await runtime.sendNativeMessage(
-					NATIVE_DISCORD_HOST_NAME,
-					request,
-				)) as { connected?: unknown; reason?: unknown } | undefined;
-				if (reply?.connected === true) return "connected";
-				if (reply?.reason === "missing-client") return "missing";
-				return "closed";
-			} catch (error) {
-				console.info("Sense Companion: Discord helper unavailable", error);
-				return "no-helper";
-			}
+			if (check) return check.answer;
+			const active = connect(true);
+			if (!active) return "no-helper";
+			if (!showing) releaseWhenIdle();
+
+			let resolveAnswer: (status: NativeDiscordStatus) => void = () => {};
+			const answer = new Promise<NativeDiscordStatus>((resolve) => {
+				resolveAnswer = resolve;
+			});
+			const settle = (status: NativeDiscordStatus) => {
+				clearTimer(timeout);
+				check = null;
+				resolveAnswer(status);
+			};
+			const timeout = setTimer(() => settle("slow"), STATUS_TIMEOUT_MS);
+			check = { answer, settle };
+			const request: NativeDiscordMessage = {
+				type: "sense-companion:discord-status",
+				clientId,
+			};
+			active.postMessage(request);
+			return answer;
 		},
 	};
 }
@@ -182,11 +228,6 @@ export function readNativeRuntime(): NativeRuntime | null {
 		globalThis as { chrome?: { runtime?: Partial<NativeRuntime> } }
 	).chrome;
 	const runtime = chromeGlobal?.runtime;
-	if (
-		typeof runtime?.connectNative !== "function" ||
-		typeof runtime.sendNativeMessage !== "function"
-	) {
-		return null;
-	}
+	if (typeof runtime?.connectNative !== "function") return null;
 	return runtime as NativeRuntime;
 }

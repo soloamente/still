@@ -1,6 +1,10 @@
 import { browser } from "wxt/browser";
 
-import { postDiscordHostMessage } from "../src/discord/native-host";
+import {
+	isDiscordCheckMessage,
+	postDiscordHostMessage,
+	readDiscordStatus,
+} from "../src/discord/native-host";
 import { linkCompanion, readCompanionProfileUrl } from "../src/pairing/client";
 import {
 	COMPANION_HEARTBEAT_MIN_INTERVAL_MS,
@@ -373,6 +377,12 @@ export default defineBackground(() => {
 		tabPresence.delete(tabId);
 		if (tabId !== discordTabId && tabId !== activeTabId) return;
 		publishFocusedTab();
+	});
+
+	browser.runtime.onMessage.addListener((message: unknown, _, sendResponse) => {
+		if (!isDiscordCheckMessage(message)) return;
+		void readDiscordStatus().then(sendResponse);
+		return true;
 	});
 
 	browser.runtime.onMessage.addListener((message: unknown, sender) => {

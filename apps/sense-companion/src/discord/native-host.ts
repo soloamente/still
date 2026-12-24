@@ -1,3 +1,5 @@
+import { browser } from "wxt/browser";
+
 import { SENSE_COMPANION_ORIGIN } from "../pairing/origin";
 import type { CompanionActivityMessage } from "../presence/activity-log";
 import { readSenseDiscordClientId } from "./application-id";
@@ -21,6 +23,7 @@ export type DiscordDesktopStatus =
 	| "closed"
 	| "refused"
 	| "missing"
+	| "slow"
 	| "no-helper";
 
 /** Connected is green. Every other settled state is red. */
@@ -35,6 +38,7 @@ export function discordStatusTone(
 		case "closed":
 		case "refused":
 		case "missing":
+		case "slow":
 		case "no-helper":
 			return "disconnected";
 		default: {
@@ -56,6 +60,8 @@ export function discordStatusCopy(status: DiscordDesktopStatus): string {
 			return "Discord is open but blocked this browser from setting your status.";
 		case "missing":
 			return "Discord is not configured in this extension build.";
+		case "slow":
+			return "Discord hasn't answered yet. Check again in a minute.";
 		case "no-helper":
 			return "Install the Sense Discord helper on this PC, then check again.";
 		default: {
@@ -111,7 +117,7 @@ export async function routeDiscordStatus(input: {
 
 let nativeHost: NativeDiscordHost | null = null;
 
-/** One helper connection per extension context (background, popup). */
+/** The background's one helper connection. Pages ask it through a message. */
 function sharedNativeHost(): NativeDiscordHost {
 	nativeHost ??= createNativeDiscordHost({
 		runtime: readNativeRuntime(),
@@ -120,12 +126,35 @@ function sharedNativeHost(): NativeDiscordHost {
 	return nativeHost;
 }
 
-/** Whether Discord will show the status: the helper reached Discord, or Discord accepted the websocket. */
-export async function requestDiscordStatus(): Promise<DiscordDesktopStatus> {
+const DISCORD_CHECK_MESSAGE = "sense-companion:discord-check";
+
+export function isDiscordCheckMessage(value: unknown): boolean {
+	return (
+		(value as { type?: unknown } | null | undefined)?.type ===
+		DISCORD_CHECK_MESSAGE
+	);
+}
+
+/** Background only: whether Discord will show the status. */
+export async function readDiscordStatus(): Promise<
+	Exclude<DiscordDesktopStatus, "checking">
+> {
 	return routeDiscordStatus({
 		native: sharedNativeHost(),
 		websocketStatus: () => requestDiscordDesktopStatus(),
 	});
+}
+
+/** For the extension's pages. The background owns the connection. */
+export async function requestDiscordStatus(): Promise<DiscordDesktopStatus> {
+	try {
+		const status: DiscordDesktopStatus | undefined =
+			await browser.runtime.sendMessage({ type: DISCORD_CHECK_MESSAGE });
+		return status ?? "slow";
+	} catch (error) {
+		console.error("Sense Companion Discord check failed", error);
+		return "slow";
+	}
 }
 
 /** Push playback to Discord desktop: native helper first, local websocket as fallback. */

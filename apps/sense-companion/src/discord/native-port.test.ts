@@ -12,19 +12,20 @@ const CLIENT_ID = "123456789012345678";
 type FakePort = NativePort & {
 	posted: Array<Record<string, unknown>>;
 	disconnected: boolean;
-	fireDisconnect(): void;
+	fireDisconnect(error?: string): void;
+	reply(answer: { connected: boolean; reason: string }): void;
 };
 
 type Timer = { at: number; run: () => void; id: number };
 
 /** Chrome's runtime as the extension sees it, with a helper that is or is not installed. */
-function fakeRuntime(options: { installed: boolean; statusReply?: unknown }) {
+function fakeRuntime(options: { installed: boolean }) {
 	const ports: FakePort[] = [];
-	const statusCalls: Array<{ host: string; message: unknown }> = [];
 	let lastError: { message: string } | undefined;
 	const runtime: NativeRuntime = {
 		connectNative(host) {
 			const listeners: Array<() => void> = [];
+			const readers: Array<(message: unknown) => void> = [];
 			const port: FakePort = {
 				name: host,
 				posted: [],
@@ -40,34 +41,34 @@ function fakeRuntime(options: { installed: boolean; statusReply?: unknown }) {
 						listeners.push(listener);
 					},
 				},
-				fireDisconnect() {
+				onMessage: {
+					addListener(listener) {
+						readers.push(listener);
+					},
+				},
+				fireDisconnect(error) {
+					lastError = error ? { message: error } : undefined;
 					for (const listener of listeners) listener();
+					lastError = undefined;
+				},
+				reply(answer) {
+					const message = { type: "sense-companion:discord-status", ...answer };
+					for (const reader of readers) reader(message);
 				},
 			};
 			ports.push(port);
 			if (!options.installed) {
 				queueMicrotask(() => {
-					lastError = {
-						message: "Specified native messaging host not found.",
-					};
-					port.fireDisconnect();
-					lastError = undefined;
+					port.fireDisconnect("Specified native messaging host not found.");
 				});
 			}
 			return port;
-		},
-		async sendNativeMessage(host, message) {
-			statusCalls.push({ host, message });
-			if (!options.installed) {
-				throw new Error("Specified native messaging host not found.");
-			}
-			return options.statusReply;
 		},
 		get lastError() {
 			return lastError;
 		},
 	};
-	return { runtime, ports, statusCalls };
+	return { runtime, ports };
 }
 
 function fakeClock(start = 1_700_000_030_000) {
@@ -163,7 +164,7 @@ describe("native Discord helper", () => {
 		expect(ports[0]?.posted).toHaveLength(1);
 	});
 
-	test("a clear sends a null activity, then lets the helper go after a minute", () => {
+	test("a clear sends a null activity, then lets the helper go after five minutes", () => {
 		const { runtime, ports } = fakeRuntime({ installed: true });
 		const clock = fakeClock();
 		const helper = host(runtime, clock);
@@ -174,7 +175,7 @@ describe("native Discord helper", () => {
 			clientId: CLIENT_ID,
 			activity: null,
 		});
-		clock.advance(59_000);
+		clock.advance(5 * 60_000 - 1_000);
 		expect(ports[0]?.disconnected).toBe(false);
 		clock.advance(1_000);
 		expect(ports[0]?.disconnected).toBe(true);
@@ -194,7 +195,7 @@ describe("native Discord helper", () => {
 		helper.publish(CLEAR);
 		clock.advance(30_000);
 		helper.publish(PLAYING);
-		clock.advance(60_000);
+		clock.advance(5 * 60_000);
 		expect(ports[0]?.disconnected).toBe(false);
 		expect(ports).toHaveLength(1);
 	});
@@ -219,33 +220,88 @@ describe("native Discord helper", () => {
 		expect(ports).toHaveLength(2);
 	});
 
-	test("status sends the client id and maps the helper's reply", async () => {
-		const connected = fakeRuntime({
-			installed: true,
-			statusReply: { connected: true, reason: "connected" },
-		});
-		expect(await host(connected.runtime).status()).toBe("connected");
-		expect(connected.statusCalls[0]).toEqual({
-			host: NATIVE_DISCORD_HOST_NAME,
-			message: { type: "sense-companion:discord-status", clientId: CLIENT_ID },
+	test("status asks over one lasting connection, not a new one each time", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const helper = host(runtime);
+		const first = helper.status();
+		ports[0]?.reply({ connected: true, reason: "connected" });
+		expect(await first).toBe("connected");
+		expect(ports[0]?.posted[0]).toEqual({
+			type: "sense-companion:discord-status",
+			clientId: CLIENT_ID,
 		});
 
-		const closed = fakeRuntime({
-			installed: true,
-			statusReply: { connected: false, reason: "closed" },
-		});
-		expect(await host(closed.runtime).status()).toBe("closed");
+		helper.publish(PLAYING);
+		const second = helper.status();
+		ports[0]?.reply({ connected: true, reason: "connected" });
+		expect(await second).toBe("connected");
+		expect(ports).toHaveLength(1);
+	});
 
-		const noClient = fakeRuntime({
-			installed: true,
-			statusReply: { connected: false, reason: "missing-client" },
-		});
-		expect(await host(noClient.runtime).status()).toBe("missing");
+	test("status maps the helper's other replies", async () => {
+		for (const [reason, status] of [
+			["closed", "closed"],
+			["missing-client", "missing"],
+		] as const) {
+			const { runtime, ports } = fakeRuntime({ installed: true });
+			const answer = host(runtime).status();
+			ports[0]?.reply({ connected: false, reason });
+			expect(await answer).toBe(status);
+		}
+	});
+
+	test("checks made at the same time share one question", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const helper = host(runtime);
+		const answers = [helper.status(), helper.status()];
+		expect(ports[0]?.posted).toHaveLength(1);
+		ports[0]?.reply({ connected: true, reason: "connected" });
+		expect(await Promise.all(answers)).toEqual(["connected", "connected"]);
+	});
+
+	test("a slow Discord is not a missing helper, and the connection stays", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const clock = fakeClock();
+		const helper = host(runtime, clock);
+		const answer = helper.status();
+		clock.advance(45_000);
+		expect(await answer).toBe("slow");
+		expect(ports[0]?.disconnected).toBe(false);
+	});
+
+	test("a check with nothing playing lets the helper go later", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const clock = fakeClock();
+		const answer = host(runtime, clock).status();
+		ports[0]?.reply({ connected: true, reason: "connected" });
+		await answer;
+		clock.advance(5 * 60_000);
+		expect(ports[0]?.disconnected).toBe(true);
 	});
 
 	test("status says the helper is missing when it is not installed", async () => {
 		const { runtime } = fakeRuntime({ installed: false });
 		expect(await host(runtime).status()).toBe("no-helper");
+	});
+
+	test("checking again looks for a new install without waiting", async () => {
+		const { runtime, ports } = fakeRuntime({ installed: false });
+		const helper = host(runtime);
+		await helper.status();
+		await helper.status();
+		expect(ports).toHaveLength(2);
+	});
+
+	test("a helper that stopped is started again within seconds", () => {
+		const { runtime, ports } = fakeRuntime({ installed: true });
+		const clock = fakeClock();
+		const helper = host(runtime, clock);
+		helper.publish(PLAYING);
+		ports[0]?.fireDisconnect("Native host has exited.");
+		clock.advance(10_000);
+		expect(helper.publish(PLAYING)).toBe(true);
+		expect(ports).toHaveLength(2);
+		expect(ports[1]?.posted).toHaveLength(1);
 	});
 
 	test("no client id in this build means nothing to send", async () => {
