@@ -4,6 +4,7 @@ import {
 	shareImageMetadataFields,
 } from "@/lib/link-previews/share-image";
 import type { LinkPreviewManifest } from "@/lib/link-previews/types";
+import { CURRENT_WHATS_NEW_RELEASE } from "@/lib/whats-new-releases";
 import manifestJson from "../../../og-images.json";
 
 const manifest = manifestJson as LinkPreviewManifest;
@@ -43,4 +44,12 @@ describe("shareImageMetadataFields", () => {
 		]);
 		expect(fields.twitter).toMatchObject({ card: "summary_large_image" });
 	});
+});
+
+// New release? Set the title in og-images.json and save the image again in /link-previews.
+test("the changelog image carries the title of the latest update", () => {
+	const changelog = manifest.entries.find(
+		(entry) => entry.path === "/changelog",
+	);
+	expect(changelog?.title).toBe(CURRENT_WHATS_NEW_RELEASE.slides[0]?.title);
 });

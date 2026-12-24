@@ -138,13 +138,13 @@
 		{
 			"id": "changelog",
 			"path": "/changelog",
-			"title": "Latest update",
+			"title": "Music is here",
 			"group": "Pages",
 			"theme": "light",
 			"image": null,
 			"layout": "type-only",
-			"version": "88237d9028dd",
-			"savedHash": "37fbb5a0"
+			"version": "6e9d40d4fa5e",
+			"savedHash": "73057ce9"
 		},
 		{
 			"id": "roadmap",
