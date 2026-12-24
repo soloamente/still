@@ -17,6 +17,7 @@ import { authClient } from "@/lib/auth-client";
 import { errorCopy } from "@/lib/error-copy";
 import { fetchSyncPolarCheckoutClient } from "@/lib/fetch-sync-polar-checkout-client";
 import { fetchSyncPolarSubscriptionClient } from "@/lib/fetch-sync-polar-subscription-client";
+import { openPolarCustomerPortal } from "@/lib/polar-checkout";
 import type { SubscriptionBillingStatus } from "@/lib/subscription-identity-card";
 import { toast } from "@/lib/toast";
 
@@ -118,7 +119,7 @@ export function MeSubscriptionSettings() {
 		if (portalLoading) return;
 		setPortalLoading(true);
 		try {
-			await authClient.customer.portal();
+			await openPolarCustomerPortal();
 		} catch (error) {
 			const message = errorCopy(
 				error,
