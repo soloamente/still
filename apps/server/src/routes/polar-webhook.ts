@@ -1,10 +1,11 @@
-import {
-	validateEvent,
-	WebhookVerificationError,
-} from "@polar-sh/sdk/webhooks";
 import { env } from "@still/env/server";
 import { Elysia } from "elysia";
 
+import {
+	type PolarWebhookEvent,
+	PolarWebhookSignatureError,
+	readPolarWebhookEvent,
+} from "../lib/polar-webhook-event";
 import {
 	clearProfileSubscription,
 	syncProfileFromPolarSubscription,
@@ -220,19 +221,16 @@ export const polarWebhookRoute = new Elysia({
 
 		// Signature verification requires the raw request body string.
 		const rawBody = await request.text();
-		const headers: Record<string, string> = {};
-		request.headers.forEach((value, key) => {
-			headers[key] = value;
-		});
 
-		let event: { type: string; data: unknown };
+		let event: PolarWebhookEvent;
 		try {
-			event = validateEvent(rawBody, headers, secret) as {
-				type: string;
-				data: unknown;
-			};
+			event = readPolarWebhookEvent({
+				body: rawBody,
+				headers: request.headers,
+				secret,
+			});
 		} catch (error) {
-			if (error instanceof WebhookVerificationError) {
+			if (error instanceof PolarWebhookSignatureError) {
 				set.status = 403;
 				return { error: "Invalid webhook signature" };
 			}

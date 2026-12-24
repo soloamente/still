@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { createHmac } from "node:crypto";
 import { Elysia } from "elysia";
 
 const ATTUNED_MONTHLY_PRODUCT_ID = "prod_attuned_monthly_test";
@@ -11,49 +12,24 @@ mock.module("../lib/sync-profile-subscription", () => ({
 	clearProfileSubscription,
 }));
 
-const validateEvent = mock(
-	(_body: string, _headers: Record<string, string>) => ({
-		type: "subscription.active",
-		data: {
-			id: "sub_test_1",
-			customerId: "cust_test_1",
-			productId: ATTUNED_MONTHLY_PRODUCT_ID,
-			status: "active",
-			customer: { externalId: "user_test_1" },
-			discountId: null,
-		},
-	}),
-);
-
-class WebhookVerificationError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = "WebhookVerificationError";
-	}
-}
-
-mock.module("@polar-sh/sdk/webhooks", () => ({
-	validateEvent,
-	WebhookVerificationError,
-}));
+const SECRET = "whsec_dGVzdC1zZWNyZXQ=";
 
 mock.module("@still/env/server", () => ({
 	env: {
-		POLAR_WEBHOOK_SECRET: "whsec_test_secret",
+		POLAR_WEBHOOK_SECRET: SECRET,
 		POLAR_DISCOUNT_REFERRAL10: undefined,
 	},
 }));
 
 const { polarWebhookRoute } = await import("./polar-webhook");
-const { WebhookVerificationError: PolarWebhookVerificationError } =
-	await import("@polar-sh/sdk/webhooks");
-
-function call(body: string, signatureValid = true) {
-	if (!signatureValid) {
-		validateEvent.mockImplementationOnce(() => {
-			throw new PolarWebhookVerificationError("Invalid signature");
-		});
-	}
+/** Sends the event the way Polar does: raw snake_case JSON with a real signature. */
+function call(event: unknown, signingSecret = SECRET) {
+	const body = JSON.stringify(event);
+	const timestamp = String(Math.floor(Date.now() / 1000));
+	const key = Buffer.from(signingSecret.slice("whsec_".length), "base64");
+	const signature = createHmac("sha256", key)
+		.update(`msg_test.${timestamp}.${body}`)
+		.digest("base64");
 
 	return new Elysia().use(polarWebhookRoute).handle(
 		new Request("http://localhost/api/polar/webhook", {
@@ -61,8 +37,8 @@ function call(body: string, signatureValid = true) {
 			headers: {
 				"Content-Type": "application/json",
 				"webhook-id": "msg_test",
-				"webhook-timestamp": String(Math.floor(Date.now() / 1000)),
-				"webhook-signature": "v1,test",
+				"webhook-timestamp": timestamp,
+				"webhook-signature": `v1,${signature}`,
 			},
 			body,
 		}),
@@ -73,22 +49,10 @@ describe("polarWebhookRoute", () => {
 	beforeEach(() => {
 		syncProfileFromPolarSubscription.mockClear();
 		clearProfileSubscription.mockClear();
-		validateEvent.mockClear();
-		validateEvent.mockImplementation((_body, _headers) => ({
-			type: "subscription.active",
-			data: {
-				id: "sub_test_1",
-				customerId: "cust_test_1",
-				productId: ATTUNED_MONTHLY_PRODUCT_ID,
-				status: "active",
-				customer: { externalId: "user_test_1" },
-				discountId: null,
-			},
-		}));
 	});
 
 	test("subscription.active syncs attuned tier", async () => {
-		const payload = JSON.stringify({
+		const payload = {
 			type: "subscription.active",
 			timestamp: "2026-07-05T00:00:00.000Z",
 			data: {
@@ -96,8 +60,10 @@ describe("polarWebhookRoute", () => {
 				customer_id: "cust_test_1",
 				product_id: ATTUNED_MONTHLY_PRODUCT_ID,
 				status: "active",
+				customer: { external_id: "user_test_1" },
+				discount_id: null,
 			},
-		});
+		};
 
 		const res = await call(payload);
 		expect(res.status).toBe(202);
@@ -114,7 +80,10 @@ describe("polarWebhookRoute", () => {
 	});
 
 	test("invalid signature returns 403", async () => {
-		const res = await call("{}", false);
+		const res = await call(
+			{ type: "subscription.active", data: {} },
+			"whsec_b3RoZXI=",
+		);
 		expect(res.status).toBe(403);
 		expect(await res.json()).toEqual({ error: "Invalid webhook signature" });
 		expect(syncProfileFromPolarSubscription).not.toHaveBeenCalled();
@@ -122,25 +91,23 @@ describe("polarWebhookRoute", () => {
 	});
 
 	test("subscription.canceled clears profile subscription", async () => {
-		validateEvent.mockImplementationOnce(() => ({
+		const res = await call({
 			type: "subscription.canceled",
 			data: {
 				id: "sub_test_1",
-				customerId: "cust_test_1",
-				productId: ATTUNED_MONTHLY_PRODUCT_ID,
+				customer_id: "cust_test_1",
+				product_id: ATTUNED_MONTHLY_PRODUCT_ID,
 				status: "canceled",
-				customer: { externalId: "user_test_1" },
+				customer: { external_id: "user_test_1" },
 			},
-		}));
-
-		const res = await call("{}");
+		});
 		expect(res.status).toBe(202);
 		expect(clearProfileSubscription).toHaveBeenCalledWith("cust_test_1");
 		expect(syncProfileFromPolarSubscription).not.toHaveBeenCalled();
 	});
 
 	test("customer.state_changed syncs active subscription from nested payload", async () => {
-		validateEvent.mockImplementationOnce(() => ({
+		const res = await call({
 			type: "customer.state_changed",
 			data: {
 				id: "cust_test_1",
@@ -154,9 +121,7 @@ describe("polarWebhookRoute", () => {
 					},
 				],
 			},
-		}));
-
-		const res = await call("{}");
+		});
 		expect(res.status).toBe(202);
 		expect(syncProfileFromPolarSubscription).toHaveBeenCalledWith({
 			polarCustomerId: "cust_test_1",
@@ -169,16 +134,14 @@ describe("polarWebhookRoute", () => {
 	});
 
 	test("customer.state_changed with no active subscriptions clears profile", async () => {
-		validateEvent.mockImplementationOnce(() => ({
+		const res = await call({
 			type: "customer.state_changed",
 			data: {
 				id: "cust_test_1",
 				external_id: "user_test_1",
 				active_subscriptions: [],
 			},
-		}));
-
-		const res = await call("{}");
+		});
 		expect(res.status).toBe(202);
 		expect(clearProfileSubscription).toHaveBeenCalledWith("cust_test_1");
 		expect(syncProfileFromPolarSubscription).not.toHaveBeenCalled();
