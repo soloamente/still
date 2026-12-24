@@ -106,6 +106,36 @@ describe("polarWebhookRoute", () => {
 		expect(syncProfileFromPolarSubscription).not.toHaveBeenCalled();
 	});
 
+	test("canceling keeps the plan until the paid period ends", async () => {
+		const res = await call({
+			type: "subscription.canceled",
+			data: {
+				id: "sub_test_1",
+				customer_id: "cust_test_1",
+				product_id: ATTUNED_MONTHLY_PRODUCT_ID,
+				status: "active",
+				cancel_at_period_end: true,
+				customer: { external_id: "user_test_1" },
+			},
+		});
+		expect(res.status).toBe(202);
+		expect(clearProfileSubscription).not.toHaveBeenCalled();
+	});
+
+	test("subscription.revoked ends the plan", async () => {
+		const res = await call({
+			type: "subscription.revoked",
+			data: {
+				id: "sub_test_1",
+				customer_id: "cust_test_1",
+				product_id: ATTUNED_MONTHLY_PRODUCT_ID,
+				status: "canceled",
+			},
+		});
+		expect(res.status).toBe(202);
+		expect(clearProfileSubscription).toHaveBeenCalledWith("cust_test_1");
+	});
+
 	test("customer.state_changed syncs active subscription from nested payload", async () => {
 		const res = await call({
 			type: "customer.state_changed",

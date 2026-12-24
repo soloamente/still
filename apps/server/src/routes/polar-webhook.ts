@@ -163,11 +163,13 @@ async function handleSubscriptionEvent(
 	eventType: string,
 	subscription: PolarSubscriptionPayload,
 ): Promise<void> {
-	if (
-		eventType === "subscription.canceled" ||
+	// Canceling at the end of the period sends `subscription.canceled` while the
+	// status is still active: the plan stays until `subscription.revoked`.
+	const hasEnded =
 		eventType === "subscription.revoked" ||
-		(subscription.status === "canceled" && !subscription.productId)
-	) {
+		(subscription.status === "canceled" &&
+			(eventType === "subscription.canceled" || !subscription.productId));
+	if (hasEnded) {
 		await clearProfileSubscription(subscription.customerId);
 		return;
 	}
