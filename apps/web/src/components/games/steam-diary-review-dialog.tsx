@@ -38,6 +38,7 @@ import {
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
 import { errorCopy } from "@/lib/error-copy";
 import { igdbPosterDisplayUrl } from "@/lib/igdb-image-url";
+import { useOverlayRoot } from "@/lib/overlay-root";
 import {
 	fetchSteamDiaryCandidates,
 	postSteamDiaryImport,
@@ -130,7 +131,8 @@ export function SteamDiaryReviewDialog({
 	const titleId = useId();
 	const visibilityId = useId();
 	const scrollRef = useRef<HTMLDivElement | null>(null);
-	const [mounted, setMounted] = useState(false);
+	// Opened from Settings, this has to sit inside that dialog, not under it.
+	const overlayRoot = useOverlayRoot();
 	const [candidates, setCandidates] = useState<SteamDiaryCandidate[] | null>(
 		null,
 	);
@@ -146,10 +148,6 @@ export function SteamDiaryReviewDialog({
 		open && hasRows,
 		String(rows.length),
 	);
-
-	useEffect(() => {
-		setMounted(true);
-	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -277,7 +275,7 @@ export function SteamDiaryReviewDialog({
 		? { duration: 0 }
 		: { duration: 0.24, ease: PANEL_EASE };
 
-	if (!mounted) return null;
+	if (!overlayRoot) return null;
 
 	let content: ReactNode;
 	if (loadError) {
@@ -477,7 +475,7 @@ export function SteamDiaryReviewDialog({
 		</AnimatePresence>
 	);
 
-	return createPortal(portal, document.body);
+	return createPortal(portal, overlayRoot);
 }
 
 function CenteredNote({ children }: { children: ReactNode }) {

@@ -17,6 +17,7 @@ import {
 
 import "@/components/ui/select-morph.css";
 import { DETAIL_CANVAS_ON_CARD_HOVER_CLASS } from "@/lib/detail-action-motion";
+import { useOverlayRoot } from "@/lib/overlay-root";
 
 export type StillPopoverSelectOption = {
 	value: string;
@@ -98,6 +99,9 @@ export function StillPopoverSelect({
 		triggerClassName,
 	);
 
+	// Inside Settings the list has to open in that dialog, not under it.
+	const overlayRoot = useOverlayRoot();
+
 	const fieldContent = (chevronClassName?: string) => (
 		<>
 			{selected?.icon}
@@ -166,6 +170,7 @@ export function StillPopoverSelect({
 					align={popoverAlign}
 					sideOffset={({ anchor }) => -anchor.height}
 					positionMethod="fixed"
+					portalContainer={overlayRoot}
 					positionerClassName={popoverPositionerClassName}
 					initialFocus={focusChosen}
 					data-surface={surface}
